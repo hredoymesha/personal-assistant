@@ -1,0 +1,100 @@
+import { sampleData } from '../src/domain/sample';
+import { guardedUpdate } from '../src/state/guard';
+import {
+  billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, moveCycleBillToTrash, restoreCycleBill,
+} from '../src/domain/cycleBillTrash';
+import { createTrashRecord } from '../src/domain/trash';
+import type { AppData } from '../src/domain/types';
+
+const today = '2026-11-26';
+
+function sample(): AppData {
+  const v = guardedUpdate(sampleData(today), (d) => d);
+  if (!v.ok) throw new Error(v.error);
+  return v.data;
+}
+
+describe('deleting a Cycle bill', () => {
+  it('rejects the old delete that left payments behind', () => {
+    const result = guardedUpdate(sample(), (d) => ({
+      ...d,
+      cycleBills: d.cycleBills!.filter((b) => b.id !== 'sample_cbill1'),
+      cycleBillOverrides: d.cycleBillOverrides!.filter((o) => o.billId !== 'sample_cbill1'),
+    }));
+    expect(result).toEqual({ ok: false, error: expect.stringContaining('sample_cpay1 refers to a missing bill') });
+  });
+
+  it('moves a bill with payments and month changes to Trash as one record', () => {
+    const result = guardedUpdate(sample(), (d) => moveCycleBillToTrash(d, 'sample_cbill1', false));
+    if (!result.ok) throw new Error(result.error);
+    const d = result.data;
+    expect(d.cycleBills!.some((b) => b.id === 'sample_cbill1')).toBe(false);
+    expect(d.cyclePayments!.some((p) => p.billId === 'sample_cbill1')).toBe(false);
+    expect(d.cycleBillOverrides!.some((o) => o.billId === 'sample_cbill1')).toBe(false);
+    const item = d.trash.find((t) => t.originalId === 'sample_cbill1')!;
+    expect(item.itemType).toBe('cycle_bill');
+    expect(item.subtitle).toBe('BDT - 1 payment');
+    expect(d.cyclePayments!.some((p) => p.id === 'sample_cpay2')).toBe(true);
+  });
+
+  it('brings the payments and month changes back on restore', () => {
+    const before = sample();
+    const deleted = guardedUpdate(before, (d) => moveCycleBillToTrash(d, 'sample_cbill1', false));
+    if (!deleted.ok) throw new Error(deleted.error);
+    const item = deleted.data.trash.find((t) => t.originalId === 'sample_cbill1')!;
+    expect(cycleBillRestoreBlocker(deleted.data, item)).toBeNull();
+    const restored = guardedUpdate(deleted.data, (d) => restoreCycleBill(d, item));
+    if (!restored.ok) throw new Error(restored.error);
+    expect(restored.data.cyclePayments!.map((p) => p.id).sort()).toEqual(before.cyclePayments!.map((p) => p.id).sort());
+    expect(restored.data.cycleBillOverrides).toEqual(before.cycleBillOverrides);
+    expect(restored.data.trash).toHaveLength(0);
+  });
+
+  it('still restores an older Trash record that holds only the bill', () => {
+    const d = moveCycleBillToTrash(sample(), 'sample_cbill4', false);
+    const bill = sample().cycleBills!.find((b) => b.id === 'sample_cbill4')!;
+    const legacy = { ...d, trash: [createTrashRecord('cycle_bill', bill, bill.id, bill.name)] };
+    const restored = guardedUpdate(legacy, (x) => restoreCycleBill(x, legacy.trash[0]));
+    expect(restored.ok && restored.data.cycleBills!.some((b) => b.id === 'sample_cbill4')).toBe(true);
+  });
+
+  it('refuses while a payment sits in a closed month', () => {
+    const d = sample();
+    const closedMonth = d.cycleMonths![0].monthKey;
+    const withOldPayment: AppData = {
+      ...d,
+      cyclePayments: [...d.cyclePayments!, { ...d.cyclePayments![0], id: 'old_pay', monthKey: closedMonth }],
+    };
+    expect(cycleBillDeleteBlocker(withOldPayment, 'sample_cbill1')).toContain(`Reopen ${closedMonth}`);
+    expect(cycleBillDeleteBlocker(withOldPayment, 'sample_cbill4')).toBeNull();
+  });
+
+  it('refuses to restore into a month that was closed after the delete', () => {
+    const deleted = moveCycleBillToTrash(sample(), 'sample_cbill1', false);
+    const item = deleted.trash.find((t) => t.originalId === 'sample_cbill1')!;
+    const monthKey = today.slice(0, 7);
+    const closed: AppData = {
+      ...deleted,
+      cycleMonths: [...deleted.cycleMonths!, { id: 'm', userId: 'default_user', monthKey, isClosed: true }],
+    };
+    expect(cycleBillRestoreBlocker(closed, item)).toContain(`Reopen ${monthKey}`);
+  });
+
+  it('deletes the linked debt too when asked, and restores only after the debt is back', () => {
+    const result = guardedUpdate(sample(), (d) => moveCycleBillToTrash(d, 'sample_cbill2', true));
+    if (!result.ok) throw new Error(result.error);
+    expect(result.data.debts.some((debt) => debt.id === 'sample_d2')).toBe(false);
+    const billItem = result.data.trash.find((t) => t.itemType === 'cycle_bill')!;
+    expect(cycleBillRestoreBlocker(result.data, billItem)).toContain('Restore the debt first');
+  });
+
+  it('keeps the linked debt when only the bill is deleted', () => {
+    const result = guardedUpdate(sample(), (d) => moveCycleBillToTrash(d, 'sample_cbill2', false));
+    expect(result.ok && result.data.debts.some((debt) => debt.id === 'sample_d2')).toBe(true);
+  });
+
+  it('lists bills that still point at a debt', () => {
+    expect(billsLinkedToDebt(sample(), 'sample_d2').map((b) => b.id)).toEqual(['sample_cbill2']);
+    expect(billsLinkedToDebt(sample(), 'sample_d1')).toEqual([]);
+  });
+});

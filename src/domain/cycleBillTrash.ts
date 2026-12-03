@@ -1,0 +1,94 @@
+import type { AppData, TrashRecord } from './types';
+import type { CycleBill, CycleBillOverride, CyclePayment } from './cycle';
+import { createTrashRecord } from './trash';
+
+// A bill goes to Trash together with its payments and month changes, because the data
+// check rejects payments that point at a missing bill. Older Trash records hold the bare bill.
+export interface CycleBillTrashPayload {
+  bill: CycleBill;
+  payments: CyclePayment[];
+  overrides: CycleBillOverride[];
+}
+
+export function readCycleBillTrashPayload(data: unknown): CycleBillTrashPayload {
+  const payload = data as Partial<CycleBillTrashPayload> & CycleBill;
+  if (payload.bill && typeof payload.bill === 'object') {
+    return {
+      bill: payload.bill,
+      payments: Array.isArray(payload.payments) ? payload.payments : [],
+      overrides: Array.isArray(payload.overrides) ? payload.overrides : [],
+    };
+  }
+  return { bill: payload, payments: [], overrides: [] };
+}
+
+function closedMonthIn(d: AppData, userId: string, monthKeys: string[]): string | null {
+  const closed = new Set((d.cycleMonths ?? []).filter((m) => m.isClosed && m.userId === userId).map((m) => m.monthKey));
+  return [...new Set(monthKeys)].sort().find((key) => closed.has(key)) ?? null;
+}
+
+/** Returns why the bill cannot be deleted right now, or null. */
+export function cycleBillDeleteBlocker(d: AppData, billId: string): string | null {
+  const bill = d.cycleBills?.find((b) => b.id === billId);
+  if (!bill) return 'Bill not found';
+  const months = [
+    ...(d.cyclePayments ?? []).filter((p) => p.billId === billId).map((p) => p.monthKey),
+    ...(d.cycleBillOverrides ?? []).filter((o) => o.billId === billId).map((o) => o.monthKey),
+  ];
+  const closed = closedMonthIn(d, bill.userId, months);
+  return closed ? `This bill has records in ${closed}, which is closed. Reopen ${closed} before deleting the bill.` : null;
+}
+
+export function moveCycleBillToTrash(d: AppData, billId: string, deleteLinkedDebt: boolean): AppData {
+  const bill = d.cycleBills?.find((b) => b.id === billId);
+  if (!bill) return d;
+  const payments = (d.cyclePayments ?? []).filter((p) => p.billId === billId);
+  const overrides = (d.cycleBillOverrides ?? []).filter((o) => o.billId === billId);
+  const trash: TrashRecord[] = [];
+  let debts = d.debts;
+  const linkedDebt = deleteLinkedDebt && bill.linkedDebtId ? d.debts.find((debt) => debt.id === bill.linkedDebtId) : undefined;
+  if (linkedDebt) {
+    debts = d.debts.filter((debt) => debt.id !== linkedDebt.id);
+    trash.push(createTrashRecord('debt', linkedDebt, linkedDebt.id, linkedDebt.person, linkedDebt.currency));
+  }
+  const payload: CycleBillTrashPayload = { bill, payments, overrides };
+  const subtitle = payments.length ? `${bill.currency} - ${payments.length} payment${payments.length === 1 ? '' : 's'}` : bill.currency;
+  trash.push(createTrashRecord('cycle_bill', payload, bill.id, bill.name, subtitle));
+  return {
+    ...d,
+    debts,
+    cycleBills: (d.cycleBills ?? []).filter((b) => b.id !== billId),
+    cyclePayments: (d.cyclePayments ?? []).filter((p) => p.billId !== billId),
+    cycleBillOverrides: (d.cycleBillOverrides ?? []).filter((o) => o.billId !== billId),
+    trash: [...d.trash, ...trash],
+  };
+}
+
+/** Returns why the bill cannot come back from Trash right now, or null. */
+export function cycleBillRestoreBlocker(d: AppData, item: TrashRecord): string | null {
+  const { bill, payments, overrides } = readCycleBillTrashPayload(item.data);
+  if (bill.linkedDebtId && !d.debts.some((debt) => debt.id === bill.linkedDebtId)) {
+    return 'Cannot restore this bill because its linked debt is missing. Restore the debt first.';
+  }
+  const closed = closedMonthIn(d, bill.userId, [...payments, ...overrides].map((x) => x.monthKey));
+  return closed ? `Cannot restore this bill because ${closed} is now closed. Reopen ${closed} first.` : null;
+}
+
+export function restoreCycleBill(d: AppData, item: TrashRecord): AppData {
+  const { bill, payments, overrides } = readCycleBillTrashPayload(item.data);
+  if (d.cycleBills?.some((b) => b.id === bill.id)) return d;
+  const paymentIds = new Set((d.cyclePayments ?? []).map((p) => p.id));
+  const overrideIds = new Set((d.cycleBillOverrides ?? []).map((o) => o.id));
+  return {
+    ...d,
+    cycleBills: [...(d.cycleBills ?? []), bill],
+    cyclePayments: [...(d.cyclePayments ?? []), ...payments.filter((p) => !paymentIds.has(p.id))],
+    cycleBillOverrides: [...(d.cycleBillOverrides ?? []), ...overrides.filter((o) => !overrideIds.has(o.id))],
+    trash: d.trash.filter((x) => x.id !== item.id),
+  };
+}
+
+/** Bills that still point at this debt; the debt cannot go to Trash while any exist. */
+export function billsLinkedToDebt(d: AppData, debtId: string): CycleBill[] {
+  return (d.cycleBills ?? []).filter((b) => b.linkedDebtId === debtId);
+}
