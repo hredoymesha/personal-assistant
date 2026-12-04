@@ -44,7 +44,7 @@ describe('Excel styling', () => {
   });
 
   it('sets the header and total rows in bold and keeps the header in view', () => {
-    const xfs = styles.match(/<cellXfs count="\d+">(.*?)<\/cellXfs>/)![1].match(/<xf [^>]*\/>/g)!;
+    const xfs = styles.match(/<cellXfs count="\d+">(.*?)<\/cellXfs>/)![1].match(/<xf [^>]*>/g)!;
     const sheet = zipText(bytes, '/xl/worksheets/sheet1.xml');
     const fontOf = (ref: string) => {
       const cell = sheet.match(new RegExp(`<c r="${ref}"([^>]*)>`))![1];
@@ -178,8 +178,8 @@ describe('Cycle export', () => {
 
   it('keeps receipts in the one CSV file as their own section', () => {
     const csv = cycleMonthCsv(cycleMonthReport(data, '2026-11', today));
-    expect(csv).toContain('\nReceipts\nDate,Place,File name,Type,Size (KB)\n');
-    expect(csv).toContain('sample-electricity-payment.jpg');
+    expect(csv).toContain('\nReceipts\nDate,Place,Amount,Currency,File name,Type,Size (KB)\n');
+    expect(csv).toContain('\n2026-11-26,Sample: Electricity Bill,500.00,BDT,sample-electricity-payment.jpg,image/jpeg,');
   });
 });
 

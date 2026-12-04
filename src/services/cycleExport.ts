@@ -106,10 +106,10 @@ export function cycleMonthReport(data: AppData, monthKey: string, today: DateStr
     ],
   };
 
-  const receiptDates = new Map<string, { date: DateStr; place: string }>();
-  for (const { state } of states) receiptDates.set(`cycle_bill:${state.bill.id}`, { date: state.computedDueDate, place: state.bill.name });
-  for (const payment of payments) receiptDates.set(`cycle_payment:${payment.id}`, { date: paidOn(payment.paidAt), place: billNames.get(payment.billId) ?? '' });
-  for (const income of incomes) receiptDates.set(`cycle_income:${income.id}`, { date: income.receivedAt, place: income.source });
+  const receiptDates = new Map<string, Omit<ReceiptRow, 'receipt'>>();
+  for (const { state } of states) receiptDates.set(`cycle_bill:${state.bill.id}`, { date: state.computedDueDate, place: state.bill.name, amount: { minor: state.expectedAmountMinor, currency: state.bill.currency } });
+  for (const payment of payments) receiptDates.set(`cycle_payment:${payment.id}`, { date: paidOn(payment.paidAt), place: billNames.get(payment.billId) ?? '', amount: { minor: payment.amountMinor, currency: payment.currency } });
+  for (const income of incomes) receiptDates.set(`cycle_income:${income.id}`, { date: income.receivedAt, place: income.source, amount: { minor: income.amountMinor, currency: income.currency } });
   const receipts = data.receiptAttachments
     .flatMap((receipt) => {
       const owner = receiptDates.get(`${receipt.recordType}:${receipt.recordId}`);

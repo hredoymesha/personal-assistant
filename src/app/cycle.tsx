@@ -120,7 +120,7 @@ function MonthExportCard({ monthKey }: { monthKey: string }) {
     <Card>
       <SectionTitle>{`Export ${monthKey}`}</SectionTitle>
       <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-        Bills, payments and income for this month. Receipts are listed by date, and the PDF includes their photos.
+        Bills, payments and income for this month. Receipts are listed by date with their amounts; the Excel file and the PDF include the photos.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button size="compact" label="Export CSV" style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('csv')} disabled={busy} />

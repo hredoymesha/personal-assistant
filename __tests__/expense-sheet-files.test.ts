@@ -35,7 +35,8 @@ describe('Excel export', () => {
     const book = XLSX.read(exported[0].bytes, { type: 'array' });
     expect(book.SheetNames).toEqual(['Sample Daily Travel & Meals', 'Receipts']);
     const rows = XLSX.utils.sheet_to_json<string[]>(book.Sheets.Receipts, { header: 1 });
-    expect(rows[1]).toEqual(['2026-11-13', 'Breakfast', 'receipt.jpg', 'image/jpeg', '59']);
+    // The made-up data isn't a real JPEG, so no picture is added and the row says so.
+    expect(rows[1]).toEqual([46339, 'Breakfast', 220, 'BDT', 'receipt.jpg', 'image/jpeg', '59', 'This picture could not be added. Open it from the app or a backup.']);
     for (const row of rows) for (const cell of row) expect(String(cell).length).toBeLessThan(32767);
   });
 });

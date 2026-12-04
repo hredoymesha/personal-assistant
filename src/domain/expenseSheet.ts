@@ -154,13 +154,22 @@ export function dailyExpenseReportRows(entries: DailyExpenseEntry[]): DailyExpen
   return rows;
 }
 
-export interface ReceiptRow { date: DateStr | ''; place: string; receipt: ReceiptAttachment }
+export interface ReceiptRow {
+  date: DateStr | '';
+  place: string;
+  /** Amount of the entry the receipt is attached to. */
+  amount?: { minor: number; currency: string };
+  receipt: ReceiptAttachment;
+}
 
-/** Receipts with the date and place of the entry they belong to, oldest first. */
+/** Receipts with the date, place and amount of the entry they belong to, oldest first. */
 export function dailyReceiptRows(receipts: ReceiptAttachment[], entries: DailyExpenseEntry[]): ReceiptRow[] {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   return receipts
-    .map((receipt) => ({ date: byId.get(receipt.recordId)?.date ?? '' as const, place: byId.get(receipt.recordId)?.category ?? '', receipt }))
+    .map((receipt) => {
+      const entry = byId.get(receipt.recordId);
+      return { date: entry?.date ?? '' as const, place: entry?.category ?? '', amount: entry && { minor: entry.amountMinor, currency: entry.currency }, receipt };
+    })
     .sort((a, b) => a.date.localeCompare(b.date) || a.receipt.createdAt.localeCompare(b.receipt.createdAt));
 }
 

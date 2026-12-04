@@ -72,7 +72,7 @@ describe('daily sheet exports', () => {
   it('list receipts by date in Excel and in the receipts CSV', async () => {
     const { book } = await exportedRows();
     const rows = XLSX.utils.sheet_to_json<string[]>(book.Sheets.Receipts, { header: 1 });
-    expect(rows.slice(1).map((row) => row[2])).toEqual(['early.jpg', 'late.jpg']);
+    expect(rows.slice(1).map((row) => [row[2], row[3], row[4]])).toEqual([[220, 'BDT', 'early.jpg'], [250, 'BDT', 'late.jpg']]);
     const csv = dailyReceiptsToCsv([receipt('late', 'c', '2026-11-26T10:00:00Z'), receipt('early', 'a', '2026-11-20T09:00:00Z')], entries);
     expect(csv.split('\n')).toEqual(['Date,Place,File name,Type,Size (KB)', '2026-11-20,Place a,early.jpg,image/jpeg,2', '2026-11-26,Place c,late.jpg,image/jpeg,2', '']);
   });
@@ -109,6 +109,6 @@ describe('daily sheet PDF', () => {
     expect(drawn.filter((item) => item.text === '250.00').map((item) => item.right)).toEqual([amountRight, amountRight].map((r) => expect.closeTo(r, 3)));
     expect(drawn.find((item) => item.text === '5.00')!.right).toBeCloseTo(amountRight, 3);
     const captions = drawn.filter((item) => item.page > 1 && /\.(jpg|pdf)$/.test(item.text)).map((item) => item.text);
-    expect(captions).toEqual(['2026-11-20 - Place a - bill.pdf', '2026-11-26 - Place c - late.jpg']);
+    expect(captions).toEqual(['2026-11-20 - Place a - 220.00 BDT - bill.pdf', '2026-11-26 - Place c - 250.00 BDT - late.jpg']);
   });
 });
