@@ -85,25 +85,29 @@ describe('daily sheet exports', () => {
 
 describe('daily sheet PDF', () => {
   it('draws day totals under the Amount column, with receipts at the end by date', async () => {
-    const drawn: { text: string; x: number; page: number }[] = [];
+    const drawn: { text: string; x: number; right: number; page: number }[] = [];
     let pageNo = 0;
-    const draw = jest.spyOn(pdfLib.PDFPage.prototype, 'drawText').mockImplementation(function (this: object, text: string, options?: { x?: number }) {
-      drawn.push({ text, x: options?.x ?? 0, page: pageNo });
+    const draw = jest.spyOn(pdfLib.PDFPage.prototype, 'drawText').mockImplementation(function (this: object, text: string, options?: { x?: number; size?: number; font?: pdfLib.PDFFont }) {
+      const x = options?.x ?? 0;
+      drawn.push({ text, x, right: x + (options?.font?.widthOfTextAtSize(text, options.size ?? 0) ?? 0), page: pageNo });
     });
     const add = pdfLib.PDFDocument.prototype.addPage;
     const addPage = jest.spyOn(pdfLib.PDFDocument.prototype, 'addPage').mockImplementation(function (this: pdfLib.PDFDocument, ...args: Parameters<typeof add>) {
       pageNo++;
       return add.apply(this, args);
     });
-    const font = new Uint8Array(readFileSync(join(__dirname, '..', 'assets', 'fonts', 'NotoSerifBengali.ttf')));
+    const font = (name: string) => new Uint8Array(readFileSync(join(__dirname, '..', 'assets', 'fonts', name)));
+    const fonts = { regular: font('Caladea-Regular.ttf'), bold: font('Caladea-Bold.ttf'), fallback: font('NotoSerifBengali.ttf') };
     const pdfReceipt = { ...receipt('early', 'a', '2026-11-20T09:00:00Z'), fileName: 'bill.pdf', mimeType: 'application/pdf' };
-    await renderDailyExpensePdf(pdfLib, fontkit, font, sheet, entries, fields, [receipt('late', 'c', '2026-11-26T10:00:00Z'), pdfReceipt]);
+    await renderDailyExpensePdf(pdfLib, fontkit, fonts, sheet, entries, fields, [receipt('late', 'c', '2026-11-26T10:00:00Z'), pdfReceipt]);
     draw.mockRestore();
     addPage.mockRestore();
 
-    const amountX = drawn.find((item) => item.text === '220.00' && item.page === 1)!.x;
-    expect(drawn.find((item) => item.text === 'Amount')!.x).toBe(amountX);
-    expect(drawn.filter((item) => item.text === '250.00').map((item) => item.x)).toEqual([amountX, amountX]);
+    // Amounts are right-aligned under a right-aligned header, so their right edges match.
+    const amountRight = drawn.find((item) => item.text === '220.00' && item.page === 1)!.right;
+    expect(drawn.find((item) => item.text === 'Amount')!.right).toBeCloseTo(amountRight, 3);
+    expect(drawn.filter((item) => item.text === '250.00').map((item) => item.right)).toEqual([amountRight, amountRight].map((r) => expect.closeTo(r, 3)));
+    expect(drawn.find((item) => item.text === '5.00')!.right).toBeCloseTo(amountRight, 3);
     const captions = drawn.filter((item) => item.page > 1 && /\.(jpg|pdf)$/.test(item.text)).map((item) => item.text);
     expect(captions).toEqual(['2026-11-20 - Place a - bill.pdf', '2026-11-26 - Place c - late.jpg']);
   });

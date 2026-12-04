@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { gcm } from '@noble/ciphers/aes.js';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { base64Decode, base64Encode, utf8Decode, utf8Encode } from '../src/crypto/bytes';
-import { BACKUP_FORMAT, MAX_BACKUP_FILE_CHARS, MAX_PLAINTEXT_CHARS, decryptBackup, encryptBackup, inspectBackup } from '../src/crypto/backup';
+import { BACKUP_FORMAT, BACKUP_PAYLOAD_TYPE, MAX_BACKUP_FILE_CHARS, MAX_PLAINTEXT_CHARS, decryptBackup, encryptBackup, inspectBackup } from '../src/crypto/backup';
 import type { RandomSource } from '../src/crypto/random';
 import { parseData } from '../src/storage/repository';
 import { createEncryptedBackup, isEncryptedBackupText, makeBackupPlaintext, unlockEncryptedBackup } from '../src/storage/backup';
@@ -27,7 +27,7 @@ async function backupWithKdf(N: number, p: number): Promise<string> {
     kdf: { name: 'scrypt' as const, N, r: 8, p, salt: base64Encode(salt) },
     passphraseNormalization: 'NFKC' as const,
     cipher: { name: 'AES-256-GCM' as const, nonce: base64Encode(nonce) },
-    payload: { type: 'ai-o-data' as const, schemaVersion: 1 },
+    payload: { type: BACKUP_PAYLOAD_TYPE, schemaVersion: 1 },
   };
   const aad = utf8Encode([
     header.format, header.version, header.kdf.name, N, header.kdf.r, p, header.kdf.salt,

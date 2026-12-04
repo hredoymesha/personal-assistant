@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { isValidDateStr } from '../domain/dates';
-import { USER_CURRENCIES, formatMoney, parseMoney } from '../domain/money';
+import { USER_CURRENCIES, decimalsFor, formatMoney, isSupportedCurrency, parseMoney, toDecimalString, type SupportedCurrency } from '../domain/money';
 import { categoryTotals, goalProgress, monthTotals, netDebt, trackedExpensesForTotals } from '../domain/summaries';
 import type { Debt, DebtDirection } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
@@ -11,6 +11,7 @@ import { findDuplicateExpense } from '../domain/duplicates';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { type as typography, useTheme } from '../ui/theme';
 import { ReceiptAttachments } from '../ui/ReceiptAttachments';
+import { DateField } from '../ui/DateField';
 import Wallets from '../ui/Wallets';
 import Mess from '../ui/Mess';
 import { DebtReminderModal } from '../ui/DebtReminderModal';
@@ -32,19 +33,18 @@ export default function Money() {
   );
 }
 
-function Expenses() {
-  const { data, today, addExpense, deleteExpense } = useApp();
+type ExpenseDraft = { amount: string; currency: SupportedCurrency; walletId: string | null; category: string; note: string; date: string };
+
+/** Add form, and the same form inline under an expense while it is being edited. */
+function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; editingId?: string; onDone: () => void }) {
+  const { data, today, addExpense, updateExpense } = useApp();
   const { c } = useTheme();
-  const { width } = useWindowDimensions();
-  const compact = width < 420;
-  const cur = data.settings.currency;
-  const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState(cur);
-  const [walletId, setWalletId] = useState<string | null>(null);
-  const [category, setCategory] = useState<string>('Food');
-  const [note, setNote] = useState('');
-  const [date, setDate] = useState(today);
+  const [amount, setAmount] = useState(initial.amount);
+  const [currency, setCurrency] = useState<SupportedCurrency>(initial.currency);
+  const [walletId, setWalletId] = useState<string | null>(initial.walletId);
+  const [category, setCategory] = useState<string>(initial.category);
+  const [note, setNote] = useState(initial.note);
+  const [date, setDate] = useState(initial.date);
   const [error, setError] = useState<string | null>(null);
   const [ackSig, setAckSig] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -53,22 +53,27 @@ function Expenses() {
   async function save() {
     if (savingRef.current) return;
     const minor = parseMoney(amount, currency);
-    if (minor === null || minor === 0) return setError(`Enter an amount greater than 0 with at most ${currency === 'JPY' ? 0 : 2} decimals, e.g. 250 or 250.50.`);
+    if (minor === null || minor === 0) return setError(`Enter an amount greater than 0 with at most ${decimalsFor(currency)} decimals, e.g. 250 or 250.50.`);
     if (!isValidDateStr(date)) return setError('Date must be a real date like 2026-10-10.');
     const linkedWallet = data.wallets.find((wallet) => wallet.id === walletId && wallet.currency === currency);
     const candidate = { amountMinor: minor, currency, category, note: note.trim(), date, walletId: linkedWallet?.id ?? null };
     const sig = JSON.stringify(candidate);
-    const dup = findDuplicateExpense(data.expenses, candidate);
+    const dup = findDuplicateExpense(data.expenses.filter((e) => e.id !== editingId), candidate);
     if (dup && ackSig !== sig) {
       setAckSig(sig);
-      return setError(`This looks identical to an existing expense: ${formatMoney(dup.amountMinor, dup.currency)}, ${dup.category}, ${dup.date}. Press "Add anyway" to save it again.`);
+      return setError(`This looks identical to an existing expense: ${formatMoney(dup.amountMinor, dup.currency)}, ${dup.category}, ${dup.date}. Press "${editingId ? 'Save anyway' : 'Add anyway'}" to keep both.`);
     }
     savingRef.current = true;
     setSaving(true);
     try {
-      const saveError = await addExpense(candidate);
-      if (saveError) { setError(saveError); return; }
-      setAmount(''); setNote(''); setError(null); setAckSig(null); setOpen(false);
+      if (editingId) {
+        const saveError = await updateExpense(editingId, candidate);
+        if (saveError) { setError(saveError); return; }
+      } else {
+        const saveError = await addExpense(candidate);
+        if (saveError) { setError(saveError); return; }
+      }
+      onDone();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this expense.');
     } finally {
@@ -79,6 +84,46 @@ function Expenses() {
 
   const liveSig = JSON.stringify({ amountMinor: parseMoney(amount, currency), currency, category, note: note.trim(), date, walletId });
   const currencyWallets = data.wallets.filter((wallet) => wallet.currency === currency);
+  const saveLabel = saving ? 'Saving…' : ackSig === liveSig ? (editingId ? 'Save anyway' : 'Add anyway') : (editingId ? 'Save changes' : 'Save expense');
+  return (
+    <>
+      <Field label={`Amount - ${currency}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" autoFocus={!editingId} />
+      <Chips label="Currency" options={USER_CURRENCIES} value={currency} onChange={(value) => { setCurrency(value); if (!data.wallets.some((wallet) => wallet.id === walletId && wallet.currency === value)) setWalletId(null); }} />
+      {currencyWallets.length ? (
+        <Chips
+          label="Wallet - optional, lowers that wallet's balance"
+          options={['none', ...currencyWallets.map((wallet) => wallet.id)]}
+          labels={{ none: 'No wallet', ...Object.fromEntries(currencyWallets.map((wallet) => [wallet.id, wallet.name])) }}
+          value={walletId && currencyWallets.some((wallet) => wallet.id === walletId) ? walletId : 'none'}
+          onChange={(value) => setWalletId(value === 'none' ? null : value)}
+        />
+      ) : null}
+      <Chips label="Category" options={categoryOptions(category)} value={category} onChange={setCategory} />
+      <Field label="Note - optional" value={note} onChangeText={setNote} maxLength={500} />
+      <DateField value={date} onChange={setDate} today={today} />
+      {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button label={saveLabel} disabled={saving} onPress={save} style={{ flex: 1 }} />
+        <Button kind="secondary" label="Cancel" disabled={saving} onPress={onDone} style={{ flex: 1 }} />
+      </View>
+    </>
+  );
+}
+
+/** Expenses saved by a quick command can carry a category outside the usual list; keep it choosable. */
+function categoryOptions(current: string): string[] {
+  return (EXPENSE_CATEGORIES as readonly string[]).includes(current) ? [...EXPENSE_CATEGORIES] : [...EXPENSE_CATEGORIES, current];
+}
+
+function Expenses() {
+  const { data, today, deleteExpense } = useApp();
+  const { c } = useTheme();
+  const { width } = useWindowDimensions();
+  const compact = width < 420;
+  const cur = data.settings.currency;
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
   const sorted = [...data.expenses].sort((a, b) => b.date.localeCompare(a.date));
   const trackedExpenses = trackedExpensesForTotals(data);
   const month = Object.entries(monthTotals(trackedExpenses, today));
@@ -88,44 +133,40 @@ function Expenses() {
   return (
     <>
       <Card>
-        <Text style={[typography.secondary, { color: c.sub }]}>This month - {monthItems.length} expenses</Text>
+        <Text style={[typography.secondary, { color: c.sub }]}>This month - {monthItems.length} {monthItems.length === 1 ? 'expense' : 'expenses'}</Text>
         {month.length ? month.map(([k, v]) => <Text key={k} style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(v, k)}</Text>) : <Text style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(0, cur)}</Text>}
         {breakdown.map((b) => <Text key={b.category} style={[typography.body, { color: c.sub }]}>{b.category}: {formatMoney(b.total, cur)}</Text>)}
         <Text style={[typography.caption, { color: c.sub, marginTop: 6 }]}>Includes mess expenses paid from your wallets; details are in the Mess section.</Text>
       </Card>
       {open ? (
         <Card>
-          <Field label={`Amount - ${currency}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" autoFocus />
-          <Chips label="Currency" options={USER_CURRENCIES} value={currency} onChange={(value) => { setCurrency(value); if (!data.wallets.some((wallet) => wallet.id === walletId && wallet.currency === value)) setWalletId(null); }} />
-          {currencyWallets.length ? (
-            <Chips
-              label="Wallet - optional, lowers that wallet's balance"
-              options={['none', ...currencyWallets.map((wallet) => wallet.id)]}
-              labels={{ none: 'No wallet', ...Object.fromEntries(currencyWallets.map((wallet) => [wallet.id, wallet.name])) }}
-              value={walletId && currencyWallets.some((wallet) => wallet.id === walletId) ? walletId : 'none'}
-              onChange={(value) => setWalletId(value === 'none' ? null : value)}
-            />
-          ) : null}
-          <Chips label="Category" options={EXPENSE_CATEGORIES} value={category as (typeof EXPENSE_CATEGORIES)[number]} onChange={setCategory} />
-          <Field label="Note - optional" value={note} onChangeText={setNote} maxLength={500} />
-          <Field label="Date - YYYY-MM-DD" value={date} onChangeText={setDate} maxLength={10} />
-          {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label={saving ? 'Saving…' : ackSig === liveSig ? 'Add anyway' : 'Save expense'} disabled={saving} onPress={save} style={{ flex: 1 }} />
-            <Button kind="secondary" label="Cancel" disabled={saving} onPress={() => setOpen(false)} style={{ flex: 1 }} />
-          </View>
+          <ExpenseForm
+            initial={{ amount: '', currency: isSupportedCurrency(cur) ? cur : 'BDT', walletId: null, category: 'Food', note: '', date: today }}
+            onDone={() => setOpen(false)}
+          />
         </Card>
-      ) : <Button label="＋ Add expense" onPress={() => { setCurrency(cur); setWalletId(null); setOpen(true); }} />}
+      ) : <Button label="＋ Add expense" onPress={() => setOpen(true)} />}
       <SectionTitle>All expenses</SectionTitle>
       {sorted.length === 0 ? <EmptyState title="No expenses yet" hint="Add one above to start tracking." /> : sorted.map((e) => (
         <Card key={e.id}>
-          <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
-          <View style={{ flex: compact ? undefined : 1, width: compact ? '100%' : undefined }}>
-            <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(e.amountMinor, e.currency)} · {e.category}</Text>
-            <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{e.note ? ` · ${e.note}` : ''}</Text>
-          </View>
-          <ConfirmButton label="Delete" onConfirm={() => deleteExpense(e.id)} />
-          </View>
+          {editingId === e.id ? (
+            <ExpenseForm
+              editingId={e.id}
+              initial={{ amount: toDecimalString(e.amountMinor, e.currency), currency: e.currency as SupportedCurrency, walletId: e.walletId, category: e.category, note: e.note, date: e.date }}
+              onDone={() => setEditingId(null)}
+            />
+          ) : (
+            <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
+              <View style={{ flex: compact ? undefined : 1, width: compact ? '100%' : undefined }}>
+                <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(e.amountMinor, e.currency)} · {e.category}</Text>
+                <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{e.note ? ` · ${e.note}` : ''}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button kind="secondary" label="Edit" onPress={() => setEditingId(e.id)} style={compact ? { flex: 1 } : undefined} />
+                <ConfirmButton label="Delete" onConfirm={() => deleteExpense(e.id)} />
+              </View>
+            </View>
+          )}
           <ReceiptAttachments recordType="expense" recordId={e.id} />
         </Card>
       ))}
@@ -134,7 +175,7 @@ function Expenses() {
 }
 
 function Savings() {
-  const { data, addGoal, contributeToGoal, deleteGoal } = useApp();
+  const { data, addGoal, contributeToGoal, updateGoal, deleteGoal } = useApp();
   const { c } = useTheme();
   const cur = data.settings.currency;
   const [name, setName] = useState('');
@@ -142,6 +183,18 @@ function Savings() {
   const [add, setAdd] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [cardErr, setCardErr] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<{ id: string; name: string; target: string } | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  async function saveEdit(currency: string) {
+    if (!editing) return;
+    const t = parseMoney(editing.target, currency);
+    if (!editing.name.trim()) return setEditError('Give the goal a name.');
+    if (t === null || t === 0) return setEditError('Target must be an amount greater than 0.');
+    const saveError = await updateGoal(editing.id, { name: editing.name, targetMinor: t });
+    if (saveError) return setEditError(saveError);
+    setEditing(null); setEditError(null);
+  }
 
   function contribute(id: string, currency: string) {
     const m = parseMoney(add[id] ?? '', currency);
@@ -167,7 +220,22 @@ function Savings() {
       </Card>
       {data.goals.length === 0 ? <EmptyState title="No savings goals" hint="Create one above." /> : data.goals.map((g) => (
         <Card key={g.id}>
-          <Text style={[typography.cardTitle, { color: c.text, marginBottom: 6 }]}>{g.name}</Text>
+          {editing?.id === g.id ? (
+            <View style={{ marginBottom: 8 }}>
+              <Field label="Goal name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} maxLength={100} />
+              <Field label={`Target - ${g.currency}`} value={editing.target} onChangeText={(target) => setEditing({ ...editing, target })} keyboardType="decimal-pad" />
+              {editError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{editError}</Text> : null}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button label="Save changes" style={{ flex: 1 }} onPress={() => { void saveEdit(g.currency); }} />
+                <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setEditing(null); setEditError(null); }} />
+              </View>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <Text style={[typography.cardTitle, { color: c.text, flex: 1 }]}>{g.name}</Text>
+              <Button size="compact" kind="secondary" label="Edit" onPress={() => { setEditing({ id: g.id, name: g.name, target: toDecimalString(g.targetMinor, g.currency) }); setEditError(null); }} />
+            </View>
+          )}
           <ProgressBar pct={goalProgress(g)} label={`${g.name} ${goalProgress(g)} percent`} />
           <Text style={[typography.body, { color: c.sub, marginVertical: 6 }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
           <Field label={`Add savings - ${g.currency}`} value={add[g.id] ?? ''} onChangeText={(v) => setAdd({ ...add, [g.id]: v })} keyboardType="decimal-pad" error={cardErr[g.id]} />
@@ -237,8 +305,8 @@ function Debts() {
             <Text style={[typography.body, { color: c.text, fontWeight: '700' }]}>{formatMoney(net.iOwe, cur)}</Text>
           </View>
         </View>
-        <Text style={[typography.secondary, { color: c.sub, marginTop: 12 }]}>Open means amount minus paid, per record, in {cur} only.</Text>
-        <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>Payments apply oldest-first to dated debts for the same person, type, and currency. Imported debts with unknown creation dates are paid only from their own record.</Text>
+        <Text style={[typography.secondary, { color: c.sub, marginTop: 12 }]}>What is still unpaid, in {cur}. Debts in other currencies are counted separately.</Text>
+        <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>When you record a payment for someone, it pays their oldest open debt in that currency first.</Text>
       </Card>
       <Card>
         <Chips label="Type" options={['i_owe', 'owed_to_me'] as const} value={dir} onChange={setDir} labels={{ i_owe: 'I owe someone', owed_to_me: 'Someone owes me' }} />

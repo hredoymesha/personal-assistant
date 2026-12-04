@@ -1,13 +1,13 @@
-import { computeGroupedMonthSheet } from '../domain/cycle';
+import { computeGroupedMonthSheet, type BillStatus, type CycleBill } from '../domain/cycle';
 import { toDateStr, type DateStr } from '../domain/dates';
-import { csvCell as csvText, receiptRowsToCsv, type ReceiptRow } from '../domain/expenseSheet';
-import { toDecimalString, totalsByCurrency } from '../domain/money';
+import { csvCell as csvText, type ReceiptRow } from '../domain/expenseSheet';
+import { sumMinor, toDecimalString, totalsByCurrency } from '../domain/money';
 import type { AppData } from '../domain/types';
 import { exportBinaryFile, exportTextFile } from './files';
 import { loadFontkit } from './fontkit';
-import { loadReportFont } from './expenseSheetFiles';
+import { loadReportFonts } from './expenseSheetFiles';
 import { loadPdfLib } from './pdfLib';
-import { buildReportWorkbook, renderReportPdf, XLSX_MIME, type ReportCell, type ReportRow, type ReportTable } from './reportFiles';
+import { buildReportWorkbook, renderReportPdf, reportReceiptTable, XLSX_MIME, type ReportCell, type ReportRow, type ReportTable } from './reportFiles';
 
 const USER_ID = 'default_user';
 
@@ -28,13 +28,28 @@ function totals<T extends { amountMinor: number; currency: string }>(label: stri
     });
 }
 
+const STATUS_LABELS: Record<BillStatus, string> = {
+  upcoming: 'Upcoming', due: 'Due soon', paid: 'Paid', overdue: 'Overdue', paused: 'Paused', completed: 'Completed',
+};
+
+function paidByLabel(bill: CycleBill): string {
+  const name = bill.payerName?.trim();
+  switch (bill.paidBy ?? 'self') {
+    case 'self': return 'You';
+    case 'person': return name || 'Someone else';
+    case 'lender': return name ? `${name} (loan)` : 'Lender';
+    case 'credit': return name ? `${name} (credit card)` : 'Credit card';
+  }
+}
+
 export interface CycleMonthReport { tables: ReportTable[]; receipts: ReceiptRow[] }
 
 /** Bills, payments and income for one month, as shown on the Cycle tab. */
 export function cycleMonthReport(data: AppData, monthKey: string, today: DateStr): CycleMonthReport {
   const sheet = computeGroupedMonthSheet(monthKey, USER_ID, data.cycleBills ?? [], data.cycleGroups ?? [], data.cyclePayments ?? [], data.cycleMonths ?? [], today, data.cycleBillOverrides ?? []);
   const states = sheet.groups.flatMap((group) => group.billStates.map((state) => ({ group: group.groupName, state })))
-    .filter(({ state }) => !(state.bill.createdAt && monthKey < state.bill.createdAt.slice(0, 7)));
+    .filter(({ state }) => !(state.bill.createdAt && monthKey < state.bill.createdAt.slice(0, 7)))
+    .sort((a, b) => a.state.computedDueDate.localeCompare(b.state.computedDueDate) || a.state.bill.name.localeCompare(b.state.bill.name));
   const billNames = new Map((data.cycleBills ?? []).map((bill) => [bill.id, bill.name]));
   const payments = (data.cyclePayments ?? [])
     .filter((payment) => payment.userId === USER_ID && payment.monthKey === monthKey)
@@ -49,15 +64,23 @@ export function cycleMonthReport(data: AppData, monthKey: string, today: DateStr
     columns: [
       { label: 'Bill', width: 24 }, { label: 'Group', width: 18 }, { label: 'Due date', width: 12 }, { label: 'Status', width: 11 },
       { label: 'Expected', width: 12 }, { label: 'Carried in', width: 12 }, { label: 'Paid', width: 12 }, { label: 'Remaining', width: 12 }, { label: 'Currency', width: 9 },
+      { label: 'Paid by', width: 16 },
     ],
     rows: [
       ...states.map(({ group, state }) => {
         const money = (minor: number): ReportCell => ({ minor, currency: state.bill.currency });
         return {
-          cells: [state.bill.name, group, { date: state.computedDueDate }, state.status, money(state.expectedAmountMinor), money(state.carryInMinor), money(state.totalPaidMinor), money(state.remainingMinor), state.bill.currency],
+          cells: [state.bill.name, group, { date: state.computedDueDate }, STATUS_LABELS[state.status], money(state.expectedAmountMinor), money(state.carryInMinor), money(state.totalPaidMinor), money(state.remainingMinor), state.bill.currency, paidByLabel(state.bill)],
         };
       }),
-      ...totals('Remaining', states.map(({ state }) => ({ amountMinor: state.remainingMinor, currency: state.bill.currency })), 9, 7),
+      ...[...new Set(states.map(({ state }) => state.bill.currency))].sort().map((currency): ReportRow => {
+        const mine = states.filter(({ state }) => state.bill.currency === currency).map(({ state }) => state);
+        const sum = (pick: (state: (typeof mine)[number]) => number): ReportCell => ({ minor: sumMinor(mine.map(pick)), currency });
+        return {
+          kind: 'grand_total',
+          cells: ['Total', '', '', '', sum((s) => s.expectedAmountMinor), sum((s) => s.carryInMinor), sum((s) => s.totalPaidMinor), sum((s) => s.remainingMinor), currency, ''],
+        };
+      }),
     ],
   };
   const paymentTable: ReportTable = {
@@ -101,9 +124,10 @@ function csvCell(cell: ReportCell): string {
   return csvText(typeof cell === 'string' ? cell : 'date' in cell ? cell.date : toDecimalString(cell.minor, cell.currency));
 }
 
+/** One CSV file: bills, payments, income and, when there are any, the list of receipts. */
 export function cycleMonthCsv(report: CycleMonthReport): string {
   const lines: string[] = [];
-  for (const table of report.tables) {
+  for (const table of report.receipts.length ? [...report.tables, reportReceiptTable(report.receipts)] : report.tables) {
     if (lines.length) lines.push('');
     lines.push(csvCell(table.title));
     lines.push(table.columns.map((column) => csvCell(column.label)).join(','));
@@ -118,12 +142,10 @@ export async function exportCycleMonth(kind: 'csv' | 'excel' | 'pdf', data: AppD
   if (kind === 'excel') {
     await exportBinaryFile(`${base}.xlsx`, buildReportWorkbook(report.tables, report.receipts), XLSX_MIME);
   } else if (kind === 'pdf') {
-    const [pdfLib, fontkit, font] = await Promise.all([loadPdfLib(), loadFontkit(), loadReportFont()]);
-    await exportBinaryFile(`${base}.pdf`, await renderReportPdf(pdfLib, fontkit, font, `Money Cycle ${monthKey}`, report.tables, report.receipts), 'application/pdf');
+    const [pdfLib, fontkit, fonts] = await Promise.all([loadPdfLib(), loadFontkit(), loadReportFonts()]);
+    const pdf = await renderReportPdf(pdfLib, fontkit, fonts, `Money Cycle ${monthKey}`, report.tables, report.receipts, { subtitle: `Month: ${monthKey} \u00B7 Exported ${today}` });
+    await exportBinaryFile(`${base}.pdf`, pdf, 'application/pdf');
   } else {
     await exportTextFile(`${base}.csv`, `\uFEFF${cycleMonthCsv(report)}`, 'text/csv', { moveBeforeShare: true });
-    if (report.receipts.length > 0) {
-      await exportTextFile(`${base}-receipts.csv`, `\uFEFF${receiptRowsToCsv(report.receipts)}`, 'text/csv', { moveBeforeShare: true });
-    }
   }
 }

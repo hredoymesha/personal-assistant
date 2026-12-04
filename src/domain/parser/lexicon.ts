@@ -53,8 +53,17 @@ export const CURRENCY_WORDS: Record<string, string[]> = {
   EUR: ['eur', 'euros', 'euro', 'ইউরো'],
   GBP: ['gbp', 'pounds', 'pound', 'পাউন্ড'],
   JPY: ['jpy', 'yen'],
+  INR: ['inr'],
+  PKR: ['pkr'],
+  NPR: ['npr'],
+  AED: ['aed', 'dirham', 'dirhams'],
+  SAR: ['riyal', 'riyals'],
+  MYR: ['myr', 'ringgit'],
+  SGD: ['sgd'],
+  AUD: ['aud'],
+  CAD: ['cad'],
 };
-export const CURRENCY_SYMBOLS: Record<string, string> = { '৳': 'BDT', $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY' };
+export const CURRENCY_SYMBOLS: Record<string, string> = { '৳': 'BDT', $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR' };
 
 export const DATE_WORDS = {
   today: ['today', 'tonight', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],

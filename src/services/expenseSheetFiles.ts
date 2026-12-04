@@ -1,12 +1,13 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
+import { toDateStr } from '../domain/dates';
 import { dailyExpenseReportRows, dailyReceiptRows } from '../domain/expenseSheet';
 import type { DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, ReceiptAttachment } from '../domain/types';
 import { exportBinaryFile } from './files';
 import { loadFontkit, type Fontkit } from './fontkit';
 import { loadPdfLib } from './pdfLib';
-import { buildReportWorkbook, renderReportPdf, XLSX_MIME, type ReportTable } from './reportFiles';
+import { buildReportWorkbook, renderReportPdf, XLSX_MIME, type ReportFonts, type ReportTable } from './reportFiles';
 
 export { worksheetName } from './reportFiles';
 
@@ -48,12 +49,31 @@ export async function exportDailyExpenseXlsx(
   await exportBinaryFile(filename, bytes, XLSX_MIME);
 }
 
-export async function loadReportFont(): Promise<Uint8Array> {
-  const asset = Asset.fromModule(require('../../assets/fonts/NotoSerifBengali.ttf'));
+async function fontBytes(module: number): Promise<Uint8Array> {
+  const asset = Asset.fromModule(module);
   await asset.downloadAsync();
   if (asset.localUri && Platform.OS !== 'web') return new File(asset.localUri).bytes();
   const response = await fetch(asset.uri);
+  if (!response.ok) throw new Error('Could not load the report font.');
   return new Uint8Array(await response.arrayBuffer());
+}
+
+export async function loadReportFonts(): Promise<ReportFonts> {
+  const [regular, bold, fallback] = await Promise.all([
+    fontBytes(require('../../assets/fonts/Caladea-Regular.ttf')),
+    fontBytes(require('../../assets/fonts/Caladea-Bold.ttf')),
+    fontBytes(require('../../assets/fonts/NotoSerifBengali.ttf')),
+  ]);
+  return { regular, bold, fallback };
+}
+
+/** "Period: 2026-11-01 to 2026-11-30 · Exported 2026-12-04" for the top of a PDF. */
+export function dailyReportSubtitle(entries: DailyExpenseEntry[], range: { from?: string; to?: string } = {}, exportedOn = toDateStr(new Date())): string {
+  const dates = entries.map((entry) => entry.date).sort();
+  const from = range.from || dates[0];
+  const to = range.to || dates[dates.length - 1];
+  const period = from && to ? (from === to ? from : `${from} to ${to}`) : 'no entries';
+  return `Period: ${period} · Exported ${exportedOn}`;
 }
 
 export async function exportDailyExpensePdf(
@@ -62,20 +82,22 @@ export async function exportDailyExpensePdf(
   entries: DailyExpenseEntry[],
   fields: DailyExpenseField[],
   receipts: ReceiptAttachment[] = [],
+  range: { from?: string; to?: string } = {},
 ): Promise<void> {
-  const [pdfLib, fontkit] = await Promise.all([loadPdfLib(), loadFontkit()]);
-  const bytes = await renderDailyExpensePdf(pdfLib, fontkit, await loadReportFont(), sheet, entries, fields, receipts);
+  const [pdfLib, fontkit, fonts] = await Promise.all([loadPdfLib(), loadFontkit(), loadReportFonts()]);
+  const bytes = await renderDailyExpensePdf(pdfLib, fontkit, fonts, sheet, entries, fields, receipts, dailyReportSubtitle(entries, range));
   await exportBinaryFile(filename, bytes, 'application/pdf');
 }
 
 export function renderDailyExpensePdf(
   pdfLib: typeof import('pdf-lib'),
   fontkit: Fontkit,
-  fontBytes: Uint8Array,
+  fonts: ReportFonts,
   sheet: DailyExpenseSheet,
   entries: DailyExpenseEntry[],
   fields: DailyExpenseField[],
   receipts: ReceiptAttachment[] = [],
+  subtitle = dailyReportSubtitle(entries),
 ): Promise<Uint8Array> {
-  return renderReportPdf(pdfLib, fontkit, fontBytes, sheet.name, [dailySheetTable(sheet, entries, fields)], dailyReceiptRows(receipts, entries));
+  return renderReportPdf(pdfLib, fontkit, fonts, sheet.name, [dailySheetTable(sheet, entries, fields)], dailyReceiptRows(receipts, entries), { subtitle });
 }

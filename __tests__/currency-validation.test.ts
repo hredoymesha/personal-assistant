@@ -47,7 +47,7 @@ describe('Own-property currency validation across domain, parser and models', ()
 
   describe('isSupportedCurrency own-property guard', () => {
     it('accepts every supported currency', () => {
-      expect(SUPPORTED_CODES).toEqual(['BDT', 'USD', 'EUR', 'GBP', 'JPY']);
+      expect(SUPPORTED_CODES).toEqual(['BDT', 'USD', 'EUR', 'GBP', 'JPY', 'INR', 'PKR', 'NPR', 'AED', 'SAR', 'MYR', 'SGD', 'AUD', 'CAD']);
       for (const code of SUPPORTED_CODES) {
         expect(isSupportedCurrency(code)).toBe(true);
       }
@@ -62,8 +62,8 @@ describe('Own-property currency validation across domain, parser and models', ()
     it('rejects unsupported strings, lowercase codes, and non-currency strings', () => {
       expect(isSupportedCurrency('bdt')).toBe(false);
       expect(isSupportedCurrency('usd')).toBe(false);
-      expect(isSupportedCurrency('CAD')).toBe(false);
-      expect(isSupportedCurrency('AUD')).toBe(false);
+      expect(isSupportedCurrency('CHF')).toBe(false);
+      expect(isSupportedCurrency('ZAR')).toBe(false);
       expect(isSupportedCurrency('')).toBe(false);
       expect(isSupportedCurrency('   ')).toBe(false);
       expect(isSupportedCurrency('123')).toBe(false);
@@ -103,7 +103,7 @@ describe('Own-property currency validation across domain, parser and models', ()
         expect(() => toCurrencyAmount(1000, bad as any)).toThrow(/Unsupported currency/i);
         expect(() => sumCurrencyAmounts([], bad as any)).toThrow(/Unsupported currency/i);
       }
-      expect(() => toCurrencyAmount(1000, 'CAD' as any)).toThrow(/Unsupported currency/i);
+      expect(() => toCurrencyAmount(1000, 'CHF' as any)).toThrow(/Unsupported currency/i);
 
       const validAmount = toCurrencyAmount(5000, 'USD');
       expect(validAmount).toEqual({ currency: 'USD', amountMinor: 5000 });
@@ -118,7 +118,7 @@ describe('Own-property currency validation across domain, parser and models', ()
         expect(res.ok).toBe(false);
         if (!res.ok) expect(res.error).toBe('Currency is not supported');
       }
-      expect(validateSettings({ currency: 'CAD', theme: 'system', language: 'en' }).ok).toBe(false);
+      expect(validateSettings({ currency: 'CHF', theme: 'system', language: 'en' }).ok).toBe(false);
       expect(validateSettings({ currency: DEFAULT_CURRENCY, theme: 'system', language: 'en' }).ok).toBe(true);
     });
 
@@ -229,7 +229,7 @@ describe('Own-property currency validation across domain, parser and models', ()
       }
 
       // uppercase 3-letter codes that are not in supported CURRENCIES (e.g. XXX, ABC, CAD) are rejected
-      for (const unsupported of ['XXX', 'ABC', 'CAD', 'XYZ', 'FOO']) {
+      for (const unsupported of ['XXX', 'ABC', 'CHF', 'XYZ', 'FOO']) {
         expect(validateExpense({ ...baseExpense, currency: unsupported }).ok).toBe(false);
         expect(validateGoal({ ...baseGoal, currency: unsupported }).ok).toBe(false);
         expect(validateDebt({ ...baseDebt, currency: unsupported }).ok).toBe(false);

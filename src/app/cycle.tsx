@@ -19,6 +19,7 @@ import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, Screen,
 import { ReceiptAttachments } from '../ui/ReceiptAttachments';
 import { notify } from '../ui/notify';
 import { exportCycleMonth } from '../services/cycleExport';
+import { remindersUseSystemNotifications } from '../services/reminders';
 import { type as typography, useTheme } from '../ui/theme';
 import DailyExpenseSheet from '../ui/DailyExpenseSheet';
 
@@ -397,7 +398,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
             ) : null}
             <Button
               kind="secondary"
-              label={showManageGroups ? 'Close groups' : `Groups - ${customGroups.length}`}
+              label={showManageGroups ? 'Close groups' : `Bill groups (${customGroups.length})`}
               onPress={() => setShowManageGroups(!showManageGroups)}
               style={{ flexShrink: 1 }}
             />
@@ -408,7 +409,9 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
       <View style={{ backgroundColor: c.card, borderColor: c.border, borderWidth: 1, borderRadius: 8, padding: compact ? 12 : 10 }}>
         <Text style={[typography.caption, { color: c.sub, lineHeight: 19, textAlign: 'left' }]}>
-          <Text style={[typography.caption, { color: c.text, fontWeight: '700' }]}>Reminders:</Text> in-app only. <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>DUE</Text> badges appear 3 days before a bill, and <Text style={[typography.caption, { color: c.danger, fontWeight: '700' }]}>OVERDUE</Text> badges appear after the due date. Background notifications are not enabled.
+          <Text style={[typography.caption, { color: c.text, fontWeight: '700' }]}>Reminders:</Text> <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>DUE</Text> badges appear 3 days before a bill, and <Text style={[typography.caption, { color: c.danger, fontWeight: '700' }]}>OVERDUE</Text> badges appear after the due date. {remindersUseSystemNotifications
+            ? 'For a phone notification before a bill is due, turn on Reminders in Settings.'
+            : 'Turn on Reminders in Settings to see due bills at the top of Home. The phone app can also send notifications.'}
         </Text>
       </View>
 

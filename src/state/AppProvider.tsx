@@ -7,7 +7,7 @@ import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import {
   billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, moveCycleBillToTrash, restoreCycleBill,
 } from '../domain/cycleBillTrash';
-import { sampleData } from '../domain/sample';
+import { isSampleReceipt, sampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
 import { cleanOrphanedRestoreStaging } from '../services/restoreRollback';
 import type {
@@ -19,7 +19,7 @@ import { emptyData } from '../domain/types';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { Repository } from '../storage/repository';
 import { retryStorageOperation, StorageCoordinator } from '../storage/coordinator';
-import { validateAppData, validateDebt, validateExpense, validateTask, validateReceiptAttachment } from '../domain/validation';
+import { validateAppData, validateDebt, validateExpense, validateGoal, validateTask, validateReceiptAttachment, validateWalletEntry } from '../domain/validation';
 import {
   CycleGroup,
   CycleBill,
@@ -62,6 +62,7 @@ interface Ctx {
   toggleTask: (id: string) => void;
   deleteTask: (id: string) => void;
   addExpense: (e: NewExpense) => Promise<string | null>;
+  updateExpense: (id: string, patch: NewExpense) => Promise<string | null>;
   deleteExpense: (id: string) => void;
   addDailyExpenseField: (field: NewDailyExpenseField) => Promise<string | null>;
   updateDailyExpenseField: (id: string, patch: Partial<NewDailyExpenseField>) => Promise<string | null>;
@@ -76,6 +77,7 @@ interface Ctx {
   renameWallet: (id: string, name: string) => Promise<string | null>;
   deleteWallet: (id: string) => Promise<string | null>;
   addWalletEntry: (entry: Pick<WalletEntry, 'walletId' | 'direction' | 'amountMinor' | 'date' | 'note'>) => Promise<string | null>;
+  updateWalletEntry: (id: string, patch: Pick<WalletEntry, 'direction' | 'amountMinor' | 'date' | 'note'>) => Promise<string | null>;
   deleteWalletEntry: (id: string) => void;
   addWalletTransfer: (transfer: Pick<WalletTransfer, 'fromWalletId' | 'toWalletId' | 'amountMinor' | 'date' | 'note'>) => Promise<string | null>;
   deleteWalletTransfer: (id: string) => void;
@@ -91,6 +93,7 @@ interface Ctx {
   clearSyncedContacts: () => Promise<string | null>;
   addGoal: (g: Pick<Goal, 'name' | 'targetMinor' | 'currency'>) => void;
   contributeToGoal: (id: string, amountMinor: number) => void;
+  updateGoal: (id: string, patch: Pick<Goal, 'name' | 'targetMinor'>) => Promise<string | null>;
   deleteGoal: (id: string) => void;
   addDebt: (d: Pick<Debt, 'person' | 'direction' | 'amountMinor' | 'currency' | 'dueDate'>) => Promise<string | null>;
   payDebt: (id: string, amountMinor: number) => Promise<string | null>;
@@ -341,6 +344,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!v.ok) return v.error;
         return mutate((d) => ({ ...d, expenses: [...d.expenses, rec] }), 'Expense saved', true);
       },
+      updateExpense: async (id, patch) => {
+        const current = dataRef.current.expenses.find((x) => x.id === id);
+        if (!current) return 'Expense not found';
+        const updated: Expense = { ...current, ...patch, walletId: patch.walletId ?? null, originalText: current.originalText };
+        const v = validateExpense(updated);
+        if (!v.ok) return v.error;
+        return mutate(upd('expenses', id, () => updated), 'Expense updated', true);
+      },
       deleteExpense: (id) => mutate((d) => {
         const expense = d.expenses.find((x) => x.id === id);
         return expense ? withTrash({ ...d, expenses: d.expenses.filter((x) => x.id !== id) }, 'expense', expense, expense.category, expense.date) : d;
@@ -451,6 +462,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const rec: WalletEntry = { ...entry, id: newId('wallet_entry') };
         return mutate((d) => ({ ...d, walletEntries: [...d.walletEntries, rec] }), 'Wallet entry saved', true);
       },
+      updateWalletEntry: async (id, patch) => {
+        const current = dataRef.current.walletEntries.find((x) => x.id === id);
+        if (!current) return 'Wallet entry not found';
+        const updated: WalletEntry = { ...current, ...patch };
+        const v = validateWalletEntry(updated);
+        if (!v.ok) return v.error;
+        return mutate((d) => ({ ...d, walletEntries: d.walletEntries.map((x) => (x.id === id ? updated : x)) }), 'Wallet entry updated', true);
+      },
       deleteWalletEntry: (id) => mutate((d) => {
         const entry = d.walletEntries.find((x) => x.id === id);
         return entry ? withTrash({ ...d, walletEntries: d.walletEntries.filter((x) => x.id !== id) }, 'wallet_entry', entry, entry.note || 'Wallet entry', entry.date) : d;
@@ -522,6 +541,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       clearSyncedContacts: () => mutate((d) => ({ ...d, syncedContacts: [] }), 'Cached contacts cleared'),
       addGoal: (g) => mutate((d) => ({ ...d, goals: [...d.goals, { ...g, id: newId('goal'), savedMinor: 0, sample: false }] }), 'Goal added'),
       contributeToGoal: (id, amt) => mutate(upd('goals', id, (g) => ({ ...g, savedMinor: g.savedMinor + amt })), 'Savings updated'),
+      updateGoal: async (id, patch) => {
+        const current = dataRef.current.goals.find((x) => x.id === id);
+        if (!current) return 'Goal not found';
+        const updated: Goal = { ...current, name: patch.name.trim(), targetMinor: patch.targetMinor };
+        const v = validateGoal(updated);
+        if (!v.ok) return v.error;
+        return mutate(upd('goals', id, () => updated), 'Goal updated', true);
+      },
       deleteGoal: (id) => mutate((d) => {
         const goal = d.goals.find((x) => x.id === id);
         return goal ? withTrash({ ...d, goals: d.goals.filter((x) => x.id !== id) }, 'goal', goal, goal.name, goal.currency) : d;
@@ -913,6 +940,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           dailyExpenseFields: [...d.dailyExpenseFields, ...s.dailyExpenseFields],
           dailyExpenseSheets: [...d.dailyExpenseSheets, ...s.dailyExpenseSheets],
           dailyExpenseEntries: [...d.dailyExpenseEntries, ...s.dailyExpenseEntries],
+          receiptAttachments: [...d.receiptAttachments.filter((x) => !s.receiptAttachments.some((r) => r.id === x.id)), ...s.receiptAttachments],
         };
       }, 'Sample data added'),
       removeSample: () => mutate((d) => ({
@@ -939,6 +967,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dailyExpenseFields: d.dailyExpenseFields.filter((x) => !x.sample),
         dailyExpenseSheets: d.dailyExpenseSheets.filter((x) => !x.sample),
         dailyExpenseEntries: d.dailyExpenseEntries.filter((x) => !x.sample),
+        receiptAttachments: d.receiptAttachments.filter((x) => !isSampleReceipt(x)),
       }), 'Sample data removed'),
       restoreTrash: async (id) => {
         const item = dataRef.current.trash.find((x) => x.id === id);

@@ -7,4 +7,12 @@ export async function allowReminderNotifications(): Promise<boolean> {
   return true;
 }
 
+export async function exactRemindersAllowed(): Promise<boolean> {
+  return true;
+}
+
+export async function allowExactReminders(): Promise<boolean> {
+  return true;
+}
+
 export async function scheduleReminders(_reminders: Reminder[]): Promise<void> {}

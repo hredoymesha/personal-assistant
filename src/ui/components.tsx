@@ -114,14 +114,15 @@ export function ExpandableSection({
   const { c } = useTheme();
   const [open, setOpen] = useState(initiallyOpen);
   return (
-    <View style={{ marginBottom: space.lg }}>
+    // Closed sections sit close together; the full section spacing returns once one is open.
+    <View style={{ marginBottom: open ? space.lg : 0 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${open ? 'Hide' : 'Open'} ${title}`}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen((value) => !value)}
         hitSlop={4}
-        style={({ pressed }) => [s.sectionRow, { opacity: pressed ? 0.8 : 1 }]}>
+        style={({ pressed }) => [s.sectionRow, !open && { marginTop: space.sm, marginBottom: 0 }, { opacity: pressed ? 0.8 : 1 }]}>
         <Text accessibilityRole="header" style={[s.h2, s.h2Shrink, { color: c.text, flex: 1 }]}>
           {title}
         </Text>

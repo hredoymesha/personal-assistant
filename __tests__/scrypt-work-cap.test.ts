@@ -2,6 +2,7 @@ import { gcm } from '@noble/ciphers/aes.js';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import {
   BACKUP_FORMAT,
+  BACKUP_PAYLOAD_TYPE,
   BACKUP_VERSION,
   DEFAULT_KDF,
   decryptBackup,
@@ -39,7 +40,7 @@ describe('Protective Scrypt Work Cap and Memory Bounds on Encrypted Backups', ()
         nonce: base64Encode(nonce),
       },
       payload: {
-        type: 'ai-o-data',
+        type: BACKUP_PAYLOAD_TYPE,
         schemaVersion: 4,
       },
       ciphertext: base64Encode(new Uint8Array(32)), // dummy 32-byte ciphertext with tag
@@ -193,7 +194,7 @@ describe('Protective Scrypt Work Cap and Memory Bounds on Encrypted Backups', ()
         kdf: { name: 'scrypt' as const, N, r, p, salt: base64Encode(salt) },
         passphraseNormalization: 'NFKC' as const,
         cipher: { name: 'AES-256-GCM' as const, nonce: base64Encode(nonce) },
-        payload: { type: 'ai-o-data' as const, schemaVersion: 4 },
+        payload: { type: BACKUP_PAYLOAD_TYPE, schemaVersion: 4 },
       };
 
       const aad = utf8Encode([

@@ -19,6 +19,19 @@ export async function allowReminderNotifications(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
+/**
+ * Android 12+ can hold alarms back for minutes in battery saving unless the app may set exact
+ * alarms. Scheduling uses exact alarms on its own once this is allowed.
+ */
+export async function exactRemindersAllowed(): Promise<boolean> {
+  return (await Notifications.getExactAlarmPermissionsAsync()).granted;
+}
+
+/** Opens Android's "Alarms & reminders" setting for this app; resolves when the user comes back. */
+export async function allowExactReminders(): Promise<boolean> {
+  return (await Notifications.requestExactAlarmPermissionsAsync()).granted;
+}
+
 async function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {

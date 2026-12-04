@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
-import { isOverdueTask, monthTotals, goalProgress, recentExpenses, tasksDueOn, upcomingTasks, netDebt } from '../domain/summaries';
+import { isOverdueTask, monthTotals, goalProgress, recentExpenses, tasksDueOn, upcomingTasks, netDebt, trackedExpensesForTotals } from '../domain/summaries';
 import { formatMoney, sumMinor } from '../domain/money';
 import { computeMonthSummary } from '../domain/cycle';
 import { walletBalance } from '../domain/wallets';
@@ -54,8 +54,14 @@ export default function Home() {
 
   const due = useMemo(() => tasksDueOn(data.tasks, today), [data.tasks, today]);
   const upcoming = useMemo(() => upcomingTasks(data.tasks, today), [data.tasks, today]);
-  const recent = useMemo(() => recentExpenses(data.expenses), [data.expenses]);
-  const month = useMemo(() => Object.entries(monthTotals(data.expenses, today)), [data.expenses, today]);
+  // Same expenses as Money's "This month", so both screens show one total.
+  const monthExpenses = useMemo(
+    () => trackedExpensesForTotals(data).filter((e) => e.date.startsWith(today.slice(0, 7))),
+    [data, today],
+  );
+  const recent = useMemo(() => recentExpenses(monthExpenses), [monthExpenses]);
+  const includesMess = useMemo(() => monthExpenses.some((e) => data.messExpenses.some((m) => m.id === e.id)), [monthExpenses, data.messExpenses]);
+  const month = useMemo(() => Object.entries(monthTotals(monthExpenses, today)), [monthExpenses, today]);
   const isEmpty = useMemo(
     () => !data.tasks.length && !data.expenses.length && !data.goals.length && !data.debts.length,
     [data.tasks.length, data.expenses.length, data.goals.length, data.debts.length]
@@ -80,9 +86,10 @@ export default function Home() {
         data.cycleMonths ?? [],
         null,
         today as any,
+        data.cycleBillOverrides ?? [],
       ),
     }));
-  }, [data.cycleBills, data.cyclePayments, data.cycleIncomes, data.cycleMonths, today]);
+  }, [data.cycleBills, data.cyclePayments, data.cycleIncomes, data.cycleMonths, data.cycleBillOverrides, today]);
   const debtSummaries = useMemo(() => {
     const currencies = [...new Set(data.debts.map((debt) => debt.currency))];
     return currencies.map((currency) => ({ currency, ...netDebt(data, currency) }));
@@ -276,6 +283,7 @@ export default function Home() {
             {cur}: {formatMoney(total, cur)}
           </Text>
         )) : <Text style={[typography.body, { color: c.sub }]}>No expenses this month.</Text>}
+        {month.length ? <Text style={[typography.secondary, { color: c.sub, paddingTop: 4 }]}>{includesMess ? 'Includes mess expenses paid from your wallets. ' : ''}Latest {recent.length} of {monthExpenses.length}:</Text> : null}
         {recent.map((e) => (
           <Text key={e.id} style={[typography.body, { color: c.sub, paddingTop: 6 }]}>{e.date} - {e.category} - {formatMoney(e.amountMinor, e.currency)}</Text>
         ))}

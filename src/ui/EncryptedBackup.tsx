@@ -210,6 +210,7 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
         • Making the key usually takes 5 to 30 seconds on a phone, and up to a minute in a development build.
         {'\n'}• Attempt note: Checking each passphrase runs full key derivation. A wrong passphrase takes just as long as the right one.
         {'\n'}• No recovery: If forgotten, this backup cannot be recovered or reset by anyone.
+        {'\n'}• Not included: items in Trash. Restore anything you still need from Trash before backing up.
       </Text>
       <Field
         label={`Passphrase - minimum ${MIN_PASSPHRASE_CHARS} characters`}

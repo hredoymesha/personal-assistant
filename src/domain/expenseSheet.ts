@@ -138,7 +138,7 @@ function totalRows<T>(entries: DailyExpenseEntry[], make: (currency: string, amo
     .map(([currency, amountMinor]) => make(currency, amountMinor));
 }
 
-/** Entries oldest first, each day followed by its totals, then the grand totals. */
+/** Entries oldest first, each day with more than one entry followed by its totals, then the grand totals. */
 export function dailyExpenseReportRows(entries: DailyExpenseEntry[]): DailyExpenseReportRow[] {
   const sorted = sortEntriesForExport(entries);
   const rows: DailyExpenseReportRow[] = [];
@@ -146,7 +146,8 @@ export function dailyExpenseReportRows(entries: DailyExpenseEntry[]): DailyExpen
     rows.push({ kind: 'entry', entry });
     if (sorted[index + 1]?.date !== entry.date) {
       const day = sorted.filter((item) => item.date === entry.date);
-      rows.push(...totalRows(day, (currency, amountMinor) => ({ kind: 'day_total' as const, date: entry.date, currency, amountMinor })));
+      // A total under a single entry only repeats its amount.
+      if (day.length > 1) rows.push(...totalRows(day, (currency, amountMinor) => ({ kind: 'day_total' as const, date: entry.date, currency, amountMinor })));
     }
   });
   rows.push(...totalRows(sorted, (currency, amountMinor) => ({ kind: 'grand_total' as const, currency, amountMinor })));
@@ -163,9 +164,19 @@ export function dailyReceiptRows(receipts: ReceiptAttachment[], entries: DailyEx
     .sort((a, b) => a.date.localeCompare(b.date) || a.receipt.createdAt.localeCompare(b.receipt.createdAt));
 }
 
-export function dailyExpenseEntriesToCsv(entries: DailyExpenseEntry[], fields: DailyExpenseField[] = []): string {
-  // Same column order as the XLSX export. Import reads headers case-insensitively and accepts Place or category.
-  const header = ['Date', 'Place', 'Amount', 'Currency', 'Note', ...fields.map((field) => field.name)];
+export const RECEIPT_FILES_COLUMN = 'Receipt files';
+
+/**
+ * Same column order as the XLSX export. Import reads headers case-insensitively and accepts Place or
+ * category. With receipts, their file names go in one last column, so a single file holds everything.
+ */
+export function dailyExpenseEntriesToCsv(entries: DailyExpenseEntry[], fields: DailyExpenseField[] = [], receipts: ReceiptAttachment[] = []): string {
+  const receiptNames = new Map<string, string[]>();
+  for (const row of dailyReceiptRows(receipts, entries)) {
+    receiptNames.set(row.receipt.recordId, [...(receiptNames.get(row.receipt.recordId) ?? []), row.receipt.fileName]);
+  }
+  const withReceipts = receiptNames.size > 0;
+  const header = ['Date', 'Place', 'Amount', 'Currency', 'Note', ...fields.map((field) => field.name), ...(withReceipts ? [RECEIPT_FILES_COLUMN] : [])];
   const rows = sortEntriesForExport(entries).map((e) => [
     e.date,
     e.category,
@@ -173,6 +184,7 @@ export function dailyExpenseEntriesToCsv(entries: DailyExpenseEntry[], fields: D
     e.currency,
     e.note ?? '',
     ...fields.map((field) => e.customValues[field.id] ?? ''),
+    ...(withReceipts ? [(receiptNames.get(e.id) ?? []).join('; ')] : []),
   ].map(csvCell).join(','));
   return [header.map(csvCell).join(','), ...rows].join('\n') + '\n';
 }

@@ -187,7 +187,7 @@ describe('Atomic backup writing via temporary file rename, self-check, cancel/ti
         random: { bytes: (n) => new Uint8Array(n).fill(3) },
       });
 
-      expect(backupText).toContain('"ai-o-encrypted-backup"');
+      expect(backupText).toContain('"personal-assistant-backup"');
       // Proves self-check succeeded and file round-trips identically
       const dec = await decryptBackup(backupText, PASS);
       expect(dec.ok).toBe(true);

@@ -194,6 +194,14 @@ export function parseAuthorizationParameters(
   return { code };
 }
 
+/** Query parameters of the link Google sends back to the app, e.g. `...:/oauthredirect?code=...&state=...`. */
+export function redirectParams(url: string): Record<string, string> {
+  const query = url.split('#')[0].split('?')[1] ?? '';
+  const params: Record<string, string> = {};
+  for (const [key, value] of new URLSearchParams(query)) params[key] = value;
+  return params;
+}
+
 /** Builds the Google OAuth 2.0 authorization URL. */
 export function buildAuthorizationUrl(
   config: DriveConfig = getDriveConfig(),

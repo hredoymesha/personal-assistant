@@ -4,7 +4,7 @@ import { Text } from './Text';
 import { notify } from './notify';
 import * as XLSX from 'xlsx';
 import { getDateRangePreset } from '../domain/dates';
-import { dailyExpenseEntriesToCsv, dailyReceiptsToCsv, filterDailyExpenseEntries, parseExpenseSheetDate, previewDailyExpenseCsv } from '../domain/expenseSheet';
+import { dailyExpenseEntriesToCsv, filterDailyExpenseEntries, parseExpenseSheetDate, previewDailyExpenseCsv } from '../domain/expenseSheet';
 import { formatMoney, parseMoney, toDecimalString, USER_CURRENCIES, type SupportedCurrency } from '../domain/money';
 import type { DailyExpenseEntry, DailyExpenseFieldType } from '../domain/types';
 import { useApp } from '../state/AppProvider';
@@ -146,14 +146,11 @@ export default function DailyExpenseSheet() {
 
   async function exportCsv() {
     try {
-      await exportTextFile(`personal-assistant-daily-expenses-${sheet.id}.csv`, `\uFEFF${dailyExpenseEntriesToCsv(entries, fields)}`, 'text/csv', { moveBeforeShare: true });
       const receipts = sheetReceipts();
-      // CSV has no tabs, so the receipt list goes in a second file.
-      if (receipts.length > 0) {
-        await exportTextFile(`personal-assistant-daily-expenses-${sheet.id}-receipts.csv`, `\uFEFF${dailyReceiptsToCsv(receipts, entries)}`, 'text/csv', { moveBeforeShare: true });
-      }
+      // One file: receipt file names go in their own column, so there is no second download or share sheet.
+      await exportTextFile(`personal-assistant-daily-expenses-${sheet.id}.csv`, `\uFEFF${dailyExpenseEntriesToCsv(entries, fields, receipts)}`, 'text/csv', { moveBeforeShare: true });
       notify('CSV export ready', receipts.length > 0
-        ? 'Two files: the expenses, and a list of their receipts by date.'
+        ? 'Receipt file names are in the last column. The photos themselves are in the PDF export.'
         : 'The CSV file was created and opened for download or sharing.');
     } catch (error) {
       notify('Export failed', error instanceof Error ? error.message : 'Could not export the CSV file.');
@@ -172,7 +169,7 @@ export default function DailyExpenseSheet() {
     const name = `personal-assistant-daily-expenses-${sheet.id}.${kind === 'excel' ? 'xlsx' : 'pdf'}`;
     try {
       if (kind === 'excel') await exportDailyExpenseXlsx(name, sheet, entries, fields, sheetReceipts());
-      else await exportDailyExpensePdf(name, sheet, entries, fields, sheetReceipts());
+      else await exportDailyExpensePdf(name, sheet, entries, fields, sheetReceipts(), { from, to });
       notify(kind === 'excel' ? 'Excel file ready' : 'PDF ready', Platform.OS === 'web' ? 'It is in your downloads.' : 'Choose where to save or share it.');
     } catch (error) {
       notify('Export failed', error instanceof Error ? error.message : 'Could not export the sheet.');

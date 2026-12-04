@@ -91,6 +91,12 @@ export function formatHalfMeals(halfMealUnits: number): string {
   return `${Math.floor(halfMealUnits / 2)}${halfMealUnits % 2 ? '.5' : ''}`;
 }
 
+/** "1 meal", "1.5 meals", "half a meal". */
+export function mealCountLabel(halfMealUnits: number): string {
+  if (halfMealUnits === 1) return 'half a meal';
+  return `${formatHalfMeals(halfMealUnits)} ${halfMealUnits === 2 ? 'meal' : 'meals'}`;
+}
+
 export function summarizeMessGroup(
   data: AppData,
   groupId: string,

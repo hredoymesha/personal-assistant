@@ -122,8 +122,12 @@ export default function Tasks() {
               <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${t.title}`} onPress={() => open(t)} style={{ flex: 1, minHeight: MIN_TOUCH, justifyContent: 'center' }}>
                 <Text style={[typography.cardTitle, { color: c.text, textDecorationLine: t.done ? 'line-through' : 'none' }]}>{t.title}</Text>
                 <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>
-                  {PRIORITY_LABELS[t.priority]} · {t.category}{t.dueDate ? ` · ${t.dueDate}${t.dueTime ? ' ' + t.dueTime : ''}` : ''}{t.recurrence !== 'none' ? ` · repeats ${t.recurrence}` : ''}
+                  {PRIORITY_LABELS[t.priority]} · {t.category}{t.recurrence !== 'none' ? ` · repeats ${t.recurrence}` : ''}
                 </Text>
+                {/* On its own line, so a narrow screen never splits the date in two. */}
+                {t.dueDate ? (
+                  <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>Due {t.dueDate}{t.dueTime ? ` at ${t.dueTime}` : ''}</Text>
+                ) : null}
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={() => deleteTask(t.id)} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[typography.body, { fontSize: 20, lineHeight: 24, color: c.danger }]}>🗑</Text>

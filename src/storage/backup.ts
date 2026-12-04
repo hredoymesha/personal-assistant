@@ -1,4 +1,4 @@
-import { decryptBackup, encryptBackup, inspectBackup, type CryptoFailure, type EncryptDeps, type DecryptProgressOrOptions } from '../crypto/backup';
+import { BACKUP_FORMAT, LEGACY_BACKUP_FORMAT, decryptBackup, encryptBackup, inspectBackup, type CryptoFailure, type EncryptDeps, type DecryptProgressOrOptions } from '../crypto/backup';
 import { SCHEMA_VERSION, type AppData } from '../domain/types';
 import { parseData } from './repository';
 
@@ -20,7 +20,8 @@ export type UnlockResult = { ok: true; data: AppData } | { ok: false; reason: Cr
 /** True if the text looks like a Personal Assistant encrypted backup (used to route pasted/picked files). */
 export function isEncryptedBackupText(text: string): boolean {
   const t = text.trimStart();
-  return t.startsWith('{') && t.slice(0, 400).includes('"ai-o-encrypted-backup"');
+  const head = t.slice(0, 400);
+  return t.startsWith('{') && (head.includes(`"${BACKUP_FORMAT}"`) || head.includes(`"${LEGACY_BACKUP_FORMAT}"`));
 }
 
 /**

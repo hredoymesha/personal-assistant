@@ -14,7 +14,15 @@ import type { RandomSource } from './random';
  * generated per backup, so a nonce is never reused under one key. The header is authenticated, so
  * editing any of it (KDF cost, schema number, ...) makes decryption fail.
  */
-export const BACKUP_FORMAT = 'ai-o-encrypted-backup';
+export const BACKUP_FORMAT = 'personal-assistant-backup';
+export const BACKUP_PAYLOAD_TYPE = 'personal-assistant-data';
+/** Names used by files made before 1.0.0. They are still read; new files never use them. */
+export const LEGACY_BACKUP_FORMAT = 'ai-o-encrypted-backup';
+export const LEGACY_BACKUP_PAYLOAD_TYPE = 'ai-o-data';
+const PAYLOAD_TYPE_FOR: Record<string, string> = {
+  [BACKUP_FORMAT]: BACKUP_PAYLOAD_TYPE,
+  [LEGACY_BACKUP_FORMAT]: LEGACY_BACKUP_PAYLOAD_TYPE,
+};
 export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_FILE_CHARS = 12_000_000;
 export const MAX_PLAINTEXT_CHARS = 5_000_000;
@@ -64,7 +72,7 @@ export interface BackupHeader {
   kdf: { name: 'scrypt'; N: number; r: number; p: number; salt: string };
   passphraseNormalization: 'NFKC';
   cipher: { name: 'AES-256-GCM'; nonce: string };
-  payload: { type: 'ai-o-data'; schemaVersion: number };
+  payload: { type: string; schemaVersion: number };
 }
 export type BackupFile = BackupHeader & { ciphertext: string };
 
@@ -87,7 +95,8 @@ export function inspectBackup(text: string): InspectResult {
   if (typeof text !== 'string' || text.length > MAX_BACKUP_FILE_CHARS) return bad('too_large', 'This backup file is too large to restore.');
   let f: unknown;
   try { f = JSON.parse(text); } catch { return bad('invalid', 'This is not a valid Personal Assistant backup file.'); }
-  if (!isObj(f) || f.format !== BACKUP_FORMAT) return bad('invalid', 'This is not a Personal Assistant encrypted backup.');
+  const format = isObj(f) && typeof f.format === 'string' && Object.prototype.hasOwnProperty.call(PAYLOAD_TYPE_FOR, f.format) ? f.format : null;
+  if (!isObj(f) || !format) return bad('invalid', 'This is not a Personal Assistant encrypted backup.');
   if (typeof f.version !== 'number' || !Number.isInteger(f.version) || f.version < 1) return bad('unsupported', 'Unsupported backup version.');
   if (f.version > BACKUP_VERSION) return bad('newer_version', `This backup was made by a newer Personal Assistant (format v${f.version}). Update Personal Assistant to restore it.`);
   const { kdf, cipher, payload } = f as { kdf?: unknown; cipher?: unknown; payload?: unknown };
@@ -108,16 +117,16 @@ export function inspectBackup(text: string): InspectResult {
   if (!isObj(cipher) || cipher.name !== 'AES-256-GCM') return bad('unsupported', 'Unsupported cipher.');
   const nonce = typeof cipher.nonce === 'string' ? base64Decode(cipher.nonce) : null;
   if (!nonce || nonce.length !== 12) return bad('invalid', 'The backup is damaged (nonce).');
-  if (!isObj(payload) || payload.type !== 'ai-o-data' || typeof payload.schemaVersion !== 'number' || !Number.isInteger(payload.schemaVersion) || payload.schemaVersion < 0) return bad('invalid', 'The backup is damaged (payload description).');
+  if (!isObj(payload) || payload.type !== PAYLOAD_TYPE_FOR[format] || typeof payload.schemaVersion !== 'number' || !Number.isInteger(payload.schemaVersion) || payload.schemaVersion < 0) return bad('invalid', 'The backup is damaged (payload description).');
   const ct = typeof f.ciphertext === 'string' ? base64Decode(f.ciphertext) : null;
   if (!ct || ct.length < GCM_TAG_BYTES) return bad('invalid', 'The backup is damaged (data).');
   if (ct.length > MAX_CIPHERTEXT_BYTES) return bad('too_large', 'This backup is too large to restore.');
   const header: BackupHeader = {
-    format: BACKUP_FORMAT, version: f.version,
+    format, version: f.version,
     kdf: { name: 'scrypt', N, r, p, salt: kdf.salt as string },
     passphraseNormalization: 'NFKC',
     cipher: { name: 'AES-256-GCM', nonce: cipher.nonce as string },
-    payload: { type: 'ai-o-data', schemaVersion: payload.schemaVersion },
+    payload: { type: PAYLOAD_TYPE_FOR[format], schemaVersion: payload.schemaVersion },
   };
   return { ok: true, header, file: { ...header, ciphertext: f.ciphertext as string } };
 }
@@ -168,7 +177,7 @@ export async function encryptBackup(plaintext: string, passphrase: string, deps:
     kdf,
     passphraseNormalization: 'NFKC',
     cipher: { name: 'AES-256-GCM', nonce: base64Encode(nonce) },
-    payload: { type: 'ai-o-data', schemaVersion: deps.schemaVersion },
+    payload: { type: BACKUP_PAYLOAD_TYPE, schemaVersion: deps.schemaVersion },
   };
   const startedAt = Date.now();
   const timeoutMs = deps.timeoutMs ?? DEFAULT_KDF_TIMEOUT_MS;

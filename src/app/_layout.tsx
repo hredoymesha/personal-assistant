@@ -13,7 +13,17 @@ import { ReminderSync } from '../ui/Reminders';
 export { ErrorBoundary };
 
 function TabIcon({ glyph, color }: { glyph: string; color: import('react-native').ColorValue }) {
-  return <Text style={[typography.button, { fontSize: 20, lineHeight: 24, color }]} accessible={false}>{glyph}</Text>;
+  // The tab's own label is read out; the symbol is decoration and must not be read as well.
+  return (
+    <Text
+      style={[typography.button, { fontSize: 20, lineHeight: 24, color }]}
+      accessible={false}
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden>
+      {glyph}
+    </Text>
+  );
 }
 const icon = (glyph: string) => function Icon({ color }: { color: import('react-native').ColorValue }) { return <TabIcon glyph={glyph} color={color} />; };
 

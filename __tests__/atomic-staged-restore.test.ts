@@ -15,6 +15,7 @@ import {
 import {
   inspectBackup,
   BACKUP_FORMAT,
+  BACKUP_PAYLOAD_TYPE,
   BACKUP_VERSION,
   MAX_BACKUP_FILE_CHARS,
 } from '../src/crypto/backup';
@@ -499,7 +500,7 @@ describe('Atomic, validated, previewed restore with input limits', () => {
         kdf: { name: 'scrypt', N: 32768, r: 8, p: 1, salt: 'c2FsdHNhbHRzYWx0MTY=' },
         passphraseNormalization: 'NFKC',
         cipher: { name: 'AES-256-GCM', nonce: 'bm9uY2UxMmJ5dGVz' },
-        payload: { type: 'ai-o-data', schemaVersion: 4 },
+        payload: { type: BACKUP_PAYLOAD_TYPE, schemaVersion: 4 },
         ciphertext: 'Y2lwaGVydGV4dA==',
       });
       const inspectedEnc = inspectBackup(futureEnvelopeEnc);
@@ -515,7 +516,7 @@ describe('Atomic, validated, previewed restore with input limits', () => {
         kdf: { name: 'scrypt', N: 262144, r: 8, p: 2, salt: 'c2FsdHNhbHRzYWx0MTY=' }, // N * p = 524,288 > 131,072
         passphraseNormalization: 'NFKC',
         cipher: { name: 'AES-256-GCM', nonce: 'bm9uY2UxMmJ5dGVz' },
-        payload: { type: 'ai-o-data', schemaVersion: 4 },
+        payload: { type: BACKUP_PAYLOAD_TYPE, schemaVersion: 4 },
         ciphertext: 'Y2lwaGVydGV4dA==',
       });
 

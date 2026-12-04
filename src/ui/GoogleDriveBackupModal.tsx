@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
@@ -26,6 +26,7 @@ import {
   signOutGoogle,
   saveTokens,
   parseAuthorizationParameters,
+  redirectParams,
   requestGoogleIdentityToken,
 } from '../services/googleAuth';
 import {
@@ -206,12 +207,25 @@ export function GoogleDriveBackupSection({
       if (!request?.codeVerifier) {
         throw new Error('Google sign-in is not ready yet. Please try again.');
       }
-      const result = await promptAsync();
-      if (result.type !== 'success') {
+      // On some Android phones the browser closes before it reports the redirect, but the
+      // link still reaches the app. Keep it so the sign-in can finish either way.
+      let returnedUrl: string | null = null;
+      const subscription = Linking.addEventListener('url', ({ url }) => {
+        if (url.includes('oauthredirect')) returnedUrl = url;
+      });
+      let params: Record<string, string> | null = null;
+      try {
+        const result = await promptAsync();
+        if (result.type === 'success') params = result.params;
+        else if (returnedUrl) params = redirectParams(returnedUrl);
+      } finally {
+        subscription.remove();
+      }
+      if (!params) {
         throw new Error('Google sign-in was cancelled before authorization completed.');
       }
 
-      const { code } = parseAuthorizationParameters(result.params, request.state);
+      const { code } = parseAuthorizationParameters(params, request.state);
       const config = { ...driveConfig, redirectUri: request.redirectUri };
       const tokens = await exchangeCodeForTokens(code, request.codeVerifier, config);
       await saveTokens(tokens);
@@ -416,8 +430,8 @@ export function GoogleDriveBackupSection({
         ) : (
           <View style={{ marginTop: 8 }}>
             {authError ? <Banner tone="danger" text={authError} /> : null}
-            <View style={[st.rowBetween, { marginVertical: 6 }]}>
-              <Text style={[type.secondary, { color: c.text }]}>
+            <View style={[st.rowBetween, { marginVertical: 6, flexWrap: 'wrap', gap: 10 }]}>
+              <Text style={[type.secondary, { color: c.text, flexShrink: 1, minWidth: 140 }]}>
                 Status: {isConnected ? '✓ Connected to Google Drive' : 'Disconnected'}
               </Text>
               {isConnected ? (
@@ -543,6 +557,7 @@ export function GoogleDriveBackupSection({
                   </View>
                   <Text style={[type.caption, { color: c.sub, marginTop: 4, marginBottom: 4 }]}>
                     • {getRetentionCopy()}
+                    {'\n'}• Items in Trash are not backed up.
                   </Text>
 
                   {loadingFiles ? (

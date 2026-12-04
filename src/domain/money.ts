@@ -16,11 +16,20 @@ export const CURRENCIES = {
   EUR: { symbol: '€', decimals: 2 },
   GBP: { symbol: '£', decimals: 2 },
   JPY: { symbol: '¥', decimals: 0 },
+  INR: { symbol: '₹', decimals: 2 },
+  PKR: { symbol: 'PKR ', decimals: 2 },
+  NPR: { symbol: 'NPR ', decimals: 2 },
+  AED: { symbol: 'AED ', decimals: 2 },
+  SAR: { symbol: 'SAR ', decimals: 2 },
+  MYR: { symbol: 'RM', decimals: 2 },
+  SGD: { symbol: 'S$', decimals: 2 },
+  AUD: { symbol: 'A$', decimals: 2 },
+  CAD: { symbol: 'C$', decimals: 2 },
 } as const;
 
 export type SupportedCurrency = keyof typeof CURRENCIES;
 
-export const USER_CURRENCIES: SupportedCurrency[] = ['BDT', 'USD', 'EUR', 'GBP'];
+export const USER_CURRENCIES: SupportedCurrency[] = ['BDT', 'USD', 'EUR', 'GBP', 'INR', 'PKR', 'NPR', 'AED', 'SAR', 'MYR', 'SGD', 'AUD', 'CAD', 'JPY'];
 
 export interface CurrencyAmount<C extends SupportedCurrency = SupportedCurrency> {
   currency: C;

@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { isValidTimeStr } from '../domain/dates';
 import { reminderSettings, remindersShowingNow, remindersToSchedule } from '../domain/reminders';
 import type { ReminderSettings } from '../domain/types';
-import { allowReminderNotifications, remindersUseSystemNotifications, scheduleReminders } from '../services/reminders';
+import {
+  allowExactReminders,
+  allowReminderNotifications,
+  exactRemindersAllowed,
+  remindersUseSystemNotifications,
+  scheduleReminders,
+} from '../services/reminders';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Chips, Field } from './components';
 import { Text } from './Text';
@@ -15,12 +21,14 @@ export function ReminderSync() {
   const lastPlan = useRef<string | null>(null);
   // Runs one rebuild at a time so a slow one cannot leave old reminders behind a newer one.
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const exact = useExactReminders();
 
   useEffect(() => {
-    if (status !== 'ready' || !remindersUseSystemNotifications) return;
+    if (status !== 'ready' || !remindersUseSystemNotifications || exact === null) return;
     const handle = setTimeout(() => {
       const plan = remindersToSchedule(data, new Date());
-      const signature = JSON.stringify(plan);
+      // Alarms set before exact timing was allowed (or after it was taken away) are set again.
+      const signature = JSON.stringify([exact, plan]);
       if (signature === lastPlan.current) return;
       lastPlan.current = signature;
       queue.current = queue.current
@@ -28,9 +36,22 @@ export function ReminderSync() {
         .catch(() => { lastPlan.current = null; });
     }, 800);
     return () => clearTimeout(handle);
-  }, [status, data]);
+  }, [status, data, exact]);
 
   return null;
+}
+
+/** Whether Android lets reminders ring on time, checked again each time the app comes to the front. */
+function useExactReminders(): boolean | null {
+  const [exact, setExact] = useState<boolean | null>(remindersUseSystemNotifications ? null : true);
+  useEffect(() => {
+    if (!remindersUseSystemNotifications) return;
+    const check = () => { exactRemindersAllowed().then(setExact, () => setExact(false)); };
+    check();
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') check(); });
+    return () => subscription.remove();
+  }, []);
+  return exact;
 }
 
 /** On the web nothing can ring later, so due reminders are listed on Home while the app is open. */
@@ -54,6 +75,7 @@ export function ReminderSettingsCard() {
   const app = useApp();
   const { c } = useTheme();
   const current = reminderSettings(app.data);
+  const exact = useExactReminders();
   const [time, setTime] = useState(current.time);
   const [msg, setMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
 
@@ -93,6 +115,14 @@ export function ReminderSettingsCard() {
             maxLength={5}
             keyboardType="numbers-and-punctuation"
           />
+          {exact === false ? (
+            <View style={{ gap: 8, marginBottom: 12 }}>
+              <Text style={[typography.secondary, { color: c.sub }]}>
+                Android may deliver reminders a few minutes late to save battery. To get them on time, allow &quot;Alarms &amp; reminders&quot; for Personal Assistant.
+              </Text>
+              <Button kind="secondary" label="Allow on-time reminders" onPress={() => { allowExactReminders().catch(() => setMsg({ tone: 'danger', text: 'Could not open the Android setting. Open Settings > Apps > Personal Assistant > Alarms & reminders.' })); }} />
+            </View>
+          ) : null}
           <Button kind="secondary" label="Turn reminders off" onPress={() => save({ enabled: false })} />
         </>
       ) : (

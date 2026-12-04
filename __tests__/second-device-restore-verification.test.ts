@@ -1,5 +1,6 @@
 import {
   BACKUP_FORMAT,
+  BACKUP_PAYLOAD_TYPE,
   BACKUP_VERSION,
   inspectBackup,
   type BackupHeader,
@@ -159,7 +160,7 @@ async function createCustomEncryptedBackup(
     kdf: { ...kdfParams, salt: base64Encode(salt) },
     passphraseNormalization: 'NFKC',
     cipher: { name: 'AES-256-GCM', nonce: base64Encode(nonce) },
-    payload: { type: 'ai-o-data', schemaVersion },
+    payload: { type: BACKUP_PAYLOAD_TYPE, schemaVersion },
   };
   const pw = utf8Encode(passphrase.normalize('NFKC'));
   const key = await scryptAsync(pw, salt, { N: kdfParams.N, r: kdfParams.r, p: kdfParams.p, dkLen: 32 });

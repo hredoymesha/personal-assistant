@@ -1,5 +1,7 @@
+import { base64Decode } from '../crypto/bytes';
 import { addDays } from './dates';
-import type { AppData, DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, MessExpense, MessGroup, MessMeal, MessMember, SyncedContact, Wallet, WalletEntry, WalletTransfer } from './types';
+import { SAMPLE_RECEIPT_JPEGS } from './sampleReceipts';
+import type { AppData, DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, MessExpense, MessGroup, MessMeal, MessMember, ReceiptAttachment, SyncedContact, Wallet, WalletEntry, WalletTransfer } from './types';
 import { emptyData } from './types';
 
 /** Clearly-labelled demo data (every record has sample: true). Not the user's real data. */
@@ -441,5 +443,18 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
     { id: 'sample_contact4', fullName: 'Sample: Karim', phones: ['+8801700000004'], emails: ['karim@example.test'], photoUri: null, syncedAt: `${today}T03:00:00.000Z`, sample: true },
   ];
   d.syncedContacts = contacts;
+  const receipt = (id: string, recordType: ReceiptAttachment['recordType'], recordId: string, fileName: string, dataBase64: string): ReceiptAttachment => ({
+    id, recordType, recordId, fileName, mimeType: 'image/jpeg', sizeBytes: base64Decode(dataBase64)!.length, dataBase64, createdAt: `${today}T09:00:00.000Z`,
+  });
+  d.receiptAttachments = [
+    receipt('sample_receipt_grocery', 'expense', 'sample_e1', 'sample-grocery-receipt.jpg', SAMPLE_RECEIPT_JPEGS.grocery),
+    receipt('sample_receipt_pharmacy', 'daily_expense', 'sample_daily_entry5', 'sample-pharmacy-receipt.jpg', SAMPLE_RECEIPT_JPEGS.pharmacy),
+    receipt('sample_receipt_electricity', 'cycle_payment', 'sample_cpay1', 'sample-electricity-payment.jpg', SAMPLE_RECEIPT_JPEGS.electricity),
+  ];
   return d;
+}
+
+/** Receipts that belong to sample records go when the sample does, including ones the user added. */
+export function isSampleReceipt(receipt: ReceiptAttachment): boolean {
+  return receipt.id.startsWith('sample_') || receipt.recordId.startsWith('sample_');
 }

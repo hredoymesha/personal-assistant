@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
-import { USER_CURRENCIES, formatMoney, parseMoney } from '../domain/money';
+import { USER_CURRENCIES, formatMoney, parseMoney, toDecimalString } from '../domain/money';
 import type { WalletEntryDirection } from '../domain/types';
 import { walletBalance, walletIsReferenced, walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle, StatTile } from './components';
+import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { space, type as typography, useTheme } from './theme';
 
@@ -36,6 +37,26 @@ export default function Wallets() {
   const [transferError, setTransferError] = useState<string | null>(null);
   const [rename, setRename] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [editEntry, setEditEntry] = useState<{ id: string; direction: WalletEntryDirection; amount: string; date: string; note: string } | null>(null);
+  const [editEntryError, setEditEntryError] = useState<string | null>(null);
+
+  async function saveEntryEdit(currency: string) {
+    if (!editEntry) return;
+    const amountMinor = parseMoney(editEntry.amount, currency);
+    if (amountMinor === null || amountMinor === 0) return setEditEntryError(`Enter an amount greater than zero in ${currency}.`);
+    if (!isValidDateStr(editEntry.date)) return setEditEntryError('Enter a real date in YYYY-MM-DD format.');
+    const error = await app.updateWalletEntry(editEntry.id, { direction: editEntry.direction, amountMinor, date: editEntry.date, note: editEntry.note.trim() });
+    if (error) return setEditEntryError(error);
+    setEditEntry(null); setEditEntryError(null);
+  }
+
+  function startEntryEdit(id: string) {
+    const entry = app.data.walletEntries.find((item) => item.id === id);
+    const wallet = entry && app.data.wallets.find((item) => item.id === entry.walletId);
+    if (!entry || !wallet) return;
+    setEditEntry({ id, direction: entry.direction, amount: toDecimalString(entry.amountMinor, wallet.currency), date: entry.date, note: entry.note });
+    setEditEntryError(null);
+  }
 
   async function createWallet() {
     const openingBalanceMinor = parseMoney(opening || '0', currency);
@@ -145,7 +166,19 @@ export default function Wallets() {
             {linked.length ? (
               <View style={{ marginTop: 4 }}>
                 <Text style={[typography.secondary, { color: c.sub, fontWeight: '600', marginBottom: 6 }]}>Recent wallet activity</Text>
-                {linked.map((movement) => (
+                {linked.map((movement) => editEntry && movement.deleteKind === 'entry' && editEntry.id === movement.deleteId ? (
+                  <View key={movement.id} style={{ paddingVertical: 8 }}>
+                    <Chips label="Direction" options={['in', 'out'] as const} labels={{ in: 'Add funds', out: 'Withdrawal' }} value={editEntry.direction} onChange={(direction) => setEditEntry((current) => current && { ...current, direction })} />
+                    <Field label={`Amount - ${wallet.currency}`} value={editEntry.amount} onChangeText={(amount) => setEditEntry((current) => current && { ...current, amount })} keyboardType="decimal-pad" />
+                    <DateField value={editEntry.date} onChange={(date) => setEditEntry((current) => current && { ...current, date })} today={app.today} />
+                    <Field label="Note - optional" value={editEntry.note} onChangeText={(note) => setEditEntry((current) => current && { ...current, note })} maxLength={500} />
+                    {editEntryError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{editEntryError}</Text> : null}
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <Button label="Save changes" style={{ flex: 1 }} onPress={() => { void saveEntryEdit(wallet.currency); }} />
+                      <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setEditEntry(null); setEditEntryError(null); }} />
+                    </View>
+                  </View>
+                ) : (
                   <View key={movement.id} style={{ paddingVertical: 5 }}>
                     <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
                       <View style={{ flex: compact ? undefined : 1, minWidth: 0 }}>
@@ -153,7 +186,12 @@ export default function Wallets() {
                         <Text style={[typography.caption, { color: c.sub }]}>{movement.date}</Text>
                       </View>
                       <Text style={[typography.secondary, { color: movement.amount < 0 ? c.danger : c.success, fontWeight: '700' }]}>{formatMoney(movement.amount, wallet.currency)}</Text>
-                      {movement.deleteKind === 'entry' && movement.deleteId ? <ConfirmButton label="Delete" onConfirm={() => app.deleteWalletEntry(movement.deleteId!)} /> : null}
+                      {movement.deleteKind === 'entry' && movement.deleteId ? (
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <Button size="compact" kind="secondary" label="Edit" onPress={() => startEntryEdit(movement.deleteId!)} />
+                          <ConfirmButton label="Delete" onConfirm={() => app.deleteWalletEntry(movement.deleteId!)} />
+                        </View>
+                      ) : null}
                       {movement.deleteKind === 'transfer' && movement.deleteId ? <ConfirmButton label="Delete transfer" onConfirm={() => app.deleteWalletTransfer(movement.deleteId!)} /> : null}
                     </View>
                     {movement.deleteKind === 'entry' && movement.deleteId ? <ReceiptAttachments recordType="wallet_entry" recordId={movement.deleteId} /> : null}
@@ -187,7 +225,7 @@ export default function Wallets() {
               <Chips label="Wallet" options={app.data.wallets.map((wallet) => wallet.id)} labels={Object.fromEntries(app.data.wallets.map((wallet) => [wallet.id, `${wallet.name} - ${wallet.currency}`]))} value={selectedEntryWallet.id} onChange={setEntryWalletId} />
               <Chips label="Direction" options={['in', 'out'] as const} labels={{ in: 'Add funds', out: 'Withdrawal' }} value={entryDirection} onChange={setEntryDirection} />
               <Field label={`Amount - ${selectedEntryWallet.currency}`} value={entryAmount} onChangeText={setEntryAmount} keyboardType="decimal-pad" />
-              <Field label="Date - YYYY-MM-DD" value={entryDate} onChangeText={setEntryDate} maxLength={10} />
+              <DateField value={entryDate} onChange={setEntryDate} today={app.today} />
               <Field label="Note - optional" value={entryNote} onChangeText={setEntryNote} maxLength={500} />
               {entryError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{entryError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -202,7 +240,7 @@ export default function Wallets() {
               <Chips label="From" options={app.data.wallets.map((wallet) => wallet.id)} labels={Object.fromEntries(app.data.wallets.map((wallet) => [wallet.id, `${wallet.name} - ${wallet.currency}`]))} value={transferFrom.id} onChange={(id) => { setFromWalletId(id); const source = app.data.wallets.find((wallet) => wallet.id === id); if (source && source.id === toWalletId) setToWalletId(''); }} />
               {transferTargets.length ? <Chips label="To - same currency only" options={transferTargets.map((wallet) => wallet.id)} labels={Object.fromEntries(transferTargets.map((wallet) => [wallet.id, wallet.name]))} value={transferTargets.some((wallet) => wallet.id === toWalletId) ? toWalletId : transferTargets[0].id} onChange={setToWalletId} /> : <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Create another {transferFrom.currency} wallet before transferring.</Text>}
               <Field label={`Amount - ${transferFrom.currency}`} value={transferAmount} onChangeText={setTransferAmount} keyboardType="decimal-pad" />
-              <Field label="Date - YYYY-MM-DD" value={transferDate} onChangeText={setTransferDate} maxLength={10} />
+              <DateField value={transferDate} onChange={setTransferDate} today={app.today} />
               <Field label="Note - optional" value={transferNote} onChangeText={setTransferNote} maxLength={500} />
               {transferError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{transferError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 8 }}>

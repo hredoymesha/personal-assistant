@@ -6,7 +6,7 @@ import { base64Encode } from '../crypto/bytes';
 import type { ReceiptRecordType } from '../domain/types';
 import { pickReceiptFile } from '../services/files';
 import { useApp } from '../state/AppProvider';
-import { Button, Card } from './components';
+import { Button, ConfirmButton } from './components';
 import { type as typography, useTheme } from './theme';
 
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
@@ -40,25 +40,25 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
     }
   }
 
+  // Kept small: it sits under every expense, wallet and debt, so a full card made lists very long.
   return (
-    <Card style={{ marginTop: 12 }}>
-      <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>Receipts</Text>
+    <View style={{ marginTop: 10, gap: 6 }}>
       {receipts.map((receipt) => (
-        <View key={receipt.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
-          <Text numberOfLines={1} style={{ color: c.sub, flex: 1 }}>{receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)} KB</Text>
-          <Button label="Remove" kind="danger" size="compact" onPress={() => void deleteReceipt(receipt.id)} />
+        <View key={receipt.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <Text numberOfLines={1} style={[typography.secondary, { color: c.sub, flex: 1 }]}>Receipt: {receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)} KB</Text>
+          <ConfirmButton label="Remove" confirmLabel="Tap again to remove" size="compact" onConfirm={() => void deleteReceipt(receipt.id)} />
         </View>
       ))}
-      <Button
-        label={busy ? 'Reading receipt...' : 'Attach receipt'}
-        size="compact"
-        disabled={busy}
-        onPress={() => void attach()}
-        style={{ width: '100%' }}
-      />
-      <Text style={[typography.caption, { color: c.sub, width: '100%', flexShrink: 1, marginTop: 8 }]}>
-        Local only. Images and PDF files up to 10 MB each.
-      </Text>
-    </Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <Button
+          kind="secondary"
+          label={busy ? 'Reading receipt…' : receipts.length ? 'Attach another receipt' : 'Attach receipt'}
+          size="compact"
+          disabled={busy}
+          onPress={() => void attach()}
+        />
+        <Text style={[typography.caption, { color: c.sub, flexShrink: 1 }]}>Photo or PDF, up to 10 MB, kept on this device.</Text>
+      </View>
+    </View>
   );
 }

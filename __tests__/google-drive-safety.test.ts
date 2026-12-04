@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import * as SecureStore from 'expo-secure-store';
 import { sampleData } from '../src/domain/sample';
-import { BACKUP_FORMAT, BACKUP_VERSION, inspectBackup } from '../src/crypto/backup';
+import { BACKUP_FORMAT, BACKUP_PAYLOAD_TYPE, BACKUP_VERSION, inspectBackup } from '../src/crypto/backup';
 import { migrate } from '../src/storage/migrations';
 import { SCHEMA_VERSION, AppData } from '../src/domain/types';
 import { validateAppData } from '../src/domain/validation';
@@ -583,7 +583,7 @@ describe('Google Drive backup safety', () => {
         kdf: { name: 'scrypt', N: 32768, r: 8, p: 1, salt: 'AAAAAAAAAAAAAAAAAAAAAA==' },
         passphraseNormalization: 'NFKC',
         cipher: { name: 'AES-256-GCM', nonce: 'AAAAAAAAAAAA' },
-        payload: { type: 'ai-o-data', schemaVersion: SCHEMA_VERSION },
+        payload: { type: BACKUP_PAYLOAD_TYPE, schemaVersion: SCHEMA_VERSION },
         ciphertext: 'AAAAAAAAAAAAAAAAAAAAAA==',
       };
       const inspectRes = inspectBackup(JSON.stringify(futureEnvelope));

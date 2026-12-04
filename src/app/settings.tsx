@@ -160,7 +160,7 @@ export default function Settings() {
     <Screen title="Settings">
       <SectionTitle>Preferences</SectionTitle>
       <Card>
-        <Chips label="Theme" options={['system', 'light', 'dark'] as const} value={data.settings.theme} onChange={(theme) => app.setSettings({ theme })} />
+        <Chips label="Theme" options={['system', 'light', 'dark'] as const} labels={{ system: 'System', light: 'Light', dark: 'Dark' }} value={data.settings.theme} onChange={(theme) => app.setSettings({ theme })} />
         <Chips label="Default currency - for new entries" options={USER_CURRENCIES} value={data.settings.currency} onChange={(currency) => app.setSettings({ currency })} />
         <Text style={[typography.secondary, { color: c.sub }]}>Changing currency does not convert existing amounts.</Text>
       </Card>
@@ -252,6 +252,11 @@ export default function Settings() {
             </View>
           ) : null}
           <Text style={{ color: c.danger, marginVertical: 8 }}>This REPLACES all data currently on this device - you can undo right after.</Text>
+          {data.trash.length ? (
+            <Text style={{ color: c.sub, marginBottom: 8 }}>
+              Backups do not include Trash, so the {data.trash.length} {data.trash.length === 1 ? 'item' : 'items'} in Trash on this device will be gone after restoring.
+            </Text>
+          ) : null}
           {!confirmReplace ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button label="Continue to replace data" style={{ flex: 1 }} onPress={() => setConfirmReplace(true)} />

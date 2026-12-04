@@ -292,7 +292,7 @@ describe('Google Drive Cloud Backup Feature', () => {
 
       expect(file.id).toBe('uploaded-file-id-456');
       expect(capturedBody).toContain(encryptedPayload);
-      expect(capturedBody).toContain('"ai-o-encrypted-backup"');
+      expect(capturedBody).toContain('"personal-assistant-backup"');
     });
 
     it('lists and downloads cloud backups from Google Drive', async () => {

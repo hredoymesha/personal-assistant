@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
-import { allocateByMeals, allocateEqually, formatHalfMeals, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
+import { allocateByMeals, allocateEqually, mealCountLabel, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
 import { USER_CURRENCIES, formatMoney, parseMoney } from '../domain/money';
 import type { MessAllocation, MessAllocationMode } from '../domain/types';
 import { walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle } from './components';
+import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { type as typography, useTheme } from './theme';
 
@@ -200,8 +201,8 @@ export default function Mess() {
 
           <SectionTitle>Report date range</SectionTitle>
           <Card>
-            <Field label="From - YYYY-MM-DD" value={startDate} onChangeText={setStartDate} maxLength={10} />
-            <Field label="Through - YYYY-MM-DD" value={endDate} onChangeText={setEndDate} maxLength={10} />
+            <DateField label="From - YYYY-MM-DD" value={startDate} onChange={setStartDate} today={app.today} />
+            <DateField label="Through - YYYY-MM-DD" value={endDate} onChange={setEndDate} today={app.today} />
             {!report ? <Text accessibilityRole="alert" style={{ color: c.danger }}>Enter a valid range where the start date is not after the end date.</Text> : (
               <>
                 <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Overlapping report ranges are allowed; each saved expense keeps its original allocation.</Text>
@@ -211,7 +212,7 @@ export default function Mess() {
                     <View key={balance.memberId} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
                       <View style={{ flex: 1 }}>
                         <Text style={[typography.secondary, { color: c.text, fontWeight: '600' }]}>{member.name}{member.isSelf ? ' · you' : ''}</Text>
-                        <Text style={[typography.caption, { color: c.sub }]}>{formatHalfMeals(balance.halfMealUnits)} meals · paid {formatMoney(balance.paidMinor, group.currency)} · share {formatMoney(balance.shareMinor, group.currency)}</Text>
+                        <Text style={[typography.caption, { color: c.sub }]}>{mealCountLabel(balance.halfMealUnits)} · paid {formatMoney(balance.paidMinor, group.currency)} · share {formatMoney(balance.shareMinor, group.currency)}</Text>
                       </View>
                       <Text style={[typography.secondary, { color: balance.balanceMinor >= 0 ? c.success : c.danger, fontWeight: '700' }]}>{formatMoney(balance.balanceMinor, group.currency)}</Text>
                     </View>
@@ -225,13 +226,13 @@ export default function Mess() {
           <Card>
             {members.length ? <Chips label="Member" options={memberOptions} labels={memberLabels} value={members.some((item) => item.id === memberId) ? memberId : members[0].id} onChange={setMemberId} /> : null}
             <Field label="Meals - whole or half, e.g. 2.5" value={mealCount} onChangeText={setMealCount} keyboardType="decimal-pad" />
-            <Field label="Date - YYYY-MM-DD" value={mealDate} onChangeText={setMealDate} maxLength={10} />
+            <DateField value={mealDate} onChange={setMealDate} today={app.today} />
             {mealError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{mealError}</Text> : null}
             <Button label="Record meals" onPress={() => { void createMeal(); }} />
           </Card>
           {app.data.messMeals.filter((meal) => meal.groupId === group.id && meal.date >= startDate && meal.date <= endDate).map((meal) => (
             <Card key={meal.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
-              <Text style={[typography.secondary, { color: c.text, flex: compact ? undefined : 1 }]}>{members.find((member) => member.id === meal.memberId)?.name ?? 'Member'} · {formatHalfMeals(meal.halfMealUnits)} meals · {meal.date}</Text>
+              <Text style={[typography.secondary, { color: c.text, flex: compact ? undefined : 1 }]}>{members.find((member) => member.id === meal.memberId)?.name ?? 'Member'} · {mealCountLabel(meal.halfMealUnits)} · {meal.date}</Text>
               <ConfirmButton label="Delete" onConfirm={() => app.deleteMessMeal(meal.id)} />
             </Card>
           ))}
@@ -240,7 +241,7 @@ export default function Mess() {
           {!expenseOpen ? <Button label="＋ Add mess expense" onPress={() => { setExpenseDate(app.today); setPayerMemberId(self?.id ?? members[0]?.id ?? ''); setExpenseWalletId(groupWallets[0]?.id ?? ''); setExpenseOpen(true); }} /> : (
             <Card>
               <Field label={`Amount - ${group.currency}`} value={expenseAmount} onChangeText={setExpenseAmount} keyboardType="decimal-pad" />
-              <Field label="Date - YYYY-MM-DD" value={expenseDate} onChangeText={setExpenseDate} maxLength={10} />
+              <DateField value={expenseDate} onChange={setExpenseDate} today={app.today} />
               <Field label="Category" value={expenseCategory} onChangeText={setExpenseCategory} maxLength={40} />
               <Field label="Note - optional" value={expenseNote} onChangeText={setExpenseNote} maxLength={500} />
               {members.length ? <Chips label="Paid by" options={memberOptions} labels={memberLabels} value={members.some((item) => item.id === payerMemberId) ? payerMemberId : members[0].id} onChange={(id) => { setPayerMemberId(id); if (!members.find((member) => member.id === id)?.isSelf) setExpenseWalletId(''); else if (!expenseWalletId) setExpenseWalletId(groupWallets[0]?.id ?? ''); }} /> : null}

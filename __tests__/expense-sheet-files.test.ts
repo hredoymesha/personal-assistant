@@ -42,7 +42,9 @@ describe('Excel export', () => {
 
 describe('PDF export', () => {
   it('embeds a font in which every drawn letter still has its shape', async () => {
-    const bytes = await renderDailyExpensePdf(pdfLib, fontkit, new Uint8Array(fontBytes), sheet, entries, fields);
+    const font = (name: string) => new Uint8Array(readFileSync(join(__dirname, '..', 'assets', 'fonts', name)));
+    const fonts = { regular: font('Caladea-Regular.ttf'), bold: font('Caladea-Bold.ttf'), fallback: new Uint8Array(fontBytes) };
+    const bytes = await renderDailyExpensePdf(pdfLib, fontkit, fonts, sheet, entries, fields);
     const doc = await pdfLib.PDFDocument.load(bytes);
     let checked = 0;
     for (const [, obj] of doc.context.enumerateIndirectObjects()) {
