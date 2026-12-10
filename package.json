@@ -1,7 +1,7 @@
 {
   "name": "personal-assistant",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
     "@noble/ciphers": "2.4.0",
@@ -25,6 +25,7 @@
     "expo-secure-store": "~58.0.4",
     "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.6",
+    "expo-task-manager": "~58.0.15",
     "expo-web-browser": "~58.1.0",
     "pdf-lib": "^1.17.1",
     "react": "19.3.0",

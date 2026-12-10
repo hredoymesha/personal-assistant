@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, View } from 'react-native';
 import { parseTimeInput } from '../domain/dates';
-import { reminderSettings, remindersShowingNow, remindersToSchedule } from '../domain/reminders';
+import { liveSnoozes, reminderSettings, remindersShowingNow, remindersToSchedule, taskToFinish } from '../domain/reminders';
 import type { ReminderSettings } from '../domain/types';
 import {
   allowExactReminders,
   allowReminderNotifications,
+  dismissReminder,
   exactRemindersAllowed,
+  loadSnoozes,
+  onReminderAction,
   reminderPermission,
   remindersUseSystemNotifications,
+  saveSnoozes,
   scheduleReminders,
+  snoozeReminder,
+  SNOOZE_ACTION,
 } from '../services/reminders';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { useApp } from '../state/AppProvider';
@@ -30,7 +36,10 @@ async function askForPermissionOnce(): Promise<void> {
 
 /** Rebuilds the phone's scheduled reminders whenever tasks, bills or reminder settings change. */
 export function ReminderSync() {
-  const { status, data } = useApp();
+  const app = useApp();
+  const { status, data } = app;
+  const latest = useRef(app);
+  useEffect(() => { latest.current = app; });
   const lastPlan = useRef<string | null>(null);
   // Runs one rebuild at a time so a slow one cannot leave old reminders behind a newer one.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -47,11 +56,30 @@ export function ReminderSync() {
       lastPlan.current = signature;
       queue.current = queue.current
         .then(() => (plan.length && permission === 'ask' ? askForPermissionOnce().then(refreshPermission, () => {}) : undefined))
-        .then(() => scheduleReminders(plan))
+        .then(async () => {
+          const all = await loadSnoozes(asyncStorageStore);
+          const live = liveSnoozes(all, data, new Date());
+          if (live.length !== all.length) await saveSnoozes(live, asyncStorageStore);
+          await scheduleReminders(plan, live);
+        })
         .catch(() => { lastPlan.current = null; });
     }, 800);
     return () => clearTimeout(handle);
   }, [status, data, exact, permission, refreshPermission]);
+
+  useEffect(() => {
+    if (status !== 'ready' || !remindersUseSystemNotifications) return;
+    return onReminderAction((press) => {
+      if (press.action === SNOOZE_ACTION) {
+        // In the queue, so a rebuild running at the same moment cannot clear the new snooze.
+        queue.current = queue.current.then(() => snoozeReminder(press, asyncStorageStore)).catch(() => {});
+        return;
+      }
+      void dismissReminder(press.notificationId);
+      const id = taskToFinish(press.key, latest.current.data.tasks);
+      if (id) latest.current.toggleTask(id);
+    });
+  }, [status]);
 
   return null;
 }

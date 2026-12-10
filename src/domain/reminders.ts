@@ -1,8 +1,8 @@
 import { computeGroupedMonthSheet } from './cycle';
-import { addDays, addMonths, toDateStr, type DateStr } from './dates';
+import { addDays, addMonths, isValidDateStr, toDateStr, type DateStr } from './dates';
 import { formatMoney } from './money';
 import { activeTasks } from './summaries';
-import type { AppData, ReminderSettings } from './types';
+import type { AppData, ReminderSettings, Task } from './types';
 
 // On unless turned off; the phone asks for notification permission the first time there is something to remind.
 export const DEFAULT_REMINDERS: ReminderSettings = { enabled: true, when: 'same_day', time: '09:00' };
@@ -99,4 +99,61 @@ export function reminderFireDate(reminder: Reminder): Date {
   const [y, m, d] = reminder.date.split('-').map(Number);
   const [hh, mm] = reminder.time.split(':').map(Number);
   return new Date(y, m - 1, d, hh, mm);
+}
+
+export const SNOOZE_MINUTES = 10;
+const MAX_SNOOZES = 20;
+
+/** A reminder put off from its notification; kept on the device only, outside the backup. */
+export interface SnoozedReminder {
+  key: string;
+  title: string;
+  body: string;
+  /** When it rings again, in ms. */
+  at: number;
+}
+
+/** The key's last part is the due date: `task:<id>:<date>` or `bill:<id>:<date>`. */
+function keyDueDate(key: string): DateStr | null {
+  const date = key.slice(key.lastIndexOf(':') + 1);
+  return /^(task|bill):/.test(key) && isValidDateStr(date) ? date : null;
+}
+
+export function parseSnoozes(raw: string | null): SnoozedReminder[] {
+  if (!raw) return [];
+  try {
+    const list: unknown = JSON.parse(raw);
+    if (!Array.isArray(list)) return [];
+    return list.filter((s): s is SnoozedReminder =>
+      typeof s === 'object' && s !== null && typeof s.key === 'string' && keyDueDate(s.key) !== null
+      && typeof s.title === 'string' && typeof s.body === 'string' && Number.isFinite(s.at));
+  } catch {
+    return [];
+  }
+}
+
+/** Adds or moves the snooze for one reminder; a second snooze of the same one replaces the first. */
+export function withSnooze(list: SnoozedReminder[], snooze: SnoozedReminder): SnoozedReminder[] {
+  return [...list.filter((s) => s.key !== snooze.key), snooze].sort((a, b) => a.at - b.at).slice(-MAX_SNOOZES);
+}
+
+/** Snoozes still to ring whose task or bill is still open; done, paid and deleted ones drop out. */
+export function liveSnoozes(list: SnoozedReminder[], data: AppData, now: Date): SnoozedReminder[] {
+  if (!reminderSettings(data).enabled) return [];
+  const ahead = list.filter((s) => s.at > now.getTime());
+  if (ahead.length === 0) return [];
+  const earliest = ahead.map((s) => keyDueDate(s.key) as DateStr).sort()[0];
+  const open = new Set(allReminders(data, earliest).map((r) => r.key));
+  return ahead.filter((s) => open.has(s.key));
+}
+
+/**
+ * The task "Mark done" on a reminder should finish: only the open task it was about, still due that
+ * day. Done, moved or deleted since means there is nothing left to do.
+ */
+export function taskToFinish(key: string, tasks: readonly Task[]): string | null {
+  if (!key.startsWith('task:') || keyDueDate(key) === null) return null;
+  const id = key.slice(5, key.lastIndexOf(':'));
+  const task = tasks.find((t) => t.id === id);
+  return task && !task.done && !task.deletedAt && key === `task:${task.id}:${task.dueDate}` ? task.id : null;
 }
