@@ -17,6 +17,15 @@ export async function createEncryptedBackup(data: AppData, passphrase: string, d
 
 export type UnlockResult = { ok: true; data: AppData } | { ok: false; reason: CryptoFailure | 'data_invalid'; message: string };
 
+// A multi-megabyte paste locks up the text box for many seconds (19 s for 1.5M characters on the
+// web), and backups with receipt photos are far bigger than this, so they go through "Restore from file…".
+export const MAX_PASTE_CHARS = 500_000;
+export const PASTE_TOO_LONG_MESSAGE = 'This text is too long to paste here. Save it as a file and use Restore from file… instead.';
+
+export function isPasteTooLong(text: string): boolean {
+  return text.length > MAX_PASTE_CHARS;
+}
+
 /** True if the text looks like a Personal Assistant encrypted backup (used to route pasted/picked files). */
 export function isEncryptedBackupText(text: string): boolean {
   const t = text.trimStart();

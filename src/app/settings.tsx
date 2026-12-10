@@ -21,7 +21,7 @@ import {
   RestoreSnapshot,
 } from '../services/restoreRollback';
 import { useApp } from '../state/AppProvider';
-import { inspectBackup, isEncryptedBackupText, makeBackupPlaintext } from '../storage/backup';
+import { inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
 import { parseData } from '../storage/repository';
 import { Banner, Button, Card, Chips, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CreateEncryptedBackup, UnlockBackup, VerifyBackup } from '../ui/EncryptedBackup';
@@ -40,6 +40,7 @@ export default function Settings() {
   const [msg, setMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [storageMsg, setStorageMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [paste, setPaste] = useState('');
+  const [pasteError, setPasteError] = useState<string | null>(null);
   const [pendingJson, setPendingJson] = useState<AppData | null>(null);
   const [pendingEnc, setPendingEnc] = useState<string | null>(null);
   const [fromEncrypted, setFromEncrypted] = useState(false);
@@ -109,6 +110,16 @@ export default function Settings() {
     } catch (e) {
       setStorageMsg({ tone: 'danger', text: e instanceof Error ? e.message : 'The browser did not answer.' });
     }
+  };
+
+  const onPasteChange = (text: string) => {
+    if (isPasteTooLong(text)) {
+      setPaste('');
+      setPasteError(PASTE_TOO_LONG_MESSAGE);
+      return;
+    }
+    setPasteError(null);
+    setPaste(text);
   };
 
   const run = async (fn: () => Promise<void>) => {
@@ -205,7 +216,7 @@ export default function Settings() {
             <Button kind="secondary" label="Restore from file…" onPress={chooseFile} />
           </View>
           <View style={{ marginTop: 12 }}>
-            <Field label="Paste backup text - encrypted backup, backup JSON, or expenses CSV" value={paste} onChangeText={setPaste} multiline />
+            <Field label="Paste backup text - encrypted backup, backup JSON, or expenses CSV" value={paste} onChangeText={onPasteChange} error={pasteError} multiline />
             <Button kind="secondary" label="Review pasted text" onPress={() => stage(paste)} />
           </View>
           <View style={{ marginTop: 12 }}>
