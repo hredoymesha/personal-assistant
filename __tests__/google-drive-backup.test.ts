@@ -39,6 +39,7 @@ import {
 import {
   deleteCloudBackupFile,
   downloadBackupFile,
+  driveQueryString,
   findOrCreateBackupFolder,
   listBackupFiles,
   uploadEncryptedBackupFile,
@@ -264,6 +265,26 @@ describe('Google Drive Cloud Backup Feature', () => {
       const folderId = await findOrCreateBackupFolder('token', 'Personal Assistant Backups', mockFetch as any);
       expect(folderId).toBe('new-folder-id-123');
       expect(createdFolderName).toBe('Personal Assistant Backups');
+    });
+
+    it('escapes backslashes before quotes in Drive search queries', () => {
+      expect(driveQueryString('Personal Assistant Backups')).toBe("'Personal Assistant Backups'");
+      expect(driveQueryString("Sam's backups")).toBe("'Sam\\'s backups'");
+      expect(driveQueryString('a\\b')).toBe("'a\\\\b'");
+      // A trailing backslash must not escape the closing quote.
+      expect(driveQueryString("x\\' or name contains '")).toBe("'x\\\\\\' or name contains \\''");
+    });
+
+    it('sends the escaped folder name and folder id to Drive', async () => {
+      const queries: string[] = [];
+      const mockFetch = async (url: string) => {
+        queries.push(new URL(url).searchParams.get('q') ?? '');
+        return new Response(JSON.stringify({ files: [{ id: 'folder-1', name: 'x' }] }), { status: 200 });
+      };
+      await findOrCreateBackupFolder('token', "it's\\here", mockFetch as any);
+      await listBackupFiles('token', 'folder-1', mockFetch as any);
+      expect(queries[0]).toBe("mimeType='application/vnd.google-apps.folder' and name='it\\'s\\\\here' and trashed=false");
+      expect(queries[1]).toBe("'folder-1' in parents and trashed=false");
     });
 
     it('uploads encrypted payload reusing existing AES-256-GCM format', async () => {

@@ -210,6 +210,11 @@ function handleHttpError(status: number, responseText: string): never {
   );
 }
 
+/** Quotes a value for a Drive search query; the backslash has to be escaped before the quote. */
+export function driveQueryString(value: string): string {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
 /** Finds or creates the dedicated Personal Assistant backup folder on Google Drive. */
 export async function findOrCreateBackupFolder(
   accessToken: string,
@@ -217,7 +222,7 @@ export async function findOrCreateBackupFolder(
   fetchFn: FetchFunction = fetch,
   retryOptions?: RetryOptions,
 ): Promise<string> {
-  const query = `mimeType='application/vnd.google-apps.folder' and name='${folderName.replace(/'/g, "\\'")}' and trashed=false`;
+  const query = `mimeType='application/vnd.google-apps.folder' and name=${driveQueryString(folderName)} and trashed=false`;
   const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&orderBy=createdTime&fields=files(id,name)`;
 
   const response = await fetchWithRetry(
@@ -402,7 +407,7 @@ export async function listBackupFiles(
   fetchFn: FetchFunction = fetch,
   retryOptions?: RetryOptions,
 ): Promise<DriveBackupFile[]> {
-  const query = `'${folderId}' in parents and trashed=false`;
+  const query = `${driveQueryString(folderId)} in parents and trashed=false`;
   const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&orderBy=createdTime desc&fields=files(id,name,createdTime,size,mimeType,appProperties)`;
 
   const response = await fetchWithRetry(
