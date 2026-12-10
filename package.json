@@ -69,23 +69,23 @@
   },
   "overrides": {
     "@expo/fingerprint": {
-      "minimatch": "^11.0.8"
+      "minimatch": "11.0.10"
     },
     "@jest/reporters": {
-      "glob": "^14.0.6"
+      "glob": "14.0.7"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.8"
+      "minimatch": "11.0.10"
     },
     "jest-config": {
-      "glob": "^14.0.6"
+      "glob": "14.0.7"
     },
     "jest-runtime": {
-      "glob": "^14.0.6"
+      "glob": "14.0.7"
     },
     "test-exclude@7.0.2": {
-      "glob": "^14.0.6",
-      "minimatch": "^11.0.8"
+      "glob": "14.0.7",
+      "minimatch": "11.0.10"
     }
   }
 }
