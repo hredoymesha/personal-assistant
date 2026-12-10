@@ -55,6 +55,8 @@ export default function Settings() {
   const cancelBenchmarkRef = useRef(false);
   const [pendingCsv, setPendingCsv] = useState<CsvImportRow[] | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteMsg, setDeleteMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
+  const [driveSectionKey, setDriveSectionKey] = useState(0);
   const [deletePhrase, setDeletePhrase] = useState('');
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [replacePhrase, setReplacePhrase] = useState('');
@@ -236,6 +238,7 @@ export default function Settings() {
 
       <ExpandableSection title="Google Drive Cloud Backup">
         <GoogleDriveBackupSection
+          key={driveSectionKey}
           data={data}
           today={today}
           onRestoreRequested={(backupData) => {
@@ -561,9 +564,10 @@ export default function Settings() {
 
       <SectionTitle>Delete data</SectionTitle>
       <Card>
+        {deleteMsg ? <Banner tone={deleteMsg.tone} text={deleteMsg.text} /> : null}
         {confirmDelete ? (
           <>
-            <Text style={{ color: c.danger, marginBottom: 8 }}>This permanently erases all Personal Assistant data on this device/browser. It cannot be undone. Export a backup first if unsure.</Text>
+            <Text style={{ color: c.danger, marginBottom: 8 }}>This permanently erases all Personal Assistant data on this device/browser, including receipt photos and the copies kept for Undo restore. It also signs out of Google Drive and forgets the automatic backup passphrase. Backups already in your Google Drive stay there. It cannot be undone. Export a backup first if unsure.</Text>
             <Text style={{ color: c.danger, fontSize: 13, marginBottom: 6 }}>Type DELETE to confirm.</Text>
             <Field
               label="Type DELETE to confirm"
@@ -579,16 +583,24 @@ export default function Settings() {
                 disabled={deletePhrase.trim() !== 'DELETE'}
                 style={{ flex: 1 }}
                 onPress={async () => {
-                  await app.deleteEverything();
-                  setConfirmDelete(false);
-                  setDeletePhrase('');
-                  setMsg({ tone: 'info', text: 'All local data erased.' });
+                  try {
+                    await app.deleteEverything();
+                    setConfirmDelete(false);
+                    setDeletePhrase('');
+                    setDeleteMsg({ tone: 'info', text: 'All local data erased.' });
+                  } catch (e) {
+                    setDeleteMsg({ tone: 'danger', text: e instanceof Error ? e.message : 'Some data could not be erased. Try again.' });
+                  } finally {
+                    setUndoSnapshot(null);
+                    // The Drive card re-reads its sign-in state, which delete just removed.
+                    setDriveSectionKey((k) => k + 1);
+                  }
                 }}
               />
               <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setConfirmDelete(false); setDeletePhrase(''); }} />
             </View>
           </>
-        ) : <Button kind="danger" label="Delete all my data…" onPress={() => { setConfirmDelete(true); setDeletePhrase(''); }} />}
+        ) : <Button kind="danger" label="Delete all my data…" onPress={() => { setConfirmDelete(true); setDeletePhrase(''); setDeleteMsg(null); }} />}
       </Card>
 
       <ExpandableSection title="Privacy & storage">

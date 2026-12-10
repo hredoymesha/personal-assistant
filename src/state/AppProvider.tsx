@@ -11,6 +11,7 @@ import {
 import { isSampleReceipt, sampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
 import { cleanOrphanedRestoreStaging } from '../services/restoreRollback';
+import { eraseDeviceData } from '../services/eraseDevice';
 import type {
   AppData, Debt, Expense, Goal, MessAllocation, MessExpense, MessGroup, MessMeal, MessMember,
   Settings, SyncedContact, Task, Wallet, WalletEntry, WalletTransfer, DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet,
@@ -1035,6 +1036,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const fresh = emptyData();
         persistedRawRef.current = null;
         dataRef.current = fresh; setDataState(fresh); setToast(null); setLoadError(null);
+        // The main data is gone first, so a failure below never leaves it on screen.
+        await storageCoordinator.runExclusive(() => eraseDeviceData());
       },
       getUnreadableCopy: () => repo.getCorrupt(),
       retryLoad: () => { setStatus('loading'); void repo.load().then(applyLoaded); },
