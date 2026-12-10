@@ -203,16 +203,20 @@ export async function pickBinaryFile(): Promise<{ name: string; bytes: Uint8Arra
   }
 }
 
+// Big camera photos are let in here because they are shrunk before saving; the saved limit is 10 MB.
+const MAX_PICKED_RECEIPT_BYTES = 30 * 1024 * 1024;
+const PICKED_TOO_BIG = 'This file is over 30 MB. Pick a smaller photo or PDF.';
+
 export async function pickReceiptFile(): Promise<{ name: string; mimeType: string; bytes: Uint8Array } | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
   if (r.canceled || !r.assets?.[0]) return null;
   const asset = r.assets[0];
-  if (asset.size !== undefined && asset.size > 10 * 1024 * 1024) throw new Error('Receipt files must be 10 MB or smaller.');
+  if (asset.size !== undefined && asset.size > MAX_PICKED_RECEIPT_BYTES) throw new Error(PICKED_TOO_BIG);
   if (asset.file) return { name: asset.name, mimeType: asset.mimeType ?? 'application/octet-stream', bytes: new Uint8Array(await asset.file.arrayBuffer()) };
   const copy = new File(asset.uri);
   try {
     const bytes = await copy.bytes();
-    if (bytes.byteLength > 10 * 1024 * 1024) throw new Error('Receipt files must be 10 MB or smaller.');
+    if (bytes.byteLength > MAX_PICKED_RECEIPT_BYTES) throw new Error(PICKED_TOO_BIG);
     return { name: asset.name, mimeType: asset.mimeType ?? 'application/octet-stream', bytes };
   } finally {
     try {

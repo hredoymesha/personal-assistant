@@ -10,14 +10,22 @@ export const BACKUP_KEY_PREFIX = 'aio.data.v';
 export const BACKUP_KEY_SUFFIX = '.backup';
 export const RESTORE_STAGING_KEY = 'aio.data.staging';
 export const ROLLBACK_CLEANUP_KEY = 'aio.data.rollback-cleanup.v1';
-/** Imports larger than this are refused before JSON.parse (guards against freezing the app). */
-export const MAX_IMPORT_CHARS = 5_000_000;
+/** Each receipt's bytes are stored once under this prefix; the main document keeps only its details. */
+export const RECEIPT_KEY_PREFIX = 'aio.data.receipt.';
+export const receiptKey = (id: string) => `${RECEIPT_KEY_PREFIX}${id}`;
+/**
+ * Imports larger than this are refused before JSON.parse (guards against freezing the app).
+ * Room for MAX_RECEIPT_TOTAL_BYTES of receipts as base64 plus the rest of the data.
+ */
+export const MAX_IMPORT_CHARS = 30_000_000;
+/** All receipts together; keeps a backup with photos small enough to encrypt and restore on a phone. */
+export const MAX_RECEIPT_TOTAL_BYTES = 20 * 1024 * 1024;
 /** Maximum object/array nesting depth allowed in import payloads. */
 export const MAX_JSON_DEPTH = 16;
 
 export type LoadResult =
   | { status: 'empty'; data: AppData; raw: null }
-  | { status: 'ok'; data: AppData; raw: string }
+  | { status: 'ok'; data: AppData; raw: string; missingReceipts?: number }
   | { status: 'error'; data: AppData; error: string; raw: string | null };
 
 export function backupKeyForVersion(version: number): string {
@@ -41,9 +49,10 @@ export function checkJsonDepth(value: unknown, depth = 0): boolean {
   return true;
 }
 
-/** Parse + migrate + validate raw text. Shared by load and import. */
-export function parseData(raw: string): { ok: true; data: AppData } | { ok: false; error: string } {
-  if (raw.length > MAX_IMPORT_CHARS) return { ok: false, error: 'Data is too large (maximum 5,000,000 characters)' };
+type Parsed<T> = { ok: true; data: T } | { ok: false; error: string };
+
+function parseObject(raw: string): Parsed<Record<string, unknown>> {
+  if (raw.length > MAX_IMPORT_CHARS) return { ok: false, error: `Data is too large (maximum ${String(MAX_IMPORT_CHARS).replace(/\B(?=(\d{3})+$)/g, ',')} characters)` };
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { return { ok: false, error: 'Not valid JSON' }; }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -52,14 +61,55 @@ export function parseData(raw: string): { ok: true; data: AppData } | { ok: fals
   if (!checkJsonDepth(parsed)) {
     return { ok: false, error: 'Data structure is too deeply nested or contains forbidden properties' };
   }
+  return { ok: true, data: parsed as Record<string, unknown> };
+}
+
+function migrateAndValidate(parsed: Record<string, unknown>): Parsed<AppData> {
   const m = migrate(parsed);
   if (!m.ok) return m;
   const v = validateAppData(m.data);
   return v.ok ? { ok: true, data: v.value } : { ok: false, error: v.error };
 }
 
+/** Parse + migrate + validate raw text. Shared by load and import. */
+export function parseData(raw: string): Parsed<AppData> {
+  const p = parseObject(raw);
+  return p.ok ? migrateAndValidate(p.data) : p;
+}
+
+// In the stored document a receipt with empty dataBase64 has its bytes under receiptKey(id).
+function storedReceipts(doc: Record<string, unknown>): Record<string, unknown>[] {
+  const list = doc.receiptAttachments;
+  return Array.isArray(list) ? list.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null) : [];
+}
+
+function externalReceiptIds(doc: Record<string, unknown>): Set<string> {
+  return new Set(storedReceipts(doc).filter((r) => r.dataBase64 === '' && typeof r.id === 'string').map((r) => r.id as string));
+}
+
+function withoutReceiptBytes(data: AppData): AppData {
+  return { ...data, receiptAttachments: data.receiptAttachments.map((r) => ({ ...r, dataBase64: '' })) };
+}
+
+/** Start of the message `save` throws when the data would be too big to read back. */
+export const TOO_LARGE_MESSAGE = 'Not saved: this would make your data too big for this device.';
+
+/** UTF-8 length without building the bytes; storage limits are counted in bytes. */
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if (c >= 0xd800 && c <= 0xdbff) { bytes += 4; i++; }
+    else bytes += 3;
+  }
+  return bytes;
+}
+
 export class Repository {
-  constructor(private store: KeyValueStore) {}
+  /** `maxBytes` is the largest document (receipt bytes aside) this store can hand back. */
+  constructor(private store: KeyValueStore, private maxBytes = MAX_IMPORT_CHARS) {}
 
   /** Never throws, never overwrites unreadable data: a bad payload is copied aside first. */
   async load(): Promise<LoadResult> {
@@ -67,10 +117,50 @@ export class Repository {
     try { raw = await this.store.getItem(DATA_KEY); }
     catch { return { status: 'error', data: emptyData(), error: 'Could not read local storage', raw: null }; }
     if (raw === null) return { status: 'empty', data: emptyData(), raw: null };
-    const r = parseData(raw);
-    if (r.ok) return { status: 'ok', data: r.data, raw };
+    const p = parseObject(raw);
+    let missingReceipts = 0;
+    if (p.ok) missingReceipts = await this.fillReceiptBytes(p.data);
+    const r = p.ok ? migrateAndValidate(p.data) : p;
+    if (r.ok) return missingReceipts ? { status: 'ok', data: r.data, raw, missingReceipts } : { status: 'ok', data: r.data, raw };
     try { await this.store.setItem(CORRUPT_KEY, raw); } catch { /* best effort */ }
     return { status: 'error', data: emptyData(), error: r.error, raw };
+  }
+
+  /** Puts each stored receipt's bytes back. A receipt whose bytes are gone is left out and counted. */
+  private async fillReceiptBytes(doc: Record<string, unknown>): Promise<number> {
+    const ids = externalReceiptIds(doc);
+    if (ids.size === 0) return 0;
+    const kept: Record<string, unknown>[] = [];
+    let missing = 0;
+    for (const receipt of storedReceipts(doc)) {
+      if (!ids.has(receipt.id as string)) { kept.push(receipt); continue; }
+      let bytes: string | null = null;
+      try { bytes = await this.store.getItem(receiptKey(receipt.id as string)); } catch { /* counted below */ }
+      if (bytes) kept.push({ ...receipt, dataBase64: bytes });
+      else missing++;
+    }
+    doc.receiptAttachments = kept;
+    return missing;
+  }
+
+  /**
+   * Deletes stored receipt bytes the saved document no longer points at (a save cut off before its
+   * clean-up). Not for the web, where another tab may have written bytes for a receipt it is adding.
+   */
+  async cleanupOrphanReceipts(): Promise<number> {
+    if (!this.store.getAllKeys) return 0;
+    const raw = await this.store.getItem(DATA_KEY);
+    if (raw === null) return 0;
+    const p = parseObject(raw);
+    if (!p.ok) return 0;
+    const used = new Set(storedReceipts(p.data).map((r) => receiptKey(String(r.id))));
+    let removed = 0;
+    for (const key of await this.store.getAllKeys()) {
+      if (!key.startsWith(RECEIPT_KEY_PREFIX) || used.has(key)) continue;
+      await this.store.removeItem(key);
+      removed++;
+    }
+    return removed;
   }
 
   /** Raw text of the last unreadable payload, so the user can export it for manual recovery. */
@@ -102,8 +192,14 @@ export class Repository {
       throw new Error('Data changed in another tab or app window. Reload before saving again.');
     }
 
+    let stored = new Set<string>();
     if (currentRaw !== null) {
-      const previous = parseData(currentRaw);
+      const p = parseObject(currentRaw);
+      if (p.ok) stored = externalReceiptIds(p.data);
+      // Checking that the saved document is readable doesn't need the receipt bytes themselves.
+      const previous = p.ok
+        ? migrateAndValidate({ ...p.data, receiptAttachments: storedReceipts(p.data).map((r) => (r.dataBase64 === '' ? { ...r, dataBase64: 'AA==' } : r)) })
+        : p;
       if (!previous.ok) throw new Error('Cannot save over unreadable data. Export its recovery copy first.');
       let rawVersion = 0;
       try {
@@ -117,12 +213,34 @@ export class Repository {
       const oldVersion = rawVersion;
       if (oldVersion < data.schemaVersion) {
         const key = backupKeyForVersion(oldVersion);
-        if ((await this.store.getItem(key)) === null) await this.store.setItem(key, currentRaw);
+        if ((await this.store.getItem(key)) === null) {
+          // The copy must stand on its own: receipt bytes it points at may be deleted later.
+          let copy = currentRaw;
+          if (p.ok && stored.size > 0) {
+            const full = parseObject(currentRaw);
+            if (full.ok) { await this.fillReceiptBytes(full.data); copy = JSON.stringify(full.data); }
+          }
+          await this.store.setItem(key, copy);
+        }
       }
     }
 
-    const nextRaw = JSON.stringify(data);
+    const nextRaw = JSON.stringify(withoutReceiptBytes(data));
+    // A change that doesn't grow the data is always let through, so removing things frees room.
+    const grows = currentRaw === null || utf8Length(nextRaw) > utf8Length(currentRaw);
+    if (grows && (nextRaw.length > MAX_IMPORT_CHARS || utf8Length(nextRaw) > this.maxBytes)) {
+      throw new Error(TOO_LARGE_MESSAGE);
+    }
+    // New bytes first, then the document that points at them, then drop what nothing uses.
+    const keep = new Set<string>();
+    for (const receipt of data.receiptAttachments) {
+      keep.add(receipt.id);
+      if (!stored.has(receipt.id)) await this.store.setItem(receiptKey(receipt.id), receipt.dataBase64);
+    }
     await this.store.setItem(DATA_KEY, nextRaw);
+    for (const id of stored) {
+      if (!keep.has(id)) await this.store.removeItem(receiptKey(id)).catch(() => {});
+    }
     return nextRaw;
   }
 

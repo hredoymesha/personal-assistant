@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
-import { isValidDateStr } from '../domain/dates';
+import { addMonths, isValidDateStr } from '../domain/dates';
 import { USER_CURRENCIES, decimalsFor, formatMoney, isSupportedCurrency, parseMoney, toDecimalString, type SupportedCurrency } from '../domain/money';
 import { categoryTotals, goalProgress, monthTotals, netDebt, trackedExpensesForTotals } from '../domain/summaries';
 import type { Debt, DebtDirection } from '../domain/types';
@@ -11,6 +11,8 @@ import { findDuplicateExpense } from '../domain/duplicates';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { type as typography, useTheme } from '../ui/theme';
 import { ReceiptAttachments } from '../ui/ReceiptAttachments';
+import { notify } from '../ui/notify';
+import { exportExpenses } from '../services/moneyExport';
 import { DateField } from '../ui/DateField';
 import Wallets from '../ui/Wallets';
 import Mess from '../ui/Mess';
@@ -115,6 +117,41 @@ function categoryOptions(current: string): string[] {
   return (EXPENSE_CATEGORIES as readonly string[]).includes(current) ? [...EXPENSE_CATEGORIES] : [...EXPENSE_CATEGORIES, current];
 }
 
+function ExpenseExportCard() {
+  const { data, today } = useApp();
+  const { c } = useTheme();
+  const thisMonth = today.slice(0, 7);
+  const lastMonth = addMonths(`${thisMonth}-01`, -1).slice(0, 7);
+  const [period, setPeriod] = useState<'this' | 'last' | 'all'>('this');
+  const [busy, setBusy] = useState(false);
+  const chosen = period === 'this' ? thisMonth : period === 'last' ? lastMonth : 'all';
+  async function run(kind: 'csv' | 'excel' | 'pdf') {
+    setBusy(true);
+    try {
+      await exportExpenses(kind, data, chosen, today);
+      notify('Export ready', Platform.OS === 'web' ? 'It is in your downloads.' : 'Choose where to save or share it.');
+    } catch (error) {
+      notify('Export failed', error instanceof Error ? error.message : 'Could not export these expenses.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card>
+      <SectionTitle>Export expenses</SectionTitle>
+      <Chips label="Which expenses" options={['this', 'last', 'all'] as const} labels={{ this: thisMonth, last: lastMonth, all: 'All' }} value={period} onChange={setPeriod} />
+      <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
+        Expenses by date with totals and a breakdown by category. Receipts are listed with their amounts; the Excel file and the PDF include the photos.
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Button size="compact" label="Export CSV" style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('csv')} disabled={busy} />
+        <Button size="compact" label={busy ? 'Working…' : 'Export Excel'} style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('excel')} disabled={busy} />
+        <Button size="compact" label={busy ? 'Working…' : 'Export PDF'} style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('pdf')} disabled={busy} />
+      </View>
+    </Card>
+  );
+}
+
 function Expenses() {
   const { data, today, deleteExpense } = useApp();
   const { c } = useTheme();
@@ -146,6 +183,7 @@ function Expenses() {
           />
         </Card>
       ) : <Button label="＋ Add expense" onPress={() => setOpen(true)} />}
+      {data.expenses.length ? <ExpenseExportCard /> : null}
       <SectionTitle>All expenses</SectionTitle>
       {sorted.length === 0 ? <EmptyState title="No expenses yet" hint="Add one above to start tracking." /> : sorted.map((e) => (
         <Card key={e.id}>

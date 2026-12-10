@@ -3,6 +3,7 @@ import {
   BACKUP_PAYLOAD_TYPE,
   BACKUP_VERSION,
   inspectBackup,
+  MAX_BACKUP_FILE_CHARS,
   type BackupHeader,
 } from '../src/crypto/backup';
 import {
@@ -557,8 +558,8 @@ describe('Golden backup fixtures and failure-case tests', () => {
       expect(res.message).toMatch(/valid|corrupt|incomplete/i);
     });
 
-    it('rejects oversized backup files (> 12MB) before derivation', async () => {
-      const oversized = validEncrypted + ' '.repeat(12_000_005);
+    it('rejects oversized backup files (> MAX_BACKUP_FILE_CHARS) before derivation', async () => {
+      const oversized = validEncrypted + ' '.repeat(MAX_BACKUP_FILE_CHARS + 5);
       const inspected = inspectBackup(oversized);
       expect(inspected.ok).toBe(false);
       if (inspected.ok) return;

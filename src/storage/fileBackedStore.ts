@@ -1,0 +1,91 @@
+import type { KeyValueStore } from './store';
+
+/** Where values too big for the key-value store live: files on the phone, IndexedDB on the web. */
+export interface BlobStore {
+  read(name: string): Promise<string | null>;
+  write(name: string, text: string): Promise<void>;
+  remove(name: string): Promise<void>;
+  list(): Promise<readonly string[]>;
+}
+
+export class MemoryBlobStore implements BlobStore {
+  readonly m = new Map<string, string>();
+  async read(name: string) { return this.m.get(name) ?? null; }
+  async write(name: string, text: string) { this.m.set(name, text); }
+  async remove(name: string) { this.m.delete(name); }
+  async list() { return Array.from(this.m.keys()); }
+}
+
+/**
+ * Android's AsyncStorage stops at 6 MB in total and can't read back a value over about 2 MB;
+ * browsers give localStorage about 5 MB. Anything this big or bigger goes to a blob instead.
+ */
+export const BLOB_THRESHOLD_CHARS = 64 * 1024;
+const POINTER = '\u0001aio-file:';
+
+let counter = 0;
+function blobName(key: string): string {
+  counter = (counter + 1) % 1_000_000;
+  const safe = encodeURIComponent(key).replace(/%/g, '~');
+  return `${safe}.${Date.now().toString(36)}-${counter.toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function blobAgeMs(name: string, now: number): number {
+  const m = /\.([0-9a-z]+)-[0-9a-z]+$/.exec(name);
+  return m ? now - parseInt(m[1], 36) : Infinity;
+}
+
+const pointedName = (value: string | null) => (value?.startsWith(POINTER) ? value.slice(POINTER.length) : null);
+
+/**
+ * Each write goes to a new blob and only then is the pointer switched, so a crash leaves either
+ * the old value or the new one, never half of one.
+ */
+export function createFileBackedStore(kv: KeyValueStore, blobs: BlobStore, threshold = BLOB_THRESHOLD_CHARS): KeyValueStore & { cleanupOrphanBlobs(now?: number): Promise<number> } {
+  return {
+    async getItem(key) {
+      const value = await kv.getItem(key);
+      const name = pointedName(value);
+      if (name === null) return value;
+      const text = await blobs.read(name);
+      if (text === null) throw new Error(`Stored file for ${key} is missing.`);
+      return text;
+    },
+    async setItem(key, value) {
+      const old = pointedName(await kv.getItem(key));
+      if (value.length >= threshold) {
+        const name = blobName(key);
+        await blobs.write(name, value);
+        await kv.setItem(key, POINTER + name);
+      } else {
+        await kv.setItem(key, value);
+      }
+      if (old !== null) await blobs.remove(old).catch(() => {});
+    },
+    async removeItem(key) {
+      const old = pointedName(await kv.getItem(key));
+      await kv.removeItem(key);
+      if (old !== null) await blobs.remove(old).catch(() => {});
+    },
+    getAllKeys: kv.getAllKeys ? () => kv.getAllKeys!() : undefined,
+    /**
+     * Deletes blobs nothing points at, left by a write that was cut off. Recent ones are kept:
+     * another tab may have written its blob and not yet its pointer.
+     */
+    async cleanupOrphanBlobs(now = Date.now()) {
+      if (!kv.getAllKeys) return 0;
+      const used = new Set<string>();
+      for (const key of await kv.getAllKeys()) {
+        const name = pointedName(await kv.getItem(key));
+        if (name !== null) used.add(name);
+      }
+      let removed = 0;
+      for (const name of await blobs.list()) {
+        if (used.has(name) || blobAgeMs(name, now) < 60 * 60 * 1000) continue;
+        await blobs.remove(name).catch(() => {});
+        removed++;
+      }
+      return removed;
+    },
+  };
+}

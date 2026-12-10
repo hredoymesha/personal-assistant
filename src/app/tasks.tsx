@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../ui/Text';
-import { addDays, isValidDateStr, isValidTimeStr } from '../domain/dates';
+import { addDays, isValidDateStr, parseTimeInput } from '../domain/dates';
 import { activeTasks, isOverdueTask } from '../domain/summaries';
 import type { Priority, Recurrence, Task } from '../domain/types';
 import { TASK_CATEGORIES } from '../domain/types';
@@ -47,10 +47,11 @@ export default function Tasks() {
     if (savingRef.current) return;
     if (!title.trim()) return setError('Please enter a title.');
     if (dueDate && !isValidDateStr(dueDate)) return setError('Date must be a real date like 2026-10-31.');
-    if (dueTime && !isValidTimeStr(dueTime)) return setError('Time must look like 14:30.');
-    if (dueTime && !dueDate) return setError('Add a date to use a time.');
+    const time = dueTime.trim() ? parseTimeInput(dueTime) : null;
+    if (dueTime.trim() && !time) return setError('Time must look like 4:15 pm or 16:15.');
+    if (time && !dueDate) return setError('Add a date to use a time.');
     if (recurrence !== 'none' && !dueDate) return setError('Repeating tasks need a due date.');
-    const fields = { title: title.trim(), notes: notes.trim(), dueDate: dueDate || null, dueTime: dueTime || null, priority, category, recurrence };
+    const fields = { title: title.trim(), notes: notes.trim(), dueDate: dueDate || null, dueTime: time, priority, category, recurrence };
     if (editing === 'new') {
       savingRef.current = true;
       setSaving(true);
@@ -102,7 +103,7 @@ export default function Tasks() {
             <Button kind="secondary" label="Tomorrow" onPress={() => setDueDate(addDays(today, 1))} />
             <Button kind="secondary" label="None" onPress={() => { setDueDate(''); setDueTime(''); }} />
           </View>
-          <Field label="Time - HH:mm, optional" value={dueTime} onChangeText={setDueTime} keyboardType="numbers-and-punctuation" maxLength={5} />
+          <Field label="Time, optional (for example 4:15 pm or 16:15)" value={dueTime} onChangeText={setDueTime} keyboardType="default" maxLength={8} />
           <Chips label="Priority" options={PRIORITIES} labels={PRIORITY_LABELS} value={priority} onChange={setPriority} />
           <Chips label="Category" options={TASK_CATEGORIES} value={category as (typeof TASK_CATEGORIES)[number]} onChange={setCategory} />
           <Chips label="Repeat" options={RECURRENCES} labels={RECURRENCE_LABELS} value={recurrence} onChange={setRecurrence} />

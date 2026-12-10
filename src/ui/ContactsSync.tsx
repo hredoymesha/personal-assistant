@@ -11,6 +11,7 @@ import {
 import {
   CACHED_CONTACTS_DISPLAY_LIMIT,
   cleanPhone,
+  mergeDuplicateContacts,
   uniquePhones,
   filterContacts,
   hasPlanDrifted,
@@ -132,10 +133,11 @@ export default function ContactsSync() {
         if (page.length < BATCH_SIZE) break;
       }
 
-      const plan = planContactImport(app.data.syncedContacts, fetched);
+      const merged = mergeDuplicateContacts(fetched);
+      const plan = planContactImport(app.data.syncedContacts, merged);
 
       if (isMountedRef.current) {
-        setRawFetched(fetched);
+        setRawFetched(merged);
         setStagedPlan(plan);
         // Default selection: select all candidates except conflicts
         setSelectedIds(

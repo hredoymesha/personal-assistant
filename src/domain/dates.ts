@@ -31,6 +31,24 @@ export function isValidTimeStr(s: unknown): s is string {
   return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 }
 
+/**
+ * Reads a time the way people type it on a phone, "4:15", "4.15", "16:15", "4:15 pm" or with
+ * Bengali digits, and returns it as "HH:mm". Null if it isn't a real time.
+ */
+export function parseTimeInput(input: string): string | null {
+  const text = input.trim().toLowerCase().replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)));
+  const m = /^(\d{1,2})[:.](\d{2})\s*(am|pm)?$/.exec(text);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (m[3]) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (m[3] === 'pm' ? 12 : 0);
+  }
+  const out = `${pad(hour)}:${pad(minute)}`;
+  return isValidTimeStr(out) ? out : null;
+}
+
 export interface CalendarDay {
   dateStr: DateStr;
   day: number;

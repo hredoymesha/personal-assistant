@@ -439,7 +439,7 @@ describe('Atomic, validated, previewed restore with input limits', () => {
       expect(res.error).toContain('Data is too large');
     });
 
-    it('rejects encrypted backup text exceeding MAX_BACKUP_FILE_CHARS (12MB) before derivation', () => {
+    it('rejects encrypted backup text exceeding MAX_BACKUP_FILE_CHARS before derivation', () => {
       const oversizedEncrypted = '{"format":"ai-o-encrypted-backup"}'.padEnd(MAX_BACKUP_FILE_CHARS + 10, ' ');
       const inspected = inspectBackup(oversizedEncrypted);
       expect(inspected.ok).toBe(false);

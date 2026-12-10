@@ -1,4 +1,4 @@
-import { getDateRangePreset, getMonthCalendarGrid, isValidDateStr } from '../src/domain/dates';
+import { getDateRangePreset, getMonthCalendarGrid, isValidDateStr, parseTimeInput } from '../src/domain/dates';
 
 describe('calendar grid and date presets', () => {
   it('generates a 7-aligned calendar grid for 30-day month (November 2026)', () => {
@@ -50,5 +50,13 @@ describe('calendar grid and date presets', () => {
       from: '2026-10-17',
       to: '2026-11-15',
     });
+  });
+});
+
+describe('typed times', () => {
+  it('accepts the ways people type a time and stores HH:mm', () => {
+    expect(['4:15', '04:15', '4.15', '16:15', '4:15 pm', '4:15PM', '12:00 am', '12:30 pm', '৪:১৫', ' 9:05 '].map(parseTimeInput))
+      .toEqual(['04:15', '04:15', '04:15', '16:15', '16:15', '16:15', '00:00', '12:30', '04:15', '09:05']);
+    expect(['', '415', '24:00', '4:60', '13:00 pm', '0:30 am', 'abc', '4:5'].map(parseTimeInput)).toEqual([null, null, null, null, null, null, null, null]);
   });
 });

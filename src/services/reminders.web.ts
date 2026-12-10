@@ -7,6 +7,10 @@ export async function allowReminderNotifications(): Promise<boolean> {
   return true;
 }
 
+export async function reminderPermission(): Promise<'granted' | 'ask' | 'blocked'> {
+  return 'granted';
+}
+
 export async function exactRemindersAllowed(): Promise<boolean> {
   return true;
 }

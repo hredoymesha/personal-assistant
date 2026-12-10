@@ -40,6 +40,34 @@ export function uniquePhones(phones: string[]): string[] {
   });
 }
 
+/**
+ * Phones often keep the same person twice, once on the SIM and once in a Google account. Entries
+ * with the same name and the same numbers become one; the first keeps its id and gains any
+ * emails or photo the other had.
+ */
+export function mergeDuplicateContacts(contacts: SyncedContact[]): SyncedContact[] {
+  const byKey = new Map<string, SyncedContact>();
+  const out: SyncedContact[] = [];
+  for (const contact of contacts) {
+    const numbers = [...new Set(contact.phones.map((phone) => phoneKey(phone) || phone))].sort().join(',');
+    const key = `${contact.fullName.trim().toLowerCase()}|${numbers}`;
+    const first = byKey.get(key);
+    if (!numbers || !first) {
+      if (numbers) byKey.set(key, contact);
+      out.push(contact);
+      continue;
+    }
+    const emails = [...first.emails];
+    for (const email of contact.emails) {
+      if (!emails.some((e) => e.toLowerCase() === email.toLowerCase())) emails.push(email);
+    }
+    const merged = { ...first, emails, photoUri: first.photoUri ?? contact.photoUri ?? null };
+    byKey.set(key, merged);
+    out[out.indexOf(first)] = merged;
+  }
+  return out;
+}
+
 function areFieldsEqual(a: SyncedContact, b: SyncedContact): boolean {
   if (a.fullName.trim() !== b.fullName.trim()) return false;
   if ((a.photoUri ?? null) !== (b.photoUri ?? null)) return false;

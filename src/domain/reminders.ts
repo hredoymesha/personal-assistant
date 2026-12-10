@@ -4,7 +4,8 @@ import { formatMoney } from './money';
 import { activeTasks } from './summaries';
 import type { AppData, ReminderSettings } from './types';
 
-export const DEFAULT_REMINDERS: ReminderSettings = { enabled: false, when: 'same_day', time: '09:00' };
+// On unless turned off; the phone asks for notification permission the first time there is something to remind.
+export const DEFAULT_REMINDERS: ReminderSettings = { enabled: true, when: 'same_day', time: '09:00' };
 
 // Android keeps a few hundred alarms per app; the nearest ones are enough because the list is
 // rebuilt every time the data changes or the app opens.
@@ -27,8 +28,8 @@ export function reminderSettings(data: AppData): ReminderSettings {
 
 function fireTime(settings: ReminderSettings, dueDate: DateStr, dueTime: string | null): { date: DateStr; time: string } {
   if (settings.when === 'day_before') return { date: addDays(dueDate, -1), time: settings.time };
-  // A task due at 08:00 should not be announced at 09:00 the same day.
-  return { date: dueDate, time: dueTime && dueTime < settings.time ? dueTime : settings.time };
+  // A task with its own time rings at that time; the reminder time is for things due "some time today".
+  return { date: dueDate, time: dueTime ?? settings.time };
 }
 
 function dueLabel(settings: ReminderSettings): string {

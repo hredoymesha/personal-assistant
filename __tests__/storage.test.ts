@@ -325,7 +325,7 @@ describe('import size limit', () => {
   it('rejects absurdly large payloads before parsing', () => {
     const r = parseData('{"x":"' + 'a'.repeat(MAX_IMPORT_CHARS) + '"}');
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toBe('Data is too large (maximum 5,000,000 characters)');
+    expect(!r.ok && r.error).toBe('Data is too large (maximum 30,000,000 characters)');
   });
 });
 

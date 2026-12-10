@@ -23,8 +23,12 @@ describe('Reminders', () => {
     const d = data();
     d.settings.reminders!.enabled = false;
     expect(remindersToSchedule(d, at('08:00'))).toEqual([]);
+  });
+
+  it('is on for data that never chose, so new users get reminders', () => {
     const plain = sampleData(today);
-    expect(remindersToSchedule(plain, at('08:00'))).toEqual([]);
+    expect(plain.settings.reminders).toBeUndefined();
+    expect(remindersToSchedule(plain, at('08:00')).length).toBeGreaterThan(0);
   });
 
   it('skips done, deleted and overdue tasks', () => {
@@ -54,6 +58,15 @@ describe('Reminders', () => {
     d.tasks.find((t) => t.id === 'sample_t3')!.dueTime = '07:30';
     const own = allReminders(d, today).find((r) => r.key === 'task:sample_t3:2026-12-01')!;
     expect([own.date, own.time, own.body]).toEqual(['2026-12-01', '07:30', 'Sample: Weekly review at 07:30']);
+  });
+
+  it('rings at a task\'s own time, even late in the day', () => {
+    const d = data({ time: '09:00' });
+    d.tasks.find((t) => t.id === 'sample_t1')!.dueTime = '16:15';
+    const r = allReminders(d, today).find((x) => x.key === `task:sample_t1:${today}`)!;
+    expect([r.date, r.time]).toEqual([today, '16:15']);
+    // Created at 10:00 for 16:15 the same day: still ahead, so it is scheduled.
+    expect(remindersToSchedule(d, at('10:00')).map((x) => x.key)).toContain(`task:sample_t1:${today}`);
   });
 
   it('reminds about unpaid bills only, this month and next', () => {

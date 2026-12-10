@@ -105,7 +105,7 @@ export default function Settings() {
       await refreshWebStorageStatus();
       setStorageMsg(granted
         ? { tone: 'info', text: 'The browser agreed to keep this data. Keep an encrypted backup anyway, for moving to another device.' }
-        : { tone: 'danger', text: 'The browser said no. Browsers decide this themselves, often after you have used or installed the site for a while. Your data is still saved here; keep an encrypted backup to be safe.' });
+        : { tone: 'info', text: 'Not this time. Your data is saved here either way. Chrome and Edge usually agree once the site is bookmarked or installed (Install app in the address bar) and you have used it for a while, so it is worth asking again later. Keep an encrypted backup in the meantime.' });
     } catch (e) {
       setStorageMsg({ tone: 'danger', text: e instanceof Error ? e.message : 'The browser did not answer.' });
     }

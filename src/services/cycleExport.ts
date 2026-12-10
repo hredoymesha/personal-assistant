@@ -124,8 +124,8 @@ function csvCell(cell: ReportCell): string {
   return csvText(typeof cell === 'string' ? cell : 'date' in cell ? cell.date : toDecimalString(cell.minor, cell.currency));
 }
 
-/** One CSV file: bills, payments, income and, when there are any, the list of receipts. */
-export function cycleMonthCsv(report: CycleMonthReport): string {
+/** One CSV file with every table and, when there are any, the list of receipts. */
+export function reportCsv(report: { tables: ReportTable[]; receipts: ReceiptRow[] }): string {
   const lines: string[] = [];
   for (const table of report.receipts.length ? [...report.tables, reportReceiptTable(report.receipts)] : report.tables) {
     if (lines.length) lines.push('');
@@ -135,6 +135,9 @@ export function cycleMonthCsv(report: CycleMonthReport): string {
   }
   return `${lines.join('\n')}\n`;
 }
+
+/** Bills, payments, income and receipts for one Cycle month. */
+export const cycleMonthCsv = (report: CycleMonthReport): string => reportCsv(report);
 
 export async function exportCycleMonth(kind: 'csv' | 'excel' | 'pdf', data: AppData, monthKey: string, today: DateStr): Promise<void> {
   const report = cycleMonthReport(data, monthKey, today);

@@ -5,6 +5,7 @@ import { notify } from './notify';
 import { base64Encode } from '../crypto/bytes';
 import type { ReceiptRecordType } from '../domain/types';
 import { pickReceiptFile } from '../services/files';
+import { shrinkReceiptImage } from '../services/receiptImage';
 import { useApp } from '../state/AppProvider';
 import { Button, ConfirmButton } from './components';
 import { type as typography, useTheme } from './theme';
@@ -21,8 +22,9 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
     if (busy) return;
     setBusy(true);
     try {
-      const picked = await pickReceiptFile();
-      if (!picked) return;
+      const chosen = await pickReceiptFile();
+      if (!chosen) return;
+      const picked = await shrinkReceiptImage(chosen);
       if (picked.bytes.byteLength > MAX_RECEIPT_BYTES) throw new Error('Receipt files must be 10 MB or smaller.');
       const error = await addReceipt({
         recordType,
@@ -57,7 +59,7 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
           disabled={busy}
           onPress={() => void attach()}
         />
-        <Text style={[typography.caption, { color: c.sub, flexShrink: 1 }]}>Photo or PDF, up to 10 MB, kept on this device.</Text>
+        <Text style={[typography.caption, { color: c.sub, flexShrink: 1 }]}>Photo or PDF, kept on this device. Big photos are made smaller.</Text>
       </View>
     </View>
   );

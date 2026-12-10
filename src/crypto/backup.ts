@@ -24,8 +24,9 @@ const PAYLOAD_TYPE_FOR: Record<string, string> = {
   [LEGACY_BACKUP_FORMAT]: LEGACY_BACKUP_PAYLOAD_TYPE,
 };
 export const BACKUP_VERSION = 1;
-export const MAX_BACKUP_FILE_CHARS = 12_000_000;
-export const MAX_PLAINTEXT_CHARS = 5_000_000;
+// Sized for a full data set with up to 20 MB of receipt photos (as base64) inside.
+export const MAX_BACKUP_FILE_CHARS = 60_000_000;
+export const MAX_PLAINTEXT_CHARS = 30_000_000;
 export const MIN_PASSPHRASE_CHARS = 12;
 export const DEFAULT_KDF_TIMEOUT_MS = 120_000;
 const GCM_TAG_BYTES = 16;

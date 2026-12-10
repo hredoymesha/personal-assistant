@@ -20,7 +20,7 @@ Search finds tasks as you type. Finished tasks can be reopened. Deleted tasks go
 
 ## Money
 
-**Expenses**: amount, category, date and an optional note. Pick a wallet only if the money came out of it; the wallet's balance goes down by the same amount. You can attach a photo or PDF of the receipt, up to 10 MB each.
+**Expenses**: amount, category, date and an optional note. Pick a wallet only if the money came out of it; the wallet's balance goes down by the same amount. You can attach a photo or PDF of the receipt. Big photos are shrunk to a readable size (and HEIC or WebP photos turned into JPEG) when attached. All receipts together can use up to 20 MB, so that a backup with the photos inside stays small enough to restore on a phone.
 
 **Savings**: create a goal with a target, then add to it as you save.
 

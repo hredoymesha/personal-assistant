@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 /** The phone's secure key store (iOS Keychain / Android Keystore-backed storage). No web implementation exists. */
@@ -8,9 +9,13 @@ export interface Vault {
   remove(key: string): Promise<void>;
 }
 
+// React Native defines `window` too, so it can't tell web from the phone. Checking it here sent
+// Android to sessionStorage, which doesn't exist there, and broke Drive sign-in.
+const isWeb = () => Platform.OS === 'web';
+
 export const secureVault: Vault = {
   isAvailable: async () => {
-    if (typeof window !== 'undefined') {
+    if (isWeb()) {
       try {
         const key = '__aio_vault_check';
         window.sessionStorage.setItem(key, '1');
@@ -26,21 +31,21 @@ export const secureVault: Vault = {
       return false;
     }
   },
-  set: async (k, v) => {
-    if (typeof window !== 'undefined') {
+  set: async (k, v, options) => {
+    if (isWeb()) {
       window.sessionStorage.setItem(k, v);
       return;
     }
-    await SecureStore.setItemAsync(k, v);
+    await SecureStore.setItemAsync(k, v, options);
   },
   get: async (k) => {
-    if (typeof window !== 'undefined') {
+    if (isWeb()) {
       return window.sessionStorage.getItem(k);
     }
     return SecureStore.getItemAsync(k);
   },
   remove: async (k) => {
-    if (typeof window !== 'undefined') {
+    if (isWeb()) {
       window.sessionStorage.removeItem(k);
       return;
     }

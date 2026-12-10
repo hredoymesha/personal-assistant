@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { toDateStr } from '../domain/dates';
 import { newId } from '../domain/ids';
 import { nextDueDate } from '../domain/recurrence';
@@ -17,7 +18,7 @@ import type {
 } from '../domain/types';
 import { emptyData } from '../domain/types';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
-import { Repository } from '../storage/repository';
+import { MAX_RECEIPT_TOTAL_BYTES, Repository, TOO_LARGE_MESSAGE } from '../storage/repository';
 import { retryStorageOperation, StorageCoordinator } from '../storage/coordinator';
 import { validateAppData, validateDebt, validateExpense, validateGoal, validateTask, validateReceiptAttachment, validateWalletEntry } from '../domain/validation';
 import {
@@ -143,13 +144,15 @@ const storageCoordinator = new StorageCoordinator();
 function saveFailureMessage(error: unknown): string {
   if (error instanceof Error && error.message.startsWith('Data changed in another tab or app window.')) return error.message;
   if (error instanceof Error && error.message.startsWith('Cannot save over unreadable data.')) return error.message;
+  if (error instanceof Error && error.message.startsWith(TOO_LARGE_MESSAGE)) return error.message;
   return 'Could not save to this device. Your latest change may be lost.';
 }
 
 function shouldRetrySave(error: unknown): boolean {
   if (!(error instanceof Error)) return true;
   return !error.message.startsWith('Data changed in another tab or app window.')
-    && !error.message.startsWith('Cannot save over unreadable data.');
+    && !error.message.startsWith('Cannot save over unreadable data.')
+    && !error.message.startsWith(TOO_LARGE_MESSAGE);
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -173,16 +176,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     persistedRawRef.current = r.raw;
     setDataState(r.data);
     setLoadError(r.status === 'error' ? r.error : null);
+    if (r.status === 'ok' && r.missingReceipts) {
+      setSaveError(`${r.missingReceipts} receipt ${r.missingReceipts === 1 ? 'file was' : 'files were'} missing from this device and left out. The rest of your data is fine.`);
+    }
     setStatus('ready');
   }, []);
   useEffect(() => {
     let alive = true;
     cleanOrphanedTempFiles();
     void cleanOrphanedRestoreStaging();
+    void asyncStorageStore.cleanupOrphanBlobs().catch(() => 0);
     void repo.load().then(async (r) => {
       if (!alive) return;
       applyLoaded(r);
       if (r.status !== 'error') {
+        if (Platform.OS !== 'web') await repo.cleanupOrphanReceipts().catch(() => 0);
         try {
           await repo.cleanupLegacyRollbackCopies();
         } catch (error: unknown) {
@@ -361,7 +369,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const v = validateReceiptAttachment(rec);
         if (!v.ok) return v.error;
         const total = dataRef.current.receiptAttachments.reduce((sum, item) => sum + item.sizeBytes, 0);
-        if (total + rec.sizeBytes > 200 * 1024 * 1024) return 'Receipt storage is full - remove an old receipt before adding another.';
+        if (total + rec.sizeBytes > MAX_RECEIPT_TOTAL_BYTES) {
+          return `Receipts can use up to ${MAX_RECEIPT_TOTAL_BYTES / 1024 / 1024} MB in total, so backups stay small enough to restore. Remove an old receipt first.`;
+        }
         return mutate((d) => ({ ...d, receiptAttachments: [...d.receiptAttachments, rec] }), 'Receipt attached', true);
       },
       deleteReceipt: async (id) => mutate((d) => ({

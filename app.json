@@ -37,6 +37,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/reminder_chime.wav"
+          ]
+        }
+      ],
+      [
         "expo-contacts",
         {
           "contactsPermission": "Personal Assistant reads contacts only when you tap Refresh contacts and grant permission. Contact data stays on this device."

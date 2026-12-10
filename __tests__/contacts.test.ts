@@ -3,6 +3,7 @@ import {
   cleanPhone,
   filterContacts,
   hasPlanDrifted,
+  mergeDuplicateContacts,
   mergeSelectedContacts,
   planContactImport,
   summarizeCachedContactsView,
@@ -519,5 +520,28 @@ describe('uniquePhones', () => {
 
   it('keeps genuinely different numbers', () => {
     expect(uniquePhones(['01711111111', '01811111111', '+44 20 7946 0000'])).toEqual(['01711111111', '01811111111', '+44 20 7946 0000']);
+  });
+});
+
+describe('Duplicate device contacts', () => {
+  const entry = (id: string, fullName: string, phones: string[], emails: string[] = [], photoUri: string | null = null): SyncedContact =>
+    ({ id, fullName, phones, emails, photoUri, syncedAt: '2026-12-05T00:00:00Z' });
+
+  it('shows a person kept twice on the phone once', () => {
+    const out = mergeDuplicateContacts([
+      entry('sim1', 'Abir Phtogrphr', ['+8801789159082']),
+      entry('g1', 'Abir Phtogrphr', ['01789159082'], ['abir@example.com'], 'file://abir.jpg'),
+      entry('g2', 'Abir', ['+8801863968081']),
+    ]);
+    expect(out.map((c) => c.id)).toEqual(['sim1', 'g2']);
+    expect(out[0]).toMatchObject({ emails: ['abir@example.com'], photoUri: 'file://abir.jpg' });
+  });
+
+  it('keeps people who only share a name or only share a number', () => {
+    const out = mergeDuplicateContacts([
+      entry('a', 'Office', ['01712474607']), entry('b', 'Office', ['01713103818']),
+      entry('c', 'Ac Shop', ['01712474607']), entry('d', 'No number', []), entry('e', 'No number', []),
+    ]);
+    expect(out.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 });
