@@ -6,6 +6,9 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -23,4 +26,10 @@ jobs:
         env:
           CI: 1
           EXPO_OFFLINE: 1
+          EXPO_NO_TELEMETRY: 1
+      # A new Expo patch release should be a visible warning here, not a surprise in the EAS build.
+      - name: Expo package check
+        continue-on-error: true
+        run: npx --yes expo-doctor
+        env:
           EXPO_NO_TELEMETRY: 1
