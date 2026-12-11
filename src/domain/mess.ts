@@ -153,6 +153,16 @@ export function findSameNamedMember(members: MessMember[], groupId: string, name
   return membersForGroup(members, groupId).find((member) => key(member.name) === key(name));
 }
 
+/** "Karim" is taken, so a second Karim becomes "Karim (2)", then "Karim (3)". Stays within the 100-character name limit. */
+export function nextFreeMemberName(members: MessMember[], groupId: string, name: string): string {
+  const base = name.trim().replace(/\s+/g, ' ');
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const candidate = `${base.slice(0, 100 - suffix.length).trimEnd()}${suffix}`;
+    if (!findSameNamedMember(members, groupId, candidate)) return candidate;
+  }
+}
+
 export interface MessSettlementOptions {
   allowedMemberIds?: string[] | Set<string>;
   currency?: string;

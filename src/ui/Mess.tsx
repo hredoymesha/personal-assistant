@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
-import { allocateByMeals, allocateEqually, mealCountLabel, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
+import { allocateByMeals, allocateEqually, findSameNamedMember, mealCountLabel, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
 import { formatMoney, parseMoney } from '../domain/money';
 import type { MessAllocation, MessAllocationMode } from '../domain/types';
 import { walletsInCurrency } from '../domain/wallets';
@@ -32,6 +32,7 @@ export default function Mess() {
   const [memberContactId, setMemberContactId] = useState<string | null>(null);
   const [contactSearch, setContactSearch] = useState('');
   const [memberError, setMemberError] = useState<string | null>(null);
+  const [sameNameAs, setSameNameAs] = useState<string | null>(null);
   const [memberId, setMemberId] = useState('');
   const [mealCount, setMealCount] = useState('');
   const [mealDate, setMealDate] = useState(app.today);
@@ -73,12 +74,17 @@ export default function Mess() {
     setGroupName(''); setSelfName('Me'); setGroupError(null); setNewGroupOpen(false);
   }
 
-  async function createMember() {
+  async function createMember(asAnotherPerson = false) {
     if (!group) return;
     if (!memberName.trim()) return setMemberError('Enter a member name or choose a synced contact.');
-    const error = await app.addMessMember({ groupId: group.id, name: memberName.trim(), contactId: memberContactId });
+    const same = asAnotherPerson ? undefined : findSameNamedMember(app.data.messMembers, group.id, memberName);
+    if (same && !(memberContactId && same.contactId === memberContactId)) {
+      setSameNameAs(same.name);
+      return setMemberError(`${same.name} is already in this group. If this is a different person, add them as ${nextFreeMemberName(app.data.messMembers, group.id, memberName)}.`);
+    }
+    const error = await app.addMessMember({ groupId: group.id, name: memberName.trim(), contactId: memberContactId }, { asAnotherPerson });
     if (error) return setMemberError(error);
-    setMemberName(''); setMemberContactId(null); setContactSearch(''); setMemberError(null);
+    setMemberName(''); setMemberContactId(null); setContactSearch(''); setMemberError(null); setSameNameAs(null);
   }
 
   async function createMeal() {
@@ -188,16 +194,21 @@ export default function Mess() {
 
           <SectionTitle>Members</SectionTitle>
           <Card>
-            <Field label="Name - or search synced contacts" value={memberName} onChangeText={(value) => { setMemberName(value); setContactSearch(value); setMemberContactId(null); }} maxLength={100} />
+            <Field label="Name - or search synced contacts" value={memberName} onChangeText={(value) => { setMemberName(value); setContactSearch(value); setMemberContactId(null); setSameNameAs(null); setMemberError(null); }} maxLength={100} />
             {availableContacts.map((contact) => (
               <Button key={contact.id} kind="secondary" label={`${contact.fullName || 'No name'}${contact.phones[0] ? ` · ${contact.phones[0]}` : ''}`} onPress={() => {
                 setMemberName(contact.fullName || contact.phones[0] || 'Contact');
                 setMemberContactId(contact.id);
                 setContactSearch('');
+                setSameNameAs(null);
+                setMemberError(null);
               }} style={{ marginBottom: 6 }} />
             ))}
             {app.data.syncedContacts.length === 0 ? <Text style={{ color: c.sub, marginBottom: 8 }}>Sync contacts in Settings, or add a name manually.</Text> : null}
             {memberError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{memberError}</Text> : null}
+            {sameNameAs && group ? (
+              <Button kind="secondary" label={`Add as ${nextFreeMemberName(app.data.messMembers, group.id, memberName)}`} onPress={() => { void createMember(true); }} style={{ marginBottom: 8 }} />
+            ) : null}
             <Button label="Add member" onPress={() => { void createMember(); }} />
           </Card>
 

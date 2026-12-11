@@ -20,7 +20,7 @@ import type {
   ReceiptAttachment,
 } from '../domain/types';
 import { emptyData } from '../domain/types';
-import { findSameNamedMember } from '../domain/mess';
+import { findSameNamedMember, nextFreeMemberName } from '../domain/mess';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { MAX_RECEIPT_TOTAL_BYTES, Repository, TOO_LARGE_MESSAGE } from '../storage/repository';
 import { retryStorageOperation, StorageCoordinator } from '../storage/coordinator';
@@ -88,7 +88,7 @@ interface Ctx {
   deleteWalletTransfer: (id: string) => void;
   addMessGroup: (group: Pick<MessGroup, 'name' | 'currency'>, selfName: string) => Promise<string | null>;
   deleteMessGroup: (id: string) => Promise<string | null>;
-  addMessMember: (member: Pick<MessMember, 'groupId' | 'name' | 'contactId'>) => Promise<string | null>;
+  addMessMember: (member: Pick<MessMember, 'groupId' | 'name' | 'contactId'>, options?: { asAnotherPerson?: boolean }) => Promise<string | null>;
   deleteMessMember: (id: string) => Promise<string | null>;
   addMessMeal: (meal: Pick<MessMeal, 'groupId' | 'memberId' | 'date' | 'halfMealUnits'>) => Promise<string | null>;
   deleteMessMeal: (id: string) => void;
@@ -532,10 +532,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ]) : current;
         }, 'Mess group moved to Trash', true);
       },
-      addMessMember: async (member) => {
-        const same = findSameNamedMember(dataRef.current.messMembers, member.groupId, member.name);
-        if (same) return `${same.name} is already in this group.`;
-        const rec: MessMember = { ...member, id: newId('member'), isSelf: false };
+      addMessMember: async (member, options) => {
+        const current = dataRef.current.messMembers;
+        const sameContact = member.contactId ? current.find((m) => m.groupId === member.groupId && m.contactId === member.contactId) : undefined;
+        if (sameContact) return `This contact is already in the group as ${sameContact.name}.`;
+        const same = findSameNamedMember(current, member.groupId, member.name);
+        if (same && !options?.asAnotherPerson) return `${same.name} is already in this group.`;
+        const name = same ? nextFreeMemberName(current, member.groupId, member.name) : member.name;
+        const rec: MessMember = { ...member, name, id: newId('member'), isSelf: false };
         return mutate((d) => ({ ...d, messMembers: [...d.messMembers, rec] }), 'Member added', true);
       },
       deleteMessMember: async (id) => {
