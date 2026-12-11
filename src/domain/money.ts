@@ -66,7 +66,8 @@ export function parseMoney<C extends string = typeof DEFAULT_CURRENCY>(
   const raw = normalizeDigits(input).trim();
   // Commas are accepted only as thousands separators (1,250 or lakh-style 12,34,567). "12,5" would
   // otherwise be silently read as 125, a 10x error for people whose keyboard types a decimal comma.
-  if (!/^(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3}|\d+)(\.\d+)?$/.test(raw)) return null;
+  // ".5" and "5." are what people type on a phone keypad; a lone "." is not an amount.
+  if (!/^((\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})+,\d{3}|\d+)(\.\d*)?|\.\d+)$/.test(raw)) return null;
   const s = raw.replace(/,/g, '');
   const [whole, frac = ''] = s.split('.');
   if (frac.length > decimals) return null;

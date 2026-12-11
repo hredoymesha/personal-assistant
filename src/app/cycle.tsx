@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
+import { isValidDateStr } from '../domain/dates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { useApp } from '../state/AppProvider';
 import {
@@ -304,6 +305,12 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       return;
     }
 
+    const repayBy = paidBy !== 'self' ? repayDueDate.trim() : '';
+    if (repayBy && !isValidDateStr(repayBy)) {
+      setFormError('Enter the repayment due date as YYYY-MM-DD, for example 2026-12-31.');
+      return;
+    }
+
     const matchedGroup = customGroups.find((g) => g.id === groupId);
     setSaving(true);
     const err = editingBill
@@ -319,7 +326,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         installmentCount: instCount,
         paidBy,
         payerName: paidBy !== 'self' && payerName.trim() ? payerName.trim() : null,
-        repayDueDate: paidBy !== 'self' && repayDueDate.trim() ? (repayDueDate.trim() as any) : null,
+        repayDueDate: repayBy || null,
       })
       : await addCycleBill({
         userId,
@@ -336,7 +343,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         installmentCount: instCount,
         paidBy,
         payerName: paidBy !== 'self' && payerName.trim() ? payerName.trim() : null,
-        repayDueDate: paidBy !== 'self' && repayDueDate.trim() ? (repayDueDate.trim() as any) : null,
+        repayDueDate: repayBy || null,
       });
     setSaving(false);
 
@@ -987,6 +994,11 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
       setErr('Please enter a valid positive income amount');
       return;
     }
+    const receivedAt = date.trim();
+    if (!isValidDateStr(receivedAt)) {
+      setErr('Enter the received date as YYYY-MM-DD, for example 2026-11-01.');
+      return;
+    }
 
     setSaving(true);
     const error = await addCycleIncome({
@@ -995,7 +1007,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
       amountMinor: parsed,
       currency: cur,
       monthKey,
-      receivedAt: date as any,
+      receivedAt,
       isReceived: true,
     });
     setSaving(false);

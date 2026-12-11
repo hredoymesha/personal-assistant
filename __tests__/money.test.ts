@@ -24,12 +24,18 @@ describe('parseMoney', () => {
     ['500', 50000], ['1,250.50', 125050], ['0.1', 10], ['৫০০', 50000], ['১২.৫০', 1250], [' 7 ', 700],
   ])('parses %s', (s, minor) => expect(parseMoney(s)).toBe(minor));
 
-  it.each(['', 'abc', '-5', '1e3', '1.234', '1..2', '.5', '5.', '1 000'])('rejects %j', (s) =>
+  it.each([
+    ['.5', 50], ['5.', 500], ['.05', 5], ['1,250.', 125000], ['৫.', 500],
+  ])('accepts the short form %s typed on a phone keypad', (s, minor) => expect(parseMoney(s)).toBe(minor));
+
+  it.each(['', 'abc', '-5', '1e3', '1.234', '1..2', '.', '..5', '5..', '.5.', ',.5', '1 000'])('rejects %j', (s) =>
     expect(parseMoney(s)).toBeNull());
 
   it('respects currency decimals', () => {
     expect(parseMoney('500', 'JPY')).toBe(500);
     expect(parseMoney('5.5', 'JPY')).toBeNull();
+    expect(parseMoney('5.', 'JPY')).toBe(5);
+    expect(parseMoney('.5', 'JPY')).toBeNull();
   });
   it('rejects unsafe-large values', () => expect(parseMoney('99999999999999999999')).toBeNull());
 });

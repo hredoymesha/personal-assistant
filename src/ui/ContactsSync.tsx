@@ -364,6 +364,8 @@ export default function ContactsSync() {
               return (
                 <Pressable
                   key={cand.contact.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isSelected }}
                   onPress={() => toggleCandidate(cand.contact.id)}
                   style={{
                     paddingVertical: 8,

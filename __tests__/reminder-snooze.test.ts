@@ -172,6 +172,8 @@ describe('Notification buttons', () => {
 
 describe('Background task (app closed)', () => {
   beforeAll(() => {
+    // Loaded here, after the mocks, the way the app's entry file loads it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     require('../src/services/reminderActions');
   });
 

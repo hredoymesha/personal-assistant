@@ -22,6 +22,28 @@ export type UnlockResult = { ok: true; data: AppData } | { ok: false; reason: Cr
 export const MAX_PASTE_CHARS = 500_000;
 export const PASTE_TOO_LONG_MESSAGE = 'This text is too long to paste here. Save it as a file and use Restore from file… instead.';
 
+export const NOT_A_BACKUP_MESSAGE = 'This is not a Personal Assistant backup.';
+
+// Every backup, even the oldest ones without a schema version, has at least one of these.
+const BACKUP_KEYS = ['schemaVersion', 'settings', 'tasks', 'expenses', 'goals', 'debts'];
+
+/**
+ * Reads a plain JSON backup. Any other JSON object (a settings file, another app's export) is
+ * refused, instead of being read as a backup with nothing in it.
+ */
+export function parsePlainBackup(text: string): ReturnType<typeof parseData> {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return parseData(text);
+  }
+  if (typeof doc === 'object' && doc !== null && !Array.isArray(doc) && !BACKUP_KEYS.some((k) => k in doc)) {
+    return { ok: false, error: NOT_A_BACKUP_MESSAGE };
+  }
+  return parseData(text);
+}
+
 export function isPasteTooLong(text: string): boolean {
   return text.length > MAX_PASTE_CHARS;
 }

@@ -21,8 +21,7 @@ import {
   RestoreSnapshot,
 } from '../services/restoreRollback';
 import { useApp } from '../state/AppProvider';
-import { inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
-import { parseData } from '../storage/repository';
+import { inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
 import { Banner, Button, Card, Chips, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CreateEncryptedBackup, UnlockBackup, VerifyBackup } from '../ui/EncryptedBackup';
 import { GoogleDriveBackupSection } from '../ui/GoogleDriveBackupModal';
@@ -147,7 +146,7 @@ export default function Settings() {
       return;
     }
     if (trimmed.startsWith('{')) {
-      const r = parseData(trimmed);
+      const r = parsePlainBackup(trimmed);
       if (!r.ok) return setMsg({ tone: 'danger', text: `Cannot import: ${r.error}` });
       setPendingJson(r.data); setFromEncrypted(false); setPendingEnc(null); setPendingCsv(null); setConfirmReplace(false); setReplacePhrase(''); setMsg(null);
     } else {

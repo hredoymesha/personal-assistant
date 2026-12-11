@@ -151,6 +151,8 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
                     mc.phones.map((p, idx) => (
                       <Pressable
                         key={`${mc.id}-${idx}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: phone === p }}
                         onPress={() => setPhone(p)}
                         style={[styles.chip, { backgroundColor: phone === p ? c.primary : c.chip }]}>
                         <Text style={{ color: phone === p ? c.onPrimary : c.text, fontSize: 12 }}>
@@ -167,6 +169,8 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
               <Text style={[typography.secondary, { color: c.sub, marginBottom: 6 }]}>Message Language:</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: lang === 'bn' }}
                   onPress={() => {
                     setLang('bn');
                     setEditedText(null);
@@ -175,6 +179,8 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
                   <Text style={{ color: lang === 'bn' ? c.onPrimary : c.text, fontWeight: '600' }}>বাংলা</Text>
                 </Pressable>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: lang === 'en' }}
                   onPress={() => {
                     setLang('en');
                     setEditedText(null);
