@@ -150,6 +150,19 @@ export function ReminderSettingsCard() {
   const parsedTime = parseTimeInput(time);
   const timeError = time === current.time || parsedTime ? null : 'Use a time like 9:00 am or 18:30.';
 
+  // Closing the Android keyboard with Back does not blur the field, so a valid time is also saved
+  // shortly after typing stops, and when the screen closes before that.
+  const saveRef = useRef(save);
+  const pendingTime = useRef<string | null>(null);
+  useEffect(() => { saveRef.current = save; });
+  useEffect(() => {
+    if (!parsedTime || parsedTime === current.time) { pendingTime.current = null; return; }
+    pendingTime.current = parsedTime;
+    const timer = setTimeout(() => { pendingTime.current = null; saveRef.current({ time: parsedTime }); }, 1500);
+    return () => clearTimeout(timer);
+  }, [parsedTime, current.time]);
+  useEffect(() => () => { if (pendingTime.current) saveRef.current({ time: pendingTime.current }); }, []);
+
   return (
     <Card>
       <Text style={[typography.body, { color: c.sub, marginBottom: 12 }]}>

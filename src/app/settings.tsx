@@ -4,7 +4,7 @@ import { Text } from '../ui/Text';
 import { expensesToCsv, parseExpenseCsv, type CsvImportRow } from '../domain/csv';
 import { partitionDuplicates } from '../domain/duplicates';
 import { newId } from '../domain/ids';
-import type { AppData } from '../domain/types';
+import type { AppData, TrashItemType } from '../domain/types';
 import { exportTextFile, pickTextFile } from '../services/files';
 import { systemRandom } from '../services/random';
 import { runSelfTest, type SelfTestResult } from '../services/selfTest';
@@ -21,7 +21,7 @@ import {
 } from '../services/restoreRollback';
 import { useApp } from '../state/AppProvider';
 import { inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
-import { Banner, Button, Card, Chips, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
+import { Banner, Button, Card, Chips, ConfirmButton, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { CreateEncryptedBackup, UnlockBackup, VerifyBackup } from '../ui/EncryptedBackup';
 import { GoogleDriveBackupSection } from '../ui/GoogleDriveBackupModal';
@@ -31,6 +31,14 @@ import { ReminderSettingsCard } from '../ui/Reminders';
 import { type as typography, useTheme } from '../ui/theme';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
 import { daysRemainingInTrash } from '../domain/trash';
+
+const TRASH_TYPE_LABELS: Record<TrashItemType, string> = {
+  task: 'Task', expense: 'Expense', debt: 'Debt', goal: 'Savings goal',
+  wallet: 'Wallet', wallet_entry: 'Wallet entry', wallet_transfer: 'Wallet transfer',
+  mess_group: 'Mess group', mess_member: 'Mess member', mess_meal: 'Mess meal', mess_expense: 'Mess expense',
+  daily_expense_field: 'Daily sheet column', daily_expense_sheet: 'Daily sheet', daily_expense: 'Daily sheet entry',
+  cycle_group: 'Bill group', cycle_bill: 'Bill', cycle_income: 'Income', cycle_payment: 'Bill payment',
+};
 
 export default function Settings() {
   const app = useApp();
@@ -534,7 +542,7 @@ export default function Settings() {
               <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 10, gap: 6 }}>
                 <Text style={[typography.cardTitle, { color: c.text }]}>{item.title}</Text>
                 <Text style={[typography.caption, { color: c.sub }]}>
-                  {item.itemType} · {daysRemainingInTrash(item.deletedAt)} days remaining
+                  {TRASH_TYPE_LABELS[item.itemType]} · {daysRemainingInTrash(item.deletedAt)} days remaining
                 </Text>
                 <View style={{ flexDirection: 'column', gap: 8 }}>
                   <Button
@@ -544,11 +552,11 @@ export default function Settings() {
                     onPress={() => { void app.restoreTrash(item.id).then((error) => error && setMsg({ tone: 'danger', text: error })); }}
                     style={{ flex: 1 }}
                   />
-                  <Button
-                    kind="danger"
+                  <ConfirmButton
                     size="compact"
                     label="Delete permanently"
-                    onPress={() => { void app.deleteTrashItem(item.id); }}
+                    confirmLabel="Tap again to delete forever"
+                    onConfirm={() => { void app.deleteTrashItem(item.id); }}
                     style={{ flex: 1 }}
                   />
                 </View>
@@ -556,7 +564,12 @@ export default function Settings() {
             ))}
             <View style={{ flexDirection: 'column', gap: 8, marginTop: 10 }}>
               <Button kind="secondary" label="Remove expired" onPress={() => { void app.purgeTrash(); }} style={{ flex: 1 }} />
-              <Button kind="danger" label="Empty Trash" onPress={() => { void app.emptyTrash(); }} style={{ flex: 1 }} />
+              <ConfirmButton
+                label={`Empty Trash (${data.trash.length})`}
+                confirmLabel={`Tap again to delete all ${data.trash.length} forever`}
+                onConfirm={() => { void app.emptyTrash(); }}
+                style={{ flex: 1 }}
+              />
             </View>
           </>
         )}

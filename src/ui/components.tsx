@@ -433,11 +433,13 @@ export function ConfirmButton({
   confirmLabel = 'Tap again to delete',
   onConfirm,
   size = 'default',
+  style,
 }: {
   label: string;
   confirmLabel?: string;
   onConfirm: () => void;
   size?: 'default' | 'compact';
+  style?: ViewStyle;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -456,7 +458,7 @@ export function ConfirmButton({
         } else setArmed(true);
       }}
       size={size}
-      style={{ minWidth: 96 }}
+      style={{ minWidth: 96, ...style }}
     />
   );
 }

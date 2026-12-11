@@ -88,9 +88,13 @@ export default function Tasks() {
   return (
     <Screen title="Tasks" right={editing ? null : <Button label="＋ New" onPress={() => open()} />}
       footer={editing ? (
-        <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: c.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
-          <Button label={saving ? 'Saving…' : 'Save'} disabled={saving} onPress={save} style={{ flex: 1 }} />
-          <Button kind="secondary" label="Cancel" disabled={saving} onPress={() => setEditing(null)} style={{ flex: 1 }} />
+        <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: c.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
+          {/* Next to Save, so the reason a save failed is never hidden under the keyboard or the bar. */}
+          {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button label={saving ? 'Saving…' : 'Save'} disabled={saving} onPress={save} style={{ flex: 1 }} />
+            <Button kind="secondary" label="Cancel" disabled={saving} onPress={() => setEditing(null)} style={{ flex: 1 }} />
+          </View>
         </View>
       ) : undefined}>
       {editing ? (
@@ -107,7 +111,6 @@ export default function Tasks() {
           <Chips label="Priority" options={PRIORITIES} labels={PRIORITY_LABELS} value={priority} onChange={setPriority} />
           <Chips label="Category" options={TASK_CATEGORIES} value={category as (typeof TASK_CATEGORIES)[number]} onChange={setCategory} />
           <Chips label="Repeat" options={RECURRENCES} labels={RECURRENCE_LABELS} value={recurrence} onChange={setRecurrence} />
-          {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
         </Card>
       ) : (
         <>

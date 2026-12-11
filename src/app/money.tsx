@@ -58,6 +58,8 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
     const minor = parseMoney(amount, currency);
     if (minor === null || minor === 0) return setError(`Enter an amount greater than 0 with at most ${decimalsFor(currency)} decimals, e.g. 250 or 250.50.`);
     if (!isValidDateStr(date)) return setError('Date must be a real date like 2026-10-10.');
+    // Same rule as Quick command. An older expense already dated ahead can still be edited.
+    if (date > today && date !== initial.date) return setError('An expense cannot be dated in the future.');
     const linkedWallet = data.wallets.find((wallet) => wallet.id === walletId && wallet.currency === currency);
     const candidate = { amountMinor: minor, currency, category, note: note.trim(), date, walletId: linkedWallet?.id ?? null };
     const sig = JSON.stringify(candidate);

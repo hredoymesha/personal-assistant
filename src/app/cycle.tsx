@@ -356,9 +356,16 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
   async function handleRecordPayment(bill: CycleBill, remainingMinor: number) {
     setPayError(null);
-    const parsed = payAmountStr.trim() ? parseMoney(payAmountStr, cur) : remainingMinor;
+    // The bill's own currency: the default may have changed since the bill was made.
+    const parsed = payAmountStr.trim() ? parseMoney(payAmountStr, bill.currency) : remainingMinor;
     if (parsed === null || parsed <= 0) {
       setPayError('Please enter a valid payment amount');
+      return;
+    }
+    if (parsed > remainingMinor) {
+      setPayError(remainingMinor === 0
+        ? 'Nothing is left to pay on this bill this month.'
+        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due. If the bill really was higher this month, use "Change this month" first.`);
       return;
     }
 
@@ -368,7 +375,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       billId: bill.id,
       monthKey,
       amountMinor: parsed,
-      currency: cur,
+      currency: bill.currency,
       paidAt: new Date().toISOString(),
     });
     setPaying(false);
@@ -681,7 +688,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
               Total Remaining for {monthKey}: {displayMoney(rem, payModalBill.currency)}
             </Text>
             <Field
-              label={`Payment amount - ${cur}, partial or full`}
+              label={`Payment amount - ${payModalBill.currency}, partial or full`}
               value={payAmountStr}
               onChangeText={setPayAmountStr}
               keyboardType="numeric"
@@ -1159,7 +1166,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
         <Text style={[typography.secondary, { color: c.sub, fontWeight: '600' }]}>
           {summary.safeToSpendMinor >= 0
             ? `Safe to spend${summaryCurrency ? ` · ${summaryCurrency}` : ''}`
-            : `Shortfall after unpaid bills${summaryCurrency ? ` · ${summaryCurrency}` : ''}`}
+            : `Shortfall after this month's bills${summaryCurrency ? ` · ${summaryCurrency}` : ''}`}
         </Text>
         <Text style={[typography.pageTitle, {
           color: summary.safeToSpendMinor >= 0 ? c.primary : c.danger,
@@ -1174,7 +1181,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
         </Text>
         <Text style={[typography.caption, { color: c.sub, marginTop: 4 }]}>
           {summary.safeToSpendMinor >= 0
-            ? "After reserving this month's unpaid bills."
+            ? "Income minus all of this month's bills: the ones you paid, the unpaid ones, and the ones someone else paid that you owe back."
             : 'Recorded income is lower than the total due this month.'}
         </Text>
       </Card>

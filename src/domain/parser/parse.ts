@@ -36,6 +36,8 @@ const NUM = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
 function normalizeInput(s: string): string {
   return normalizeDigits(s.normalize('NFC'))
     .replace(/[।!?;"“”‘’()]/g, ' ')
+    // ".5" typed on a phone keypad means 0.5; "10.30" and "Rs.5" are left alone.
+    .replace(/(^|\s|[৳$€£₹¥])\.(\d)/gu, '$10.$2')
     .replace(/\.(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
