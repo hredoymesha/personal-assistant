@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { addDays, isValidDateStr, parseTimeInput } from '../domain/dates';
+import { countOf } from '../domain/plural';
+import { firstPage, limitFor, pageOf, showMore, withKey } from '../domain/paging';
 import { activeTasks, isOverdueTask } from '../domain/summaries';
 import type { Priority, Recurrence, Task } from '../domain/types';
 import { TASK_CATEGORIES } from '../domain/types';
@@ -30,12 +32,13 @@ export default function Tasks() {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
-  const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return activeTasks(data.tasks)
-      .filter((t) => !needle || (t.title + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(needle))
-      .sort((a, b) => Number(a.done) - Number(b.done) || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
-  }, [data.tasks, q]);
+  const [paging, setPaging] = useState(() => firstPage(''));
+  const needle = q.trim().toLowerCase();
+
+  const list = useMemo(() => activeTasks(data.tasks)
+    .filter((t) => !needle || (t.title + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(needle))
+    .sort((a, b) => Number(a.done) - Number(b.done) || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')), [data.tasks, needle]);
+  const page = pageOf(list, limitFor(paging, needle), 'task');
 
   function open(t?: Task) {
     setEditing(t ? t.id : 'new');
@@ -114,10 +117,11 @@ export default function Tasks() {
         </Card>
       ) : (
         <>
-          <Field label="Search tasks" value={q} onChangeText={setQ} placeholder="Search…" />
+          <Field label="Search tasks" value={q} placeholder="Search…"
+            onChangeText={(text) => { setQ(text); setPaging((p) => withKey(p, text.trim().toLowerCase())); }} />
           {list.length === 0 ? (
             <EmptyState title={q ? 'No matching tasks' : 'No tasks yet'} hint={q ? 'Try a different search.' : 'Tap ＋ New to add your first task.'} />
-          ) : list.map((t) => (
+          ) : page.visible.map((t) => (
             <Card key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} accessibilityLabel={`Complete ${t.title}`}
                 onPress={() => toggleTask(t.id)} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
@@ -138,6 +142,8 @@ export default function Tasks() {
               </Pressable>
             </Card>
           ))}
+          {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
+          {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more task')}`} onPress={() => setPaging(showMore(paging, needle))} /> : null}
         </>
       )}
     </Screen>

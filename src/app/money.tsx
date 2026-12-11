@@ -8,6 +8,8 @@ import type { Debt, DebtDirection } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { findDuplicateExpense } from '../domain/duplicates';
+import { countOf } from '../domain/plural';
+import { firstPage, limitFor, pageOf, showMore } from '../domain/paging';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { type as typography, useTheme } from '../ui/theme';
@@ -163,8 +165,10 @@ function Expenses() {
   const cur = data.settings.currency;
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [paging, setPaging] = useState(() => firstPage(''));
 
   const sorted = [...data.expenses].sort((a, b) => b.date.localeCompare(a.date));
+  const page = pageOf(sorted, limitFor(paging, ''), 'expense');
   const trackedExpenses = trackedExpensesForTotals(data);
   const month = Object.entries(monthTotals(trackedExpenses, today));
   const monthItems = trackedExpenses.filter((e) => e.date.startsWith(today.slice(0, 7)));
@@ -188,7 +192,7 @@ function Expenses() {
       ) : <Button label="＋ Add expense" onPress={() => setOpen(true)} />}
       {data.expenses.length ? <ExpenseExportCard /> : null}
       <SectionTitle>All expenses</SectionTitle>
-      {sorted.length === 0 ? <EmptyState title="No expenses yet" hint="Add one above to start tracking." /> : sorted.map((e) => (
+      {sorted.length === 0 ? <EmptyState title="No expenses yet" hint="Add one above to start tracking." /> : page.visible.map((e) => (
         <Card key={e.id}>
           {editingId === e.id ? (
             <ExpenseForm
@@ -211,6 +215,8 @@ function Expenses() {
           <ReceiptAttachments recordType="expense" recordId={e.id} />
         </Card>
       ))}
+      {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
+      {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more expense')}`} onPress={() => setPaging(showMore(paging, ''))} /> : null}
     </>
   );
 }
