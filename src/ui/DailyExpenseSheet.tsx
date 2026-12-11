@@ -5,7 +5,7 @@ import { notify } from './notify';
 import * as XLSX from 'xlsx';
 import { getDateRangePreset } from '../domain/dates';
 import { dailyExpenseEntriesToCsv, filterDailyExpenseEntries, parseExpenseSheetDate, previewDailyExpenseCsv } from '../domain/expenseSheet';
-import { formatMoney, parseMoney, toDecimalString, USER_CURRENCIES, type SupportedCurrency } from '../domain/money';
+import { formatMoney, parseMoney, toDecimalString } from '../domain/money';
 import type { DailyExpenseEntry, DailyExpenseFieldType } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { exportDailyExpensePdf, exportDailyExpenseXlsx } from '../services/expenseSheetFiles';
@@ -13,6 +13,7 @@ import { ReceiptAttachments } from './ReceiptAttachments';
 import { exportTextFile, pickBinaryFile } from '../services/files';
 import { CalendarPicker } from './CalendarPicker';
 import { Button, Card, Chips, EmptyState, Field, SectionTitle } from './components';
+import { CurrencyPicker } from './CurrencyPicker';
 import { radiusSm, space, type as typography, useTheme } from './theme';
 
 type PreviewRow = ReturnType<typeof previewDailyExpenseCsv>[number];
@@ -31,7 +32,7 @@ export default function DailyExpenseSheet() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [place, setPlace] = useState('');
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState<SupportedCurrency>(app.data.settings.currency as SupportedCurrency);
+  const [currency, setCurrency] = useState(app.data.settings.currency);
   const [note, setNote] = useState('');
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -124,7 +125,7 @@ export default function DailyExpenseSheet() {
     setDate(entry.date);
     setPlace(entry.category);
     setAmount(toDecimalString(entry.amountMinor, entry.currency));
-    setCurrency(entry.currency as SupportedCurrency);
+    setCurrency(entry.currency);
     setNote(entry.note ?? '');
     setCustomValues(entry.customValues ?? {});
     setShowDatePicker(false);
@@ -195,7 +196,7 @@ export default function DailyExpenseSheet() {
         }
         text = XLSX.utils.sheet_to_csv(workbook.Sheets[worksheetName]);
       }
-      setPreview(previewDailyExpenseCsv(text, sheet.currency, entries, fields));
+      setPreview(previewDailyExpenseCsv(text, sheet.currency, entries, fields, app.data.settings.customCurrencies));
     } catch (error) {
       notify('Import failed', error instanceof Error ? error.message : 'Could not read the file.');
     } finally {
@@ -305,7 +306,7 @@ export default function DailyExpenseSheet() {
         </View>
 
         <Field label={`Amount - ${currency}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="456.5" />
-        <Chips label="Currency" options={USER_CURRENCIES} value={currency} onChange={setCurrency} />
+        <CurrencyPicker label="Currency" value={currency} onChange={setCurrency} />
 
         <Field label="Note / memo - optional" value={note} onChangeText={setNote} placeholder="e.g. Canteen lunch - shared with Fahim" />
 

@@ -1,5 +1,5 @@
 import { isValidDateStr } from './dates';
-import { decimalsFor, parseMoney, toDecimalString } from './money';
+import { decimalsFor, isKnownCurrency, parseMoney, toDecimalString, unknownCurrencyMessage } from './money';
 import type { Expense } from './types';
 
 const HEADER = ['date', 'amount', 'currency', 'category', 'note'];
@@ -44,7 +44,7 @@ export function parseCsv(text: string): string[][] {
 export interface CsvImportRow { line: number; expense?: Omit<Expense, 'id' | 'sample' | 'originalText'>; error?: string }
 
 /** Parses expense CSV into reviewable rows; nothing is saved here. */
-export function parseExpenseCsv(text: string, defaultCurrency: string): CsvImportRow[] {
+export function parseExpenseCsv(text: string, defaultCurrency: string, customCurrencies: readonly string[] = []): CsvImportRow[] {
   const rows = parseCsv(text.replace(/^﻿/, ''));
   if (!rows.length) return [];
   const head = rows[0].map((h) => h.trim().toLowerCase());
@@ -58,12 +58,11 @@ export function parseExpenseCsv(text: string, defaultCurrency: string): CsvImpor
     const currency = (get('currency') || defaultCurrency).toUpperCase();
     const date = get('date');
     if (!isValidDateStr(date)) return { line, error: `Invalid date "${date}" (use YYYY-MM-DD)` };
-    if (!/^[A-Z]{3}$/.test(currency)) return { line, error: `Invalid currency "${currency}"` };
+    if (!isKnownCurrency(currency, customCurrencies)) return { line, error: unknownCurrencyMessage(currency) };
     const amountMinor = parseMoney(get('amount'), currency);
     if (amountMinor === null || amountMinor === 0) {
       return { line, error: `Invalid amount "${get('amount')}" (max ${decimalsFor(currency)} decimals)` };
     }
-    if (!/^[A-Z]{3}$/.test(currency)) return { line, error: `Invalid currency "${currency}"` };
     const category = get('category') || 'Other';
     if (category.length > 40) return { line, error: 'Category is longer than 40 characters' };
     if (get('note').length > 500) return { line, error: 'Note is longer than 500 characters' };

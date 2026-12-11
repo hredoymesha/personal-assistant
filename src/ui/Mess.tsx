@@ -3,11 +3,12 @@ import { useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
 import { allocateByMeals, allocateEqually, mealCountLabel, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
-import { USER_CURRENCIES, formatMoney, parseMoney } from '../domain/money';
+import { formatMoney, parseMoney } from '../domain/money';
 import type { MessAllocation, MessAllocationMode } from '../domain/types';
 import { walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle } from './components';
+import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { type as typography, useTheme } from './theme';
@@ -159,7 +160,7 @@ export default function Mess() {
           <SectionTitle>New mess group</SectionTitle>
           <Field label="Group name" value={groupName} onChangeText={setGroupName} maxLength={100} />
           <Field label="Your name in this group" value={selfName} onChangeText={setSelfName} maxLength={100} />
-          <Chips label="Group currency - fixed" options={USER_CURRENCIES} value={groupCurrency} onChange={setGroupCurrency} />
+          <CurrencyPicker label="Group currency - fixed" value={groupCurrency} onChange={setGroupCurrency} />
           {groupError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{groupError}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button label="Create group" style={{ flex: 1 }} onPress={() => { void createGroup(); }} />

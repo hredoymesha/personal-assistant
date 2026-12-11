@@ -151,12 +151,29 @@ const AMOUNT_RE = new RegExp(
 );
 const PLAIN_RE = new RegExp(`(?<![${L}.,:-])(-\\s*)?${NUM}(?![${L}.,:]|\\d)`, 'giu');
 
+// Custom currencies are only matched as written codes ("5 kwd", "KWD 5"), never guessed.
+function customAmountRe(codes: readonly string[]): RegExp | null {
+  if (!codes.length) return null;
+  const body = codes.map(escapeRe).join('|');
+  return new RegExp(
+    `(?<![${L}.,])(-\\s*)?${NUM}\\s*(${body})(?![${L}])` +
+    `|(?<![${L}])(${body})\\s+(-\\s*)?${NUM}(?![${L}.,])`,
+    'giu',
+  );
+}
+
 interface AmountOut { amountText: string; currency: string | null; question?: string }
 
-function extractAmount(st: St): AmountOut {
+function extractAmount(st: St, customCurrencies: readonly string[]): AmountOut {
   const ms = takeAll(st, AMOUNT_RE);
-  if (ms.length > 1) {
-    return { amountText: '', currency: null, question: `More than one amount was found (${ms.map((m) => m[0].trim()).join(', ')}). Enter the one to save.` };
+  const customRe = customAmountRe(customCurrencies);
+  const cms = customRe ? takeAll(st, customRe) : [];
+  if (ms.length + cms.length > 1) {
+    return { amountText: '', currency: null, question: `More than one amount was found (${[...ms, ...cms].map((m) => m[0].trim()).join(', ')}). Enter the one to save.` };
+  }
+  if (cms.length === 1) {
+    const m = cms[0];
+    return { amountText: ((m[1] ?? m[5]) ? '-' : '') + (m[2] ?? m[6]).replace(/,/g, ''), currency: (m[3] ?? m[4]).toUpperCase() };
   }
   if (ms.length === 1) {
     const m = ms[0];
@@ -195,7 +212,7 @@ function categoryFrom(title: string): { category: string | null; question?: stri
  * (YYYY-MM-DD) and all relative dates are computed from it. Anything missing or ambiguous is left
  * empty with a question. Amounts, currencies, dates and categories are never guessed.
  */
-export function parseCommand(input: string, today: string): ParseResult {
+export function parseCommand(input: string, today: string, customCurrencies: readonly string[] = []): ParseResult {
   if (!isValidDateStr(today)) return { ok: false, error: 'Internal error: invalid current date.', original: input };
   if (!input.trim()) return { ok: false, error: 'Type or paste a command first.', original: input };
   if (input.length > MAX_COMMAND_LENGTH) return { ok: false, error: `That is too long (max ${MAX_COMMAND_LENGTH} characters).`, original: input };
@@ -223,7 +240,7 @@ export function parseCommand(input: string, today: string): ParseResult {
   const timeOut = extractTime(st);
   const dateOut = extractDate(st, today);
   const wantsAmount = kind === 'expense' || kind === null;
-  const amt: AmountOut = wantsAmount ? extractAmount(st) : { amountText: '', currency: null };
+  const amt: AmountOut = wantsAmount ? extractAmount(st, customCurrencies) : { amountText: '', currency: null };
 
   takeAll(st, rxAll(REMINDER_WORDS, true));
   takeAll(st, rxAll(EXPENSE_WORDS, true));

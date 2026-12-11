@@ -1,5 +1,5 @@
 import { isValidDateStr } from './dates';
-import { decimalsFor, isSupportedCurrency, parseMoney, sumMinor, toDecimalString, totalsByCurrency } from './money';
+import { decimalsFor, isKnownCurrency, parseMoney, unknownCurrencyMessage, sumMinor, toDecimalString, totalsByCurrency } from './money';
 import type { DateStr } from './dates';
 import type { DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, ReceiptAttachment } from './types';
 
@@ -29,6 +29,7 @@ export const parseBengaliDate = parseExpenseSheetDate;
 export interface DailyExpenseValidationOptions {
   fields?: DailyExpenseField[];
   sheet?: DailyExpenseSheet;
+  customCurrencies?: readonly string[];
 }
 
 export function validateDailyExpenseField(value: unknown): ExpenseSheetResult<DailyExpenseField> {
@@ -44,12 +45,12 @@ export function validateDailyExpenseField(value: unknown): ExpenseSheetResult<Da
   return ok({ id: v.id, name: v.name.trim(), type: v.type, options: v.options, required: v.required, sample: v.sample === true ? true : undefined });
 }
 
-export function validateDailyExpenseSheet(value: unknown): ExpenseSheetResult<DailyExpenseSheet> {
+export function validateDailyExpenseSheet(value: unknown, custom: readonly string[] = []): ExpenseSheetResult<DailyExpenseSheet> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('Daily expense sheet must be an object');
   const v = value as Record<string, unknown>;
   if (typeof v.id !== 'string' || !v.id || v.id.length > 64) return fail('Daily expense sheet id is invalid');
   if (typeof v.name !== 'string' || !v.name.trim() || v.name.length > 100) return fail('Daily expense sheet name is required');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Daily expense sheet currency is invalid');
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, custom)) return fail('Daily expense sheet currency is invalid');
   if (!Array.isArray(v.fieldIds) || !v.fieldIds.every((x) => typeof x === 'string')) return fail('Daily expense sheet fields are invalid');
   if (typeof v.createdAt !== 'string' || !v.createdAt) return fail('Daily expense sheet creation time is invalid');
   return ok(v as unknown as DailyExpenseSheet);
@@ -62,7 +63,7 @@ export function validateDailyExpenseEntry(value: unknown, options: DailyExpenseV
   if (typeof v.sheetId !== 'string' || !v.sheetId) return fail('Daily expense entry sheet is invalid');
   if (!parseExpenseSheetDate(String(v.date))) return fail('Daily expense entry date is invalid');
   if (!Number.isSafeInteger(v.amountMinor) || (v.amountMinor as number) <= 0) return fail('Daily expense amount must be a positive integer minor unit');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Daily expense currency is invalid');
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, options.customCurrencies)) return fail('Daily expense currency is invalid');
   if (typeof v.category !== 'string' || !v.category.trim() || v.category.length > 80) return fail('Daily expense category is required');
   if (typeof v.note !== 'string' || v.note.length > 500) return fail('Daily expense note is too long');
   if (!v.customValues || typeof v.customValues !== 'object' || Array.isArray(v.customValues)) return fail('Daily expense custom values are invalid');
@@ -224,7 +225,7 @@ function parseCsv(text: string): string[][] {
 }
 
 export interface DailyExpenseImportPreview { line: number; entry?: Omit<DailyExpenseEntry, 'id'>; duplicate: boolean; error?: string }
-export function previewDailyExpenseCsv(text: string, defaultCurrency = 'BDT', existing: DailyExpenseEntry[] = [], fields: DailyExpenseField[] = []): DailyExpenseImportPreview[] {
+export function previewDailyExpenseCsv(text: string, defaultCurrency = 'BDT', existing: DailyExpenseEntry[] = [], fields: DailyExpenseField[] = [], customCurrencies: readonly string[] = []): DailyExpenseImportPreview[] {
   const rows = parseCsv(text.replace(/^\uFEFF/, ''));
   if (!rows.length) return [];
   const headers = rows[0].map((x) => x.trim().toLowerCase());
@@ -239,9 +240,10 @@ export function previewDailyExpenseCsv(text: string, defaultCurrency = 'BDT', ex
     if (!rawDate && (/^total for\b/i.test(rawCategory) || /^grand total$/i.test(rawCategory))) return null;
     const date = parseExpenseSheetDate(get('date'));
     const currency = (get('currency') || defaultCurrency).toUpperCase();
-    const amountMinor = isSupportedCurrency(currency) ? parseMoney(get('amount'), currency) : null;
+    const amountMinor = parseMoney(get('amount'), currency);
     if (!date) return { line: i + 2, duplicate: false, error: `Invalid date "${get('date')}"` };
-    if (!isSupportedCurrency(currency) || amountMinor === null || amountMinor <= 0) return { line: i + 2, duplicate: false, error: `Invalid amount "${get('amount')}" (max ${decimalsFor(currency)} decimals)` };
+    if (!isKnownCurrency(currency, customCurrencies)) return { line: i + 2, duplicate: false, error: unknownCurrencyMessage(currency) };
+    if (amountMinor === null || amountMinor <= 0) return { line: i + 2, duplicate: false, error: `Invalid amount "${get('amount')}" (max ${decimalsFor(currency)} decimals)` };
     const customValues: Record<string, string> = {};
     for (const field of fields) customValues[field.id] = get(field.name);
     const entry: Omit<DailyExpenseEntry, 'id'> = { sheetId: get('sheetId'), date, amountMinor, currency, category: rawCategory || 'Other', note: get('note'), customValues };

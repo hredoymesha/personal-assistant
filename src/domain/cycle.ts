@@ -7,7 +7,7 @@
  * Closed months are read-only.
  */
 
-import { Minor, isSupportedCurrency, sumMinor } from './money';
+import { Minor, isKnownCurrency, sumMinor } from './money';
 import { DateStr, addDays, isValidDateStr, toDateStr } from './dates';
 import { Result } from './validation';
 
@@ -211,11 +211,11 @@ export function computeDueDateStr(monthKey: string, dueDay: number): DateStr {
 }
 
 /** Own-property validation for currency codes */
-export function validateCurrency(currency: unknown): Result<string> {
+export function validateCurrency(currency: unknown, custom: readonly string[] = []): Result<string> {
   if (typeof currency !== 'string' || !currency) {
     return fail('Currency must be a non-empty string');
   }
-  if (!isSupportedCurrency(currency)) {
+  if (!isKnownCurrency(currency, custom)) {
     return fail(`Currency '${currency}' is not supported`);
   }
   return ok(currency);
@@ -237,7 +237,7 @@ export function validateCycleGroup(v: unknown): Result<CycleGroup> {
 }
 
 /** Validates a CycleBill */
-export function validateCycleBill(v: unknown): Result<CycleBill> {
+export function validateCycleBill(v: unknown, custom: readonly string[] = []): Result<CycleBill> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
     return fail('CycleBill must be an object');
   }
@@ -254,7 +254,7 @@ export function validateCycleBill(v: unknown): Result<CycleBill> {
   if (typeof b.expectedAmountMinor !== 'number' || !Number.isSafeInteger(b.expectedAmountMinor) || b.expectedAmountMinor <= 0) {
     return fail('Bill expected amount must be a positive safe integer minor unit');
   }
-  const curr = validateCurrency(b.currency);
+  const curr = validateCurrency(b.currency, custom);
   if (!curr.ok) return curr;
   if (typeof b.dueDay !== 'number' || b.dueDay < 1 || b.dueDay > 31) {
     return fail('Bill due day must be between 1 and 31');
@@ -333,7 +333,7 @@ export function resolveBillGroupName(bill: CycleBill, groups: CycleGroup[]): str
 }
 
 /** Validates a CyclePayment */
-export function validateCyclePayment(v: unknown): Result<CyclePayment> {
+export function validateCyclePayment(v: unknown, custom: readonly string[] = []): Result<CyclePayment> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
     return fail('CyclePayment must be an object');
   }
@@ -344,7 +344,7 @@ export function validateCyclePayment(v: unknown): Result<CyclePayment> {
   if (typeof p.amountMinor !== 'number' || !Number.isSafeInteger(p.amountMinor) || p.amountMinor <= 0) {
     return fail('Payment amount must be a positive safe integer minor unit');
   }
-  const curr = validateCurrency(p.currency);
+  const curr = validateCurrency(p.currency, custom);
   if (!curr.ok) return curr;
   if (typeof p.monthKey !== 'string' || !/^\d{4}-\d{2}$/.test(p.monthKey)) {
     return fail('Payment monthKey must be in YYYY-MM format');
@@ -353,7 +353,7 @@ export function validateCyclePayment(v: unknown): Result<CyclePayment> {
 }
 
 /** Validates a CycleIncome */
-export function validateCycleIncome(v: unknown): Result<CycleIncome> {
+export function validateCycleIncome(v: unknown, custom: readonly string[] = []): Result<CycleIncome> {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
     return fail('CycleIncome must be an object');
   }
@@ -364,7 +364,7 @@ export function validateCycleIncome(v: unknown): Result<CycleIncome> {
   if (typeof inc.amountMinor !== 'number' || !Number.isSafeInteger(inc.amountMinor) || inc.amountMinor <= 0) {
     return fail('Income amount must be a positive safe integer minor unit');
   }
-  const curr = validateCurrency(inc.currency);
+  const curr = validateCurrency(inc.currency, custom);
   if (!curr.ok) return curr;
   if (typeof inc.monthKey !== 'string' || !/^\d{4}-\d{2}$/.test(inc.monthKey)) {
     return fail('Income monthKey must be in YYYY-MM format');

@@ -3,12 +3,13 @@ import { View } from 'react-native';
 import { Text } from './Text';
 import { addDays } from '../domain/dates';
 import { findDuplicateExpense } from '../domain/duplicates';
-import { USER_CURRENCIES, formatMoney, parseMoney } from '../domain/money';
+import { formatMoney, parseMoney } from '../domain/money';
 import { checkDraft } from '../domain/parser/draft';
 import { parseCommand, SUPPORTED_HELP, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Chips, Field, SectionTitle } from './components';
+import { CurrencyPicker } from './CurrencyPicker';
 import { type as typography, useTheme } from './theme';
 
 const KIND_LABEL: Record<CommandKind, string> = { expense: 'Add expense', task: 'Add task', reminder: 'Add reminder' };
@@ -21,6 +22,7 @@ const LABEL_BY_KIND: Record<CommandKind, string> = { expense: 'Expense', task: '
  */
 export function CommandEntry() {
   const { data, today, addExpense, addTask } = useApp();
+  const customCurrencies = data.settings.customCurrencies ?? [];
   const { c } = useTheme();
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<CommandDraft | null>(null);
@@ -30,16 +32,16 @@ export function CommandEntry() {
   const [saving, setSaving] = useState(false);
   const busy = useRef(false); // blocks a double-tap from saving twice
 
-  const check = draft ? checkDraft(draft, today) : null;
+  const check = draft ? checkDraft(draft, today, customCurrencies) : null;
   const dup = check?.action?.type === 'addExpense' ? findDuplicateExpense(data.expenses, check.action.value) : null;
 
   function review() {
     setSaveError(null);
-    const r = parseCommand(text, today);
+    const r = parseCommand(text, today, customCurrencies);
     if (!r.ok) { setDraft(null); setRejected(r.error); return; }
     setRejected(null);
     setDraft(r.draft);
-    setEditing(!checkDraft(r.draft, today).action); // open the editor straight away when something needs fixing
+    setEditing(!checkDraft(r.draft, today, customCurrencies).action); // open the editor straight away when something needs fixing
   }
 
   /** Any user edit updates the preview and clears that field's parse-time question. */
@@ -121,7 +123,7 @@ export function CommandEntry() {
               {draft.kind === 'expense' ? (
                 <>
                   <Field label="Amount" value={draft.amountText} onChangeText={(t) => edit({ amountText: t }, 'amount')} keyboardType="decimal-pad" error={issue('amount')} />
-                  <Chips label="Currency" options={USER_CURRENCIES} value={(draft.currency ?? '') as string} onChange={(v) => edit({ currency: v }, 'currency')} />
+                  <CurrencyPicker label="Currency" value={draft.currency ?? ''} onChange={(v) => edit({ currency: v }, 'currency')} />
                   {issue('currency') ? <Text style={{ color: c.danger, marginBottom: 8 }}>{issue('currency')}</Text> : null}
                   <Chips label="Category" options={EXPENSE_CATEGORIES} value={(draft.category ?? '') as (typeof EXPENSE_CATEGORIES)[number]} onChange={(v) => edit({ category: v }, 'category')} />
                   {issue('category') ? <Text style={{ color: c.danger, marginBottom: 8 }}>{issue('category')}</Text> : null}

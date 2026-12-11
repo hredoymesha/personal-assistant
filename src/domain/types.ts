@@ -210,6 +210,8 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   language: 'en' | 'bn';
   reminders?: ReminderSettings;
+  /** Currencies the user added under "Other", newest first. Missing means none. */
+  customCurrencies?: string[];
   /** Number the SOS button calls. Missing means 999. */
   emergencyNumber?: string;
 }

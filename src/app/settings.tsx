@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { expensesToCsv, parseExpenseCsv, type CsvImportRow } from '../domain/csv';
-import { USER_CURRENCIES } from '../domain/money';
 import { partitionDuplicates } from '../domain/duplicates';
 import { newId } from '../domain/ids';
 import type { AppData } from '../domain/types';
@@ -23,6 +22,7 @@ import {
 import { useApp } from '../state/AppProvider';
 import { inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
 import { Banner, Button, Card, Chips, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
+import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { CreateEncryptedBackup, UnlockBackup, VerifyBackup } from '../ui/EncryptedBackup';
 import { GoogleDriveBackupSection } from '../ui/GoogleDriveBackupModal';
 import ContactsSync from '../ui/ContactsSync';
@@ -150,7 +150,7 @@ export default function Settings() {
       if (!r.ok) return setMsg({ tone: 'danger', text: `Cannot import: ${r.error}` });
       setPendingJson(r.data); setFromEncrypted(false); setPendingEnc(null); setPendingCsv(null); setConfirmReplace(false); setReplacePhrase(''); setMsg(null);
     } else {
-      const rows = parseExpenseCsv(trimmed, data.settings.currency);
+      const rows = parseExpenseCsv(trimmed, data.settings.currency, data.settings.customCurrencies);
       if (!rows.length) return setMsg({ tone: 'danger', text: 'No rows found.' });
       setPendingCsv(rows); setPendingJson(null); setMsg(null);
     }
@@ -173,8 +173,9 @@ export default function Settings() {
       <SectionTitle>Preferences</SectionTitle>
       <Card>
         <Chips label="Theme" options={['system', 'light', 'dark'] as const} labels={{ system: 'System', light: 'Light', dark: 'Dark' }} value={data.settings.theme} onChange={(theme) => app.setSettings({ theme })} />
-        <Chips label="Default currency - for new entries" options={USER_CURRENCIES} value={data.settings.currency} onChange={(currency) => app.setSettings({ currency })} />
+        <CurrencyPicker label="Default currency - for new entries" value={data.settings.currency} onChange={(currency) => app.setSettings({ currency })} />
         <Text style={[typography.secondary, { color: c.sub }]}>Changing currency does not convert existing amounts.</Text>
+        <CustomCurrencyList />
       </Card>
 
       <SectionTitle>Reminders</SectionTitle>
@@ -639,5 +640,30 @@ export default function Settings() {
         </Card>
       </ExpandableSection>
     </Screen>
+  );
+}
+
+function CustomCurrencyList() {
+  const app = useApp();
+  const { c } = useTheme();
+  const [error, setError] = useState<string | null>(null);
+  const custom = app.data.settings.customCurrencies ?? [];
+  if (!custom.length) return null;
+  return (
+    <View style={{ marginTop: 12, gap: 8 }}>
+      <Text style={[typography.secondary, { color: c.sub }]}>Your own currencies use 2 decimals. One can be removed once nothing uses it.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {custom.map((code) => (
+          <Button
+            key={code}
+            size="compact"
+            kind="secondary"
+            label={`Remove ${code}`}
+            onPress={() => { void app.removeCustomCurrency(code).then(setError); }}
+          />
+        ))}
+      </View>
+      {error ? <Banner tone="danger" text={error} /> : null}
+    </View>
   );
 }

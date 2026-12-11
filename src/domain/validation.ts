@@ -1,6 +1,6 @@
 import { isValidDateStr, isValidTimeStr } from './dates';
 import { isValidEmergencyNumber } from './emergency';
-import { isSupportedCurrency, sumMinor } from './money';
+import { MAX_CUSTOM_CURRENCIES, isCustomCurrencyCode, isKnownCurrency, sumMinor } from './money';
 import {
   validateCycleGroup,
   validateCycleBill,
@@ -67,11 +67,11 @@ export function validateTask(v: unknown): Result<Task> {
   return ok(v as unknown as Task);
 }
 
-export function validateExpense(v: unknown): Result<Expense> {
+export function validateExpense(v: unknown, custom: readonly string[] = []): Result<Expense> {
   if (!isObj(v)) return fail('Expense must be an object');
   if (!str(v.id, 64) || !v.id) return fail('Expense id is invalid');
   if (!money(v.amountMinor) || v.amountMinor === 0) return fail('Expense amount must be greater than zero');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Expense currency is invalid');
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, custom)) return fail('Expense currency is invalid');
   if (!str(v.category, 40) || !v.category) return fail('Expense category is required');
   if (!str(v.note, 500)) return fail('Expense note is too long');
   if (!isValidDateStr(v.date)) return fail('Expense date is invalid');
@@ -81,25 +81,25 @@ export function validateExpense(v: unknown): Result<Expense> {
   return ok({ ...v, walletId: v.walletId ?? null } as unknown as Expense);
 }
 
-export function validateGoal(v: unknown): Result<Goal> {
+export function validateGoal(v: unknown, custom: readonly string[] = []): Result<Goal> {
   if (!isObj(v)) return fail('Goal must be an object');
   if (!str(v.id, 64) || !v.id) return fail('Goal id is invalid');
   if (!str(v.name, 100) || !(v.name as string).trim()) return fail('Goal name is required');
   if (!money(v.targetMinor) || v.targetMinor === 0) return fail('Goal target must be greater than zero');
   if (!money(v.savedMinor)) return fail('Goal saved amount is invalid');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Goal currency is invalid');
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, custom)) return fail('Goal currency is invalid');
   if (typeof v.sample !== 'boolean') return fail('Goal flags are invalid');
   return ok(v as unknown as Goal);
 }
 
-export function validateDebt(v: unknown): Result<Debt> {
+export function validateDebt(v: unknown, custom: readonly string[] = []): Result<Debt> {
   if (!isObj(v)) return fail('Debt must be an object');
   if (!str(v.id, 64) || !v.id) return fail('Debt id is invalid');
   if (!str(v.person, 100) || !(v.person as string).trim()) return fail('Person name is required');
   if (v.direction !== 'owed_to_me' && v.direction !== 'i_owe') return fail('Debt direction is invalid');
   if (!money(v.amountMinor) || v.amountMinor === 0) return fail('Debt amount must be greater than zero');
   if (!money(v.paidMinor) || v.paidMinor > v.amountMinor) return fail('Debt paid amount is invalid');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Debt currency is invalid');
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, custom)) return fail('Debt currency is invalid');
   if (v.dueDate !== null && !isValidDateStr(v.dueDate)) return fail('Debt due date is invalid');
   if (v.createdAt !== null && (typeof v.createdAt !== 'string' || !str(v.createdAt, 64)
     || !Number.isFinite(Date.parse(v.createdAt))
@@ -108,11 +108,11 @@ export function validateDebt(v: unknown): Result<Debt> {
   return ok(v as unknown as Debt);
 }
 
-export function validateWallet(v: unknown): Result<Wallet> {
+export function validateWallet(v: unknown, custom: readonly string[] = []): Result<Wallet> {
   if (!isObj(v)) return fail('Wallet must be an object');
   if (!str(v.id, 64) || !v.id) return fail('Wallet id is invalid');
   if (!str(v.name, 80) || !(v.name as string).trim()) return fail('Wallet name is required');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Wallet currency is invalid');
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, custom)) return fail('Wallet currency is invalid');
   if (!money(v.openingBalanceMinor)) return fail('Wallet opening balance is invalid');
   if (!str(v.createdAt, 64) || !v.createdAt) return fail('Wallet creation time is invalid');
   return ok(v as unknown as Wallet);
@@ -152,11 +152,11 @@ export function validateSyncedContact(v: unknown): Result<SyncedContact> {
   return ok(v as unknown as SyncedContact);
 }
 
-export function validateMessGroup(v: unknown): Result<MessGroup> {
+export function validateMessGroup(v: unknown, custom: readonly string[] = []): Result<MessGroup> {
   if (!isObj(v)) return fail('Mess group must be an object');
   if (!str(v.id, 64) || !v.id) return fail('Mess group id is invalid');
   if (!str(v.name, 100) || !(v.name as string).trim()) return fail('Mess group name is required');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Mess group currency is invalid');
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, custom)) return fail('Mess group currency is invalid');
   if (!str(v.createdAt, 64) || !v.createdAt) return fail('Mess group creation time is invalid');
   return ok(v as unknown as MessGroup);
 }
@@ -222,7 +222,12 @@ export function validateMessExpense(v: unknown): Result<MessExpense> {
 
 export function validateSettings(v: unknown): Result<Settings> {
   if (!isObj(v)) return fail('Settings must be an object');
-  if (typeof v.currency !== 'string' || !isSupportedCurrency(v.currency)) return fail('Currency is not supported');
+  const custom = v.customCurrencies;
+  if (custom !== undefined && (!Array.isArray(custom) || custom.length > MAX_CUSTOM_CURRENCIES
+    || !custom.every(isCustomCurrencyCode) || new Set(custom).size !== custom.length)) {
+    return fail('Custom currencies are invalid');
+  }
+  if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, custom ?? [])) return fail('Currency is not supported');
   if (!['system', 'light', 'dark'].includes(v.theme as string)) return fail('Theme is invalid');
   if (!['en', 'bn'].includes(v.language as string)) return fail('Language is invalid');
   if (v.reminders !== undefined) {
@@ -258,13 +263,14 @@ export function validateAppData(v: unknown): Result<AppData> {
   if (!settings.ok) return settings;
   const tasks = validateList('tasks', v.tasks, validateTask);
   if (!tasks.ok) return tasks;
-  const expenses = validateList('expenses', v.expenses, validateExpense);
+  const custom = settings.value.customCurrencies ?? [];
+  const expenses = validateList('expenses', v.expenses, (x) => validateExpense(x, custom));
   if (!expenses.ok) return expenses;
-  const goals = validateList('goals', v.goals, validateGoal);
+  const goals = validateList('goals', v.goals, (x) => validateGoal(x, custom));
   if (!goals.ok) return goals;
-  const debts = validateList('debts', v.debts, validateDebt);
+  const debts = validateList('debts', v.debts, (x) => validateDebt(x, custom));
   if (!debts.ok) return debts;
-  const wallets = validateList('wallets', v.wallets, validateWallet);
+  const wallets = validateList('wallets', v.wallets, (x) => validateWallet(x, custom));
   if (!wallets.ok) return wallets;
   const walletEntries = validateList('walletEntries', v.walletEntries, validateWalletEntry);
   if (!walletEntries.ok) return walletEntries;
@@ -272,7 +278,7 @@ export function validateAppData(v: unknown): Result<AppData> {
   if (!walletTransfers.ok) return walletTransfers;
   const syncedContacts = validateList('syncedContacts', v.syncedContacts, validateSyncedContact);
   if (!syncedContacts.ok) return syncedContacts;
-  const messGroups = validateList('messGroups', v.messGroups, validateMessGroup);
+  const messGroups = validateList('messGroups', v.messGroups, (x) => validateMessGroup(x, custom));
   if (!messGroups.ok) return messGroups;
   const messMembers = validateList('messMembers', v.messMembers, validateMessMember);
   if (!messMembers.ok) return messMembers;
@@ -282,25 +288,25 @@ export function validateAppData(v: unknown): Result<AppData> {
   if (!messExpenses.ok) return messExpenses;
   const dailyExpenseFields = v.dailyExpenseFields !== undefined ? validateList('dailyExpenseFields', v.dailyExpenseFields, validateDailyExpenseField) : ok([]);
   if (!dailyExpenseFields.ok) return dailyExpenseFields;
-  const dailyExpenseSheets = v.dailyExpenseSheets !== undefined ? validateList('dailyExpenseSheets', v.dailyExpenseSheets, validateDailyExpenseSheet) : ok([]);
+  const dailyExpenseSheets = v.dailyExpenseSheets !== undefined ? validateList('dailyExpenseSheets', v.dailyExpenseSheets, (x) => validateDailyExpenseSheet(x, custom)) : ok([]);
   if (!dailyExpenseSheets.ok) return dailyExpenseSheets;
   const dailyExpenseEntries = v.dailyExpenseEntries !== undefined
-    ? validateList('dailyExpenseEntries', v.dailyExpenseEntries, (value) => validateDailyExpenseEntry(value, { fields: dailyExpenseFields.value }))
+    ? validateList('dailyExpenseEntries', v.dailyExpenseEntries, (value) => validateDailyExpenseEntry(value, { fields: dailyExpenseFields.value, customCurrencies: custom }))
     : ok([]);
   if (!dailyExpenseEntries.ok) return dailyExpenseEntries;
   const trash = v.trash !== undefined ? validateList('trash', v.trash, validateTrashRecord) : ok([]);
   if (!trash.ok) return trash;
   const cycleGroups = v.cycleGroups !== undefined ? validateList('cycleGroups', v.cycleGroups, validateCycleGroup) : ok([]);
   if (!cycleGroups.ok) return cycleGroups;
-  const cycleBills = v.cycleBills !== undefined ? validateList('cycleBills', v.cycleBills, validateCycleBill) : ok([]);
+  const cycleBills = v.cycleBills !== undefined ? validateList('cycleBills', v.cycleBills, (x) => validateCycleBill(x, custom)) : ok([]);
   if (!cycleBills.ok) return cycleBills;
   const cycleBillOverrides = v.cycleBillOverrides !== undefined
     ? validateList('cycleBillOverrides', v.cycleBillOverrides, validateCycleBillOverride)
     : ok([]);
   if (!cycleBillOverrides.ok) return cycleBillOverrides;
-  const cycleIncomes = v.cycleIncomes !== undefined ? validateList('cycleIncomes', v.cycleIncomes, validateCycleIncome) : ok([]);
+  const cycleIncomes = v.cycleIncomes !== undefined ? validateList('cycleIncomes', v.cycleIncomes, (x) => validateCycleIncome(x, custom)) : ok([]);
   if (!cycleIncomes.ok) return cycleIncomes;
-  const cyclePayments = v.cyclePayments !== undefined ? validateList('cyclePayments', v.cyclePayments, validateCyclePayment) : ok([]);
+  const cyclePayments = v.cyclePayments !== undefined ? validateList('cyclePayments', v.cyclePayments, (x) => validateCyclePayment(x, custom)) : ok([]);
   if (!cyclePayments.ok) return cyclePayments;
   const cycleMonths = v.cycleMonths !== undefined ? validateList('cycleMonths', v.cycleMonths, validateCycleMonth) : ok([]);
   if (!cycleMonths.ok) return cycleMonths;
@@ -350,7 +356,7 @@ export function validateAppData(v: unknown): Result<AppData> {
     if (payment.currency !== bill.currency) return fail(`Cycle payment ${payment.id} currency does not match its bill`);
   }
   for (const income of cycleIncomes.value) {
-    if (!isSupportedCurrency(income.currency)) return fail(`Cycle income ${income.id} currency is not supported`);
+    if (!isKnownCurrency(income.currency, custom)) return fail(`Cycle income ${income.id} currency is not supported`);
   }
 
   const groupById = new Map(messGroups.value.map((group) => [group.id, group]));

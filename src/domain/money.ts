@@ -42,6 +42,35 @@ export function isSupportedCurrency(currency: string): currency is SupportedCurr
   return Object.prototype.hasOwnProperty.call(CURRENCIES, currency);
 }
 
+/** Most custom currencies one person can add. Settings with more do not validate. */
+export const MAX_CUSTOM_CURRENCIES = 20;
+const CUSTOM_CODE = /^[A-Z]{2,8}$/;
+
+/**
+ * Cleans a currency the user typed under "Other" ("kwd " -> "KWD"). Returns null unless it is
+ * 2-8 letters A-Z. Upper-casing keeps "btc" and "BTC" from becoming two separate currencies, and
+ * letters only keeps codes out of amount strings and CSV quoting.
+ */
+export function normalizeCurrencyCode(input: string): string | null {
+  const code = input.trim().toUpperCase();
+  return CUSTOM_CODE.test(code) ? code : null;
+}
+
+/** True for a well-formed code that is not one of the built-in currencies. */
+export function isCustomCurrencyCode(code: unknown): code is string {
+  return typeof code === 'string' && CUSTOM_CODE.test(code) && !isSupportedCurrency(code);
+}
+
+/** A built-in currency, or a custom one the user has added (settings.customCurrencies). */
+export function isKnownCurrency(currency: string, custom: readonly string[] = []): boolean {
+  return isSupportedCurrency(currency) || (isCustomCurrencyCode(currency) && custom.includes(currency));
+}
+
+export function unknownCurrencyMessage(currency: string): string {
+  return `Unknown currency "${currency}". Add it first with "Other" in a currency picker.`;
+}
+
+/** Custom currencies use 2 decimals, like most real currencies. */
 export function decimalsFor(currency: string): number {
   return isSupportedCurrency(currency) ? CURRENCIES[currency].decimals : 2;
 }

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
-import { USER_CURRENCIES, formatMoney, parseMoney, toDecimalString } from '../domain/money';
+import { formatMoney, parseMoney, toDecimalString } from '../domain/money';
 import type { WalletEntryDirection } from '../domain/types';
 import { walletBalance, walletIsReferenced, walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle, StatTile } from './components';
+import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { space, type as typography, useTheme } from './theme';
@@ -208,7 +209,7 @@ export default function Wallets() {
         <Card>
           <SectionTitle>New wallet</SectionTitle>
           <Field label="Wallet name" value={name} onChangeText={setName} maxLength={80} />
-          <Chips label="Currency - fixed" options={USER_CURRENCIES} value={currency} onChange={setCurrency} />
+          <CurrencyPicker label="Currency - fixed" value={currency} onChange={setCurrency} />
           <Field label={`Opening balance - ${currency}`} value={opening} onChangeText={setOpening} keyboardType="decimal-pad" />
           {createError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{createError}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>

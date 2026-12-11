@@ -2,13 +2,14 @@ import { useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { addMonths, isValidDateStr } from '../domain/dates';
-import { USER_CURRENCIES, decimalsFor, formatMoney, isSupportedCurrency, parseMoney, toDecimalString, type SupportedCurrency } from '../domain/money';
+import { decimalsFor, formatMoney, parseMoney, toDecimalString } from '../domain/money';
 import { categoryTotals, goalProgress, monthTotals, netDebt, trackedExpensesForTotals } from '../domain/summaries';
 import type { Debt, DebtDirection } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, ProgressBar, Screen, SectionTitle } from '../ui/components';
+import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { type as typography, useTheme } from '../ui/theme';
 import { ReceiptAttachments } from '../ui/ReceiptAttachments';
 import { notify } from '../ui/notify';
@@ -35,14 +36,14 @@ export default function Money() {
   );
 }
 
-type ExpenseDraft = { amount: string; currency: SupportedCurrency; walletId: string | null; category: string; note: string; date: string };
+type ExpenseDraft = { amount: string; currency: string; walletId: string | null; category: string; note: string; date: string };
 
 /** Add form, and the same form inline under an expense while it is being edited. */
 function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; editingId?: string; onDone: () => void }) {
   const { data, today, addExpense, updateExpense } = useApp();
   const { c } = useTheme();
   const [amount, setAmount] = useState(initial.amount);
-  const [currency, setCurrency] = useState<SupportedCurrency>(initial.currency);
+  const [currency, setCurrency] = useState(initial.currency);
   const [walletId, setWalletId] = useState<string | null>(initial.walletId);
   const [category, setCategory] = useState<string>(initial.category);
   const [note, setNote] = useState(initial.note);
@@ -90,7 +91,7 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
   return (
     <>
       <Field label={`Amount - ${currency}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" autoFocus={!editingId} />
-      <Chips label="Currency" options={USER_CURRENCIES} value={currency} onChange={(value) => { setCurrency(value); if (!data.wallets.some((wallet) => wallet.id === walletId && wallet.currency === value)) setWalletId(null); }} />
+      <CurrencyPicker label="Currency" value={currency} onChange={(value) => { setCurrency(value); if (!data.wallets.some((wallet) => wallet.id === walletId && wallet.currency === value)) setWalletId(null); }} />
       {currencyWallets.length ? (
         <Chips
           label="Wallet - optional, lowers that wallet's balance"
@@ -178,7 +179,7 @@ function Expenses() {
       {open ? (
         <Card>
           <ExpenseForm
-            initial={{ amount: '', currency: isSupportedCurrency(cur) ? cur : 'BDT', walletId: null, category: 'Food', note: '', date: today }}
+            initial={{ amount: '', currency: cur, walletId: null, category: 'Food', note: '', date: today }}
             onDone={() => setOpen(false)}
           />
         </Card>
@@ -190,7 +191,7 @@ function Expenses() {
           {editingId === e.id ? (
             <ExpenseForm
               editingId={e.id}
-              initial={{ amount: toDecimalString(e.amountMinor, e.currency), currency: e.currency as SupportedCurrency, walletId: e.walletId, category: e.category, note: e.note, date: e.date }}
+              initial={{ amount: toDecimalString(e.amountMinor, e.currency), currency: e.currency, walletId: e.walletId, category: e.category, note: e.note, date: e.date }}
               onDone={() => setEditingId(null)}
             />
           ) : (

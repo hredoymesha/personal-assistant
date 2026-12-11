@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import { toDateStr } from '../domain/dates';
 import { newId } from '../domain/ids';
 import { nextDueDate } from '../domain/recurrence';
+import { currenciesInUse } from '../domain/currencyUse';
+import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } from '../domain/money';
 import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import {
@@ -21,7 +23,7 @@ import { emptyData } from '../domain/types';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { MAX_RECEIPT_TOTAL_BYTES, Repository, TOO_LARGE_MESSAGE } from '../storage/repository';
 import { retryStorageOperation, StorageCoordinator } from '../storage/coordinator';
-import { validateAppData, validateDebt, validateExpense, validateGoal, validateTask, validateReceiptAttachment, validateWalletEntry } from '../domain/validation';
+import { validateAppData, validateDebt as checkDebt, validateExpense as checkExpense, validateGoal as checkGoal, validateTask, validateReceiptAttachment, validateWalletEntry } from '../domain/validation';
 import {
   CycleGroup,
   CycleBill,
@@ -31,16 +33,16 @@ import {
   CycleIncome,
   CycleMonth,
   validateCycleGroup,
-  validateCycleBill,
+  validateCycleBill as checkCycleBill,
   validateCycleBillOverride,
   validateCycleMonthLockEvent,
-  validateCyclePayment,
-  validateCycleIncome,
+  validateCyclePayment as checkCyclePayment,
+  validateCycleIncome as checkCycleIncome,
 } from '../domain/cycle';
 import { guardedUpdate } from './guard';
 import { applyUndo, createUndo } from './undo';
 import { walletIsReferenced } from '../domain/wallets';
-import { validateDailyExpenseEntry, validateDailyExpenseField, validateDailyExpenseSheet } from '../domain/expenseSheet';
+import { validateDailyExpenseEntry as checkDailyExpenseEntry, validateDailyExpenseField, validateDailyExpenseSheet as checkDailyExpenseSheet, type DailyExpenseValidationOptions } from '../domain/expenseSheet';
 
 export type NewTask = Pick<Task, 'title' | 'notes' | 'dueDate' | 'dueTime' | 'priority' | 'category' | 'recurrence'> & { originalText?: string | null };
 export type NewExpense = Pick<Expense, 'amountMinor' | 'currency' | 'category' | 'note' | 'date'> & { originalText?: string | null; walletId?: string | null };
@@ -116,6 +118,9 @@ interface Ctx {
   closeCycleMonth: (monthKey: string, notes?: string, reason?: string) => Promise<string | null>;
   reopenCycleMonth: (monthKey: string, reason?: string) => Promise<string | null>;
   setSettings: (s: Partial<Settings>) => void;
+  /** Adds a typed currency under "Other". Resolves to the stored code, or an error message. */
+  addCustomCurrency: (input: string) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
+  removeCustomCurrency: (code: string) => Promise<string | null>;
   /** Re-validates the whole dataset; returns an error message (and changes nothing) if it is invalid. */
   replaceAll: (d: AppData) => Promise<string | null>;
   loadSample: () => void;
@@ -259,6 +264,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [toast]);
 
   const value = useMemo<Ctx>(() => {
+    // Pre-save checks must accept the user's own currencies, as the full-data check does.
+    const custom = () => dataRef.current.settings.customCurrencies ?? [];
+    const validateExpense = (v: unknown) => checkExpense(v, custom());
+    const validateGoal = (v: unknown) => checkGoal(v, custom());
+    const validateDebt = (v: unknown) => checkDebt(v, custom());
+    const validateCycleBill = (v: unknown) => checkCycleBill(v, custom());
+    const validateCyclePayment = (v: unknown) => checkCyclePayment(v, custom());
+    const validateCycleIncome = (v: unknown) => checkCycleIncome(v, custom());
+    const validateDailyExpenseSheet = (v: unknown) => checkDailyExpenseSheet(v, custom());
+    const validateDailyExpenseEntry = (v: unknown, options: DailyExpenseValidationOptions) => checkDailyExpenseEntry(v, { ...options, customCurrencies: custom() });
     const upd = <K extends 'tasks' | 'expenses' | 'goals' | 'debts'>(k: K, id: string, f: (x: AppData[K][number]) => AppData[K][number]) =>
       (d: AppData): AppData => ({ ...d, [k]: (d[k] as { id: string }[]).map((x) => (x.id === id ? f(x as AppData[K][number]) : x)) });
     const withTrash = (d: AppData, itemType: Parameters<typeof createTrashRecord>[0], record: { id: string }, title: string, subtitle?: string): AppData => ({
@@ -920,6 +935,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }, `Month ${monthKey} reopened`, true);
       },
       setSettings: (s) => mutate((d) => ({ ...d, settings: { ...d.settings, ...s } })),
+      addCustomCurrency: async (input) => {
+        const code = normalizeCurrencyCode(input);
+        if (!code) return { ok: false, error: 'Use 2 to 8 letters A-Z, e.g. KWD, NZD or BTC.' };
+        const custom = dataRef.current.settings.customCurrencies ?? [];
+        if (isSupportedCurrency(code) || custom.includes(code)) return { ok: true, code };
+        if (custom.length >= MAX_CUSTOM_CURRENCIES) return { ok: false, error: `You can add up to ${MAX_CUSTOM_CURRENCIES} currencies. Remove an unused one in Settings first.` };
+        const error = await mutate((d) => ({ ...d, settings: { ...d.settings, customCurrencies: [code, ...(d.settings.customCurrencies ?? [])] } }), undefined, true);
+        return error ? { ok: false, error } : { ok: true, code };
+      },
+      removeCustomCurrency: async (code) => {
+        if (dataRef.current.settings.currency === code) return `${code} is the default currency. Choose another default first.`;
+        if (currenciesInUse(dataRef.current).has(code)) return `${code} is still used by saved records or items in Trash.`;
+        return mutate((d) => ({ ...d, settings: { ...d.settings, customCurrencies: (d.settings.customCurrencies ?? []).filter((x) => x !== code) } }), undefined, true);
+      },
       replaceAll: async (n) => {
         const v = validateAppData(n);
         if (!v.ok) return v.error;

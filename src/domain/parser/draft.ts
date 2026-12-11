@@ -1,5 +1,5 @@
 import { isValidDateStr, isValidTimeStr } from '../dates';
-import { isSupportedCurrency, parseMoney } from '../money';
+import { isKnownCurrency, parseMoney } from '../money';
 import type { Expense, Task } from '../types';
 import { EXPENSE_CATEGORIES } from '../types';
 import { validateExpense, validateTask } from '../validation';
@@ -23,7 +23,7 @@ export interface DraftCheck {
  * Single source of truth for "can this draft be saved?". Called on the initial parse and after
  * every edit, so the preview, the Confirm button and the saved record can never disagree.
  */
-export function checkDraft(d: CommandDraft, today: string): DraftCheck {
+export function checkDraft(d: CommandDraft, today: string, customCurrencies: readonly string[] = []): DraftCheck {
   const issues: DraftCheck['issues'] = {};
   const q = (f: DraftField, fallback: string) => d.questions[f] ?? fallback;
 
@@ -44,7 +44,7 @@ export function checkDraft(d: CommandDraft, today: string): DraftCheck {
   let amountMinor: number | null = null;
   if (d.kind === 'expense') {
     if (!d.currency) issues.currency = q('currency', 'Choose a currency.');
-    else if (!isSupportedCurrency(d.currency)) issues.currency = 'That currency is not supported.';
+    else if (!isKnownCurrency(d.currency, customCurrencies)) issues.currency = 'That currency is not supported.';
     amountMinor = parseMoney(d.amountText, d.currency ?? 'BDT');
     if (amountMinor === null || amountMinor === 0) {
       issues.amount = d.amountText.trim() ? 'Enter a positive amount with valid decimals, e.g. 250 or 250.50.' : q('amount', 'Enter an amount.');
@@ -63,7 +63,7 @@ export function checkDraft(d: CommandDraft, today: string): DraftCheck {
   // Final gate: the exact domain validators used for manually-entered records.
   if (d.kind === 'expense') {
     const value: NewExpenseInput = { amountMinor: amountMinor!, currency: d.currency!, category: d.category!, note: title, date: d.date!, originalText: d.original };
-    const v = validateExpense({ ...value, id: 'preview', sample: false });
+    const v = validateExpense({ ...value, id: 'preview', sample: false }, customCurrencies);
     return v.ok ? { issues, action: { type: 'addExpense', value } } : { issues: { form: v.error }, action: null };
   }
   const value: NewTaskInput = { title, notes: '', dueDate: d.date, dueTime: d.time, priority: d.priority, category: 'Personal', recurrence: 'none', originalText: d.original };
