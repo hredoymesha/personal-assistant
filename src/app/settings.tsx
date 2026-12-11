@@ -565,12 +565,14 @@ export default function Settings() {
                     kind="secondary"
                     size="compact"
                     label="Restore"
+                    accessibilityLabel={`Restore ${item.title}`}
                     onPress={() => { void app.restoreTrash(item.id).then((error) => error && setMsg({ tone: 'danger', text: error })); }}
                     style={{ flex: 1 }}
                   />
                   <ConfirmButton
                     size="compact"
                     label="Delete permanently"
+                    accessibilityLabel={`Delete ${item.title} forever`}
                     confirmLabel="Tap again to delete forever"
                     onConfirm={() => { void app.deleteTrashItem(item.id); }}
                     style={{ flex: 1 }}

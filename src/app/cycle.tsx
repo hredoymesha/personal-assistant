@@ -544,6 +544,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                         />
                         <ConfirmButton
                           label="×"
+                          accessibilityLabel={`Delete group ${g.name}`}
                           size="compact"
                           confirmLabel={(() => {
                             const linkedCount = bills.filter((b) => b.groupId === g.id || b.group?.toLowerCase() === g.name.toLowerCase()).length;
@@ -863,6 +864,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   <Button
                                     kind="primary"
                                     label="Pay - full or partial"
+                                    accessibilityLabel={`Pay ${bill.name}`}
                                     size="compact"
                                     onPress={() => {
                                       setPayAmountStr(formatMoney(remainingMinor, bill.currency).replace(/[^0-9.]/g, ''));
@@ -874,6 +876,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                 <Button
                                   kind="secondary"
                                   label="Edit bill"
+                                  accessibilityLabel={`Edit bill ${bill.name}`}
                                   size="compact"
                                   onPress={() => openBillEditor(bill)}
                                 />
@@ -881,6 +884,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                 <Button
                                   kind="secondary"
                                   label="Change this month"
+                                  accessibilityLabel={`Change ${bill.name} for this month`}
                                   size="compact"
                                   onPress={() => openOverride(bill)}
                                 />
@@ -888,6 +892,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                 <Button
                                   kind="secondary"
                                   label={isPaused ? 'Resume' : 'Skip / Pause'}
+                                  accessibilityLabel={`${isPaused ? 'Resume' : 'Skip or pause'} ${bill.name}`}
                                   size="compact"
                                   onPress={() => updateCycleBill(bill.id, { isPaused: !isPaused })}
                                 />
@@ -896,12 +901,14 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   <Button
                                     kind="secondary"
                                     label="Delete..."
+                                    accessibilityLabel={`Delete bill ${bill.name}`}
                                     size="compact"
                                     onPress={() => setDebtDeleteBill(bill)}
                                   />
                                 ) : (
                                   <ConfirmButton
                                     label="Delete"
+                                    accessibilityLabel={`Delete bill ${bill.name}`}
                                     size="compact"
                                     confirmLabel="Tap again to delete"
                                     onConfirm={() => deleteCycleBill(bill.id)}
@@ -1072,7 +1079,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
                   {formatMoney(inc.amountMinor, inc.currency)}
                 </Text>
                 {!isClosed ? (
-                  <ConfirmButton label="Delete" confirmLabel="Tap again to delete" onConfirm={() => deleteCycleIncome(inc.id)} />
+                  <ConfirmButton label="Delete" accessibilityLabel={`Delete income ${inc.source}, ${formatMoney(inc.amountMinor, inc.currency)}`} confirmLabel="Tap again to delete" onConfirm={() => deleteCycleIncome(inc.id)} />
                 ) : null}
               </View>
             </View>
@@ -1118,6 +1125,7 @@ function HistorySection({ monthKey, userId, isClosed }: { monthKey: string; user
                   {!isClosed ? (
                     <ConfirmButton
                       label="Undo Paid"
+                      accessibilityLabel={`Undo payment of ${formatMoney(p.amountMinor, p.currency)} for ${b?.name ?? 'unknown bill'}`}
                       confirmLabel="Tap again to undo"
                       onConfirm={() => undoCyclePayment(p.id)}
                     />

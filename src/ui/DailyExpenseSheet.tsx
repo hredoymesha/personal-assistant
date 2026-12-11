@@ -393,6 +393,7 @@ export default function DailyExpenseSheet() {
                   size="compact"
                   kind="danger"
                   label="Remove"
+                  accessibilityLabel={`Remove column ${f.name}`}
                   onPress={() => void app.deleteDailyExpenseField(f.id)}
                   style={compact ? { width: '100%' } : undefined}
                 />
@@ -541,8 +542,8 @@ export default function DailyExpenseSheet() {
                       )}
                     </View>
                     <View style={{ gap: 4 }}>
-                      <Button size="compact" label="Edit" onPress={() => editEntry(entry)} />
-                      <Button size="compact" kind="danger" label="Delete" onPress={() => void app.deleteDailyExpenseEntry(entry.id)} />
+                      <Button size="compact" label="Edit" accessibilityLabel={`Edit entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => editEntry(entry)} />
+                      <Button size="compact" kind="danger" label="Delete" accessibilityLabel={`Delete entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => void app.deleteDailyExpenseEntry(entry.id)} />
                     </View>
                   </View>
                   <ReceiptAttachments recordType="daily_expense" recordId={entry.id} />

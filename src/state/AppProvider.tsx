@@ -20,6 +20,7 @@ import type {
   ReceiptAttachment,
 } from '../domain/types';
 import { emptyData } from '../domain/types';
+import { findSameNamedMember } from '../domain/mess';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { MAX_RECEIPT_TOTAL_BYTES, Repository, TOO_LARGE_MESSAGE } from '../storage/repository';
 import { retryStorageOperation, StorageCoordinator } from '../storage/coordinator';
@@ -532,6 +533,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }, 'Mess group moved to Trash', true);
       },
       addMessMember: async (member) => {
+        const same = findSameNamedMember(dataRef.current.messMembers, member.groupId, member.name);
+        if (same) return `${same.name} is already in this group.`;
         const rec: MessMember = { ...member, id: newId('member'), isSelf: false };
         return mutate((d) => ({ ...d, messMembers: [...d.messMembers, rec] }), 'Member added', true);
       },

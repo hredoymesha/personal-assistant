@@ -147,6 +147,12 @@ export function membersForGroup(members: MessMember[], groupId: string): MessMem
   return members.filter((member) => member.groupId === groupId);
 }
 
+/** A member of the group whose name matches, ignoring case and extra spaces ("Karim" and " karim "). */
+export function findSameNamedMember(members: MessMember[], groupId: string, name: string): MessMember | undefined {
+  const key = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return membersForGroup(members, groupId).find((member) => key(member.name) === key(name));
+}
+
 export interface MessSettlementOptions {
   allowedMemberIds?: string[] | Set<string>;
   currency?: string;

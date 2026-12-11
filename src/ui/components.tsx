@@ -434,12 +434,15 @@ export function ConfirmButton({
   onConfirm,
   size = 'default',
   style,
+  accessibilityLabel,
 }: {
   label: string;
   confirmLabel?: string;
   onConfirm: () => void;
   size?: 'default' | 'compact';
   style?: ViewStyle;
+  /** Names the item, so a screen reader says "Delete expense ৳250.00" and not just "Delete". */
+  accessibilityLabel?: string;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -451,6 +454,7 @@ export function ConfirmButton({
     <Button
       kind="danger"
       label={armed ? confirmLabel : label}
+      accessibilityLabel={accessibilityLabel ? (armed ? `${confirmLabel}: ${accessibilityLabel}` : accessibilityLabel) : undefined}
       onPress={() => {
         if (armed) {
           setArmed(false);

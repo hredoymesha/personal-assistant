@@ -1,4 +1,4 @@
-import { formatMoney, sumMinor } from './money';
+import { formatMoney, normalizeDigits, sumMinor } from './money';
 import type { Debt } from './types';
 import type { Minor } from './money';
 
@@ -61,7 +61,7 @@ export function applyDebtPayment(debts: Debt[], selectedDebtId: string, amountMi
  * 11-digit Bangladeshi mobile number (01...). Other numbers are left as they are.
  */
 export function normalizeWhatsAppNumber(phone: string): string {
-  let digits = phone.replace(/\D/g, '');
+  let digits = normalizeDigits(phone).replace(/\D/g, '');
   if (digits.startsWith('00')) {
     digits = digits.slice(2);
   }
@@ -69,6 +69,16 @@ export function normalizeWhatsAppNumber(phone: string): string {
     digits = `88${digits}`;
   }
   return digits;
+}
+
+/** Why a typed number cannot be used for WhatsApp, or null when it can. Letters are never dropped silently. */
+export function whatsAppNumberProblem(phone: string): string | null {
+  const text = normalizeDigits(phone).trim();
+  if (!/^\+?\d+$/.test(text.replace(/[\s().-]/g, ''))) return 'Use digits only, for example 01711 000001 or +880 1711 000001.';
+  const digits = normalizeWhatsAppNumber(text).length;
+  if (digits < 7) return 'This number is too short. Enter at least 7 digits.';
+  if (digits > 15) return 'This number is too long. Phone numbers have at most 15 digits.';
+  return null;
 }
 
 /** wa.me link, with the message filled in when there is one. */

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import * as Linking from 'expo-linking';
-import { buildDebtReminderText, normalizeWhatsAppNumber, whatsappLink } from '../domain/debts';
+import { buildDebtReminderText, normalizeWhatsAppNumber, whatsAppNumberProblem, whatsappLink } from '../domain/debts';
 import { formatMoney } from '../domain/money';
 import type { Debt, SyncedContact } from '../domain/types';
 import { Button, Card, Field, SectionTitle } from './components';
@@ -52,7 +52,8 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
 
   const currentMessage = editedText ?? defaultText;
   const normalizedPhone = normalizeWhatsAppNumber(phone);
-  const isPhoneValid = normalizedPhone.length >= 7;
+  const phoneProblem = phone.trim() ? whatsAppNumberProblem(phone) : null;
+  const isPhoneValid = phone.trim() !== '' && phoneProblem === null;
 
   async function handleOpenWhatsApp() {
     setFeedback(null);
@@ -140,7 +141,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
                 setFeedback(null);
               }}
               keyboardType="phone-pad"
-              error={phone.trim() && !isPhoneValid ? 'Please enter at least 7 digits in standard format.' : null}
+              error={phoneProblem}
             />
 
             {matchingContacts.length > 0 && (!initialPhone || matchingContacts[0].phones.length > 1) ? (
@@ -205,7 +206,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
               </Text>
               <View style={[styles.previewBox, { backgroundColor: c.bg, borderColor: c.border }]}>
                 <Text style={{ color: c.sub, fontSize: 12, marginBottom: 4 }}>
-                  To: <Text style={{ color: c.text, fontWeight: '600' }}>{isPhoneValid ? `+${normalizedPhone}` : 'No phone number'}</Text>
+                  To: <Text style={{ color: c.text, fontWeight: '600' }}>{isPhoneValid ? `+${normalizedPhone}` : phone.trim() ? 'Not a valid number yet' : 'No phone number'}</Text>
                 </Text>
                 <Text style={[typography.body, { color: c.text }]}>{currentMessage}</Text>
               </View>

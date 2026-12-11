@@ -48,7 +48,7 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
       {receipts.map((receipt) => (
         <View key={receipt.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <Text numberOfLines={1} style={[typography.secondary, { color: c.sub, flex: 1 }]}>Receipt: {receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)} KB</Text>
-          <ConfirmButton label="Remove" confirmLabel="Tap again to remove" size="compact" onConfirm={() => void deleteReceipt(receipt.id)} />
+          <ConfirmButton label="Remove" accessibilityLabel={`Remove receipt ${receipt.fileName}`} confirmLabel="Tap again to remove" size="compact" onConfirm={() => void deleteReceipt(receipt.id)} />
         </View>
       ))}
       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>

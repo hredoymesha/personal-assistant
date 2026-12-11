@@ -203,8 +203,8 @@ function Expenses() {
                 <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{e.note ? ` · ${e.note}` : ''}</Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button kind="secondary" label="Edit" onPress={() => setEditingId(e.id)} style={compact ? { flex: 1 } : undefined} />
-                <ConfirmButton label="Delete" onConfirm={() => deleteExpense(e.id)} />
+                <Button kind="secondary" label="Edit" accessibilityLabel={`Edit expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={() => setEditingId(e.id)} style={compact ? { flex: 1 } : undefined} />
+                <ConfirmButton label="Delete" accessibilityLabel={`Delete expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onConfirm={() => deleteExpense(e.id)} />
               </View>
             </View>
           )}
@@ -274,15 +274,15 @@ function Savings() {
           ) : (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
               <Text style={[typography.cardTitle, { color: c.text, flex: 1 }]}>{g.name}</Text>
-              <Button size="compact" kind="secondary" label="Edit" onPress={() => { setEditing({ id: g.id, name: g.name, target: toDecimalString(g.targetMinor, g.currency) }); setEditError(null); }} />
+              <Button size="compact" kind="secondary" label="Edit" accessibilityLabel={`Edit goal ${g.name}`} onPress={() => { setEditing({ id: g.id, name: g.name, target: toDecimalString(g.targetMinor, g.currency) }); setEditError(null); }} />
             </View>
           )}
           <ProgressBar pct={goalProgress(g)} label={`${g.name} ${goalProgress(g)} percent`} />
           <Text style={[typography.body, { color: c.sub, marginVertical: 6 }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
           <Field label={`Add savings - ${g.currency}`} value={add[g.id] ?? ''} onChangeText={(v) => setAdd({ ...add, [g.id]: v })} keyboardType="decimal-pad" error={cardErr[g.id]} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label="Add" style={{ flex: 1 }} onPress={() => contribute(g.id, g.currency)} />
-            <ConfirmButton label="Delete goal" confirmLabel="Tap again to delete" onConfirm={() => deleteGoal(g.id)} />
+            <Button label="Add" accessibilityLabel={`Add savings to ${g.name}`} style={{ flex: 1 }} onPress={() => contribute(g.id, g.currency)} />
+            <ConfirmButton label="Delete goal" accessibilityLabel={`Delete goal ${g.name}`} confirmLabel="Tap again to delete" onConfirm={() => deleteGoal(g.id)} />
           </View>
         </Card>
       ))}
@@ -364,11 +364,11 @@ function Debts() {
             <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>{formatMoney(d.paidMinor, d.currency)} paid of {formatMoney(d.amountMinor, d.currency)}</Text>
             <Field label={`Record payment - ${d.currency}`} value={pay[d.id] ?? ''} onChangeText={(v) => setPay({ ...pay, [d.id]: v })} keyboardType="decimal-pad" error={cardErr[d.id]} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Button label="Record" style={{ flexGrow: 1, minWidth: 112 }} onPress={() => { void record(d.id, d.currency); }} />
+              <Button label="Record" accessibilityLabel={`Record payment for ${d.person}`} style={{ flexGrow: 1, minWidth: 112 }} onPress={() => { void record(d.id, d.currency); }} />
               {openMinor > 0 ? (
-                <Button label="Reminder" kind="secondary" onPress={() => setReminderDebt(d)} />
+                <Button label="Reminder" accessibilityLabel={`Send a reminder to ${d.person}`} kind="secondary" onPress={() => setReminderDebt(d)} />
               ) : null}
-              <ConfirmButton label="Delete" onConfirm={() => deleteDebt(d.id)} />
+              <ConfirmButton label="Delete" accessibilityLabel={`Delete debt with ${d.person}`} onConfirm={() => deleteDebt(d.id)} />
             </View>
             <ReceiptAttachments recordType="debt" recordId={d.id} />
           </Card>

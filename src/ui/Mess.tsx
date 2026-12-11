@@ -178,11 +178,11 @@ export default function Mess() {
               {members.map((member) => (
                 <View key={member.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8, paddingVertical: 4 }}>
                   <Text style={[typography.secondary, { color: c.text, flex: compact ? undefined : 1 }]}>{member.name}{member.isSelf ? ' · you' : ''}</Text>
-                  {!member.isSelf ? <ConfirmButton label="Remove member" onConfirm={async () => setActionError(await app.deleteMessMember(member.id))} /> : null}
+                  {!member.isSelf ? <ConfirmButton label="Remove member" accessibilityLabel={`Remove ${member.name} from this group`} onConfirm={async () => setActionError(await app.deleteMessMember(member.id))} /> : null}
                 </View>
               ))}
             </View>
-            <ConfirmButton label="Delete empty group" onConfirm={async () => setActionError(await app.deleteMessGroup(group.id))} />
+            <ConfirmButton label="Delete empty group" accessibilityLabel={`Delete empty group ${group.name}`} onConfirm={async () => setActionError(await app.deleteMessGroup(group.id))} />
           </Card>
           {actionError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{actionError}</Text> : null}
 
@@ -235,7 +235,7 @@ export default function Mess() {
           {app.data.messMeals.filter((meal) => meal.groupId === group.id && meal.date >= startDate && meal.date <= endDate).map((meal) => (
             <Card key={meal.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
               <Text style={[typography.secondary, { color: c.text, flex: compact ? undefined : 1 }]}>{members.find((member) => member.id === meal.memberId)?.name ?? 'Member'} · {mealCountLabel(meal.halfMealUnits)} · {meal.date}</Text>
-              <ConfirmButton label="Delete" onConfirm={() => app.deleteMessMeal(meal.id)} />
+              <ConfirmButton label="Delete" accessibilityLabel={`Delete meals of ${members.find((member) => member.id === meal.memberId)?.name ?? 'member'} on ${meal.date}`} onConfirm={() => app.deleteMessMeal(meal.id)} />
             </Card>
           ))}
 
@@ -273,7 +273,7 @@ export default function Mess() {
                     <Text key={allocation.memberId} style={[typography.caption, { color: c.sub }]}>{members.find((member) => member.id === allocation.memberId)?.name ?? 'Member'}: {formatMoney(allocation.amountMinor, group.currency)}</Text>
                   ))}
                 </View>
-                <ConfirmButton label="Delete" onConfirm={() => app.deleteMessExpense(expense.id)} />
+                <ConfirmButton label="Delete" accessibilityLabel={`Delete mess expense ${formatMoney(expense.amountMinor, group.currency)}, ${expense.category}, ${expense.date}`} onConfirm={() => app.deleteMessExpense(expense.id)} />
               </View>
               <ReceiptAttachments recordType="mess_expense" recordId={expense.id} />
             </Card>

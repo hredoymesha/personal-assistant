@@ -162,7 +162,7 @@ export default function Wallets() {
                 const error = await app.renameWallet(wallet.id, (rename[wallet.id] ?? wallet.name).trim());
                 setActionError(error);
               }} />
-              {!isReferenced ? <ConfirmButton label="Delete wallet" onConfirm={async () => setActionError(await app.deleteWallet(wallet.id))} /> : null}
+              {!isReferenced ? <ConfirmButton label="Delete wallet" accessibilityLabel={`Delete wallet ${wallet.name}`} onConfirm={async () => setActionError(await app.deleteWallet(wallet.id))} /> : null}
             </View>
             <ReceiptAttachments recordType="wallet" recordId={wallet.id} />
             {linked.length ? (
@@ -190,11 +190,11 @@ export default function Wallets() {
                       <Text style={[typography.secondary, { color: movement.amount < 0 ? c.danger : c.success, fontWeight: '700' }]}>{formatMoney(movement.amount, wallet.currency)}</Text>
                       {movement.deleteKind === 'entry' && movement.deleteId ? (
                         <View style={{ flexDirection: 'row', gap: 8 }}>
-                          <Button size="compact" kind="secondary" label="Edit" onPress={() => startEntryEdit(movement.deleteId!)} />
-                          <ConfirmButton label="Delete" onConfirm={() => app.deleteWalletEntry(movement.deleteId!)} />
+                          <Button size="compact" kind="secondary" label="Edit" accessibilityLabel={`Edit ${movement.text}, ${movement.date}`} onPress={() => startEntryEdit(movement.deleteId!)} />
+                          <ConfirmButton label="Delete" accessibilityLabel={`Delete ${movement.text}, ${movement.date}`} onConfirm={() => app.deleteWalletEntry(movement.deleteId!)} />
                         </View>
                       ) : null}
-                      {movement.deleteKind === 'transfer' && movement.deleteId ? <ConfirmButton label="Delete transfer" onConfirm={() => app.deleteWalletTransfer(movement.deleteId!)} /> : null}
+                      {movement.deleteKind === 'transfer' && movement.deleteId ? <ConfirmButton label="Delete transfer" accessibilityLabel={`Delete ${movement.text}, ${movement.date}`} onConfirm={() => app.deleteWalletTransfer(movement.deleteId!)} /> : null}
                     </View>
                     {movement.deleteKind === 'entry' && movement.deleteId ? <ReceiptAttachments recordType="wallet_entry" recordId={movement.deleteId} /> : null}
                     {movement.deleteKind === 'transfer' && movement.deleteId ? <ReceiptAttachments recordType="wallet_transfer" recordId={movement.deleteId} /> : null}

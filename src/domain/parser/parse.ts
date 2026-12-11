@@ -241,7 +241,7 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
   if (!candidates.length) {
     if (!/\d/.test(text)) return { ok: false, error: `I didn't recognise that as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
     candidates = ['expense', 'task'];
-    questions.kind = 'There is a number but no action word. What should I create?';
+    questions.kind = 'No word like "spent", "task" or "remind" was found, so I don\'t guess. What should I create?';
   } else if (candidates.length === 1) kind = candidates[0];
   else questions.kind = 'This mentions both an expense and a task/reminder. What should I create?';
 
