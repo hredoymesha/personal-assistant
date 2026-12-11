@@ -9,6 +9,7 @@ import { createEncryptedBackup, unlockEncryptedBackup, isEncryptedBackupText } f
 import { parseData } from '../storage/repository';
 import { Banner, Button, Card, Field, ProgressBar } from './components';
 import { useTheme } from './theme';
+import { countOf } from '../domain/plural';
 
 const pwProps = { autoCapitalize: 'none', autoCorrect: false, spellCheck: false, autoComplete: 'off', importantForAutofill: 'no', maxLength: 200 } as const;
 
@@ -48,7 +49,7 @@ export function VerifyBackup() {
       const backupData = unlocked.data;
       setResult({
         ok: true,
-        message: `Verified without changing current data - schema ${backupData.schemaVersion}, ${backupData.tasks.length} tasks, ${backupData.expenses.length} expenses, ${backupData.dailyExpenseEntries.length} daily entries, ${backupData.receiptAttachments.length} receipts.`,
+        message: `Verified without changing current data - schema ${backupData.schemaVersion}, ${countOf(backupData.tasks.length, 'task')}, ${countOf(backupData.expenses.length, 'expense')}, ${countOf(backupData.dailyExpenseEntries.length, 'daily entry', 'daily entries')}, ${countOf(backupData.receiptAttachments.length, 'receipt')}.`,
       });
     } finally {
       setBusy(false);

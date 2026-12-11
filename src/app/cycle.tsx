@@ -23,6 +23,7 @@ import { exportCycleMonth } from '../services/cycleExport';
 import { remindersUseSystemNotifications } from '../services/reminders';
 import { type as typography, useTheme } from '../ui/theme';
 import DailyExpenseSheet from '../ui/DailyExpenseSheet';
+import { countOf } from '../domain/plural';
 
 const SUB_TABS = ['Bills', 'Income', 'History', 'Month'] as const;
 type SubTab = (typeof SUB_TABS)[number];
@@ -547,7 +548,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                           confirmLabel={(() => {
                             const linkedCount = bills.filter((b) => b.groupId === g.id || b.group?.toLowerCase() === g.name.toLowerCase()).length;
                             return linkedCount > 0
-                              ? `${linkedCount} bills will become ungrouped. Tap to delete`
+                              ? `${countOf(linkedCount, 'bill')} will become ungrouped. Tap to delete`
                               : 'Tap to delete group';
                           })()}
                           onConfirm={() => deleteCycleGroup(g.id)}

@@ -89,7 +89,7 @@ export function CommandEntry() {
         <Field label="Type or paste a command" value={text} onChangeText={(t) => { setText(t); if (rejected) setRejected(null); }}
           multiline maxLength={500} placeholder="e.g. I spent 120 taka on transport yesterday" />
         <Button label="Review" disabled={!text.trim()} onPress={review} />
-        {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes('Try e.g.') ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
+        {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes(SUPPORTED_HELP) ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
       </Card>
 
       {draft && check ? (

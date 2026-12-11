@@ -11,6 +11,7 @@ import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { space, type as typography, useTheme } from './theme';
+import { countOf } from '../domain/plural';
 
 export default function Wallets() {
   const app = useApp();
@@ -131,7 +132,7 @@ export default function Wallets() {
             <Text style={[typography.cardTitle, { color: c.text }]}>Your wallet overview</Text>
             <Text style={[typography.caption, { color: c.sub, marginTop: 3 }]}>Balances are calculated from opening amounts and saved movements.</Text>
           </View>
-          <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>{movements.length} movements</Text>
+          <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>{countOf(movements.length, 'movement')}</Text>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <StatTile label="Wallets" value={`${app.data.wallets.length}`} detail="Tracked accounts" tone="primary" />

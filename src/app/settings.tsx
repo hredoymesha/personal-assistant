@@ -31,6 +31,22 @@ import { ReminderSettingsCard } from '../ui/Reminders';
 import { type as typography, useTheme } from '../ui/theme';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
 import { daysRemainingInTrash } from '../domain/trash';
+import { countOf } from '../domain/plural';
+
+// Same items, same order on both lines, so a restore can be compared at a glance.
+function dataCounts(d: AppData): string {
+  return [
+    countOf(d.tasks.filter((t) => !t.deletedAt).length, 'task'),
+    countOf(d.expenses.length, 'expense'),
+    countOf(d.goals.length, 'savings goal'),
+    countOf(d.debts.length, 'debt'),
+    countOf(d.wallets.length, 'wallet'),
+    countOf(d.messGroups.length, 'mess group'),
+    countOf(d.messExpenses.length, 'mess expense'),
+    countOf((d.cycleBills ?? []).length, 'bill'),
+    countOf(d.syncedContacts.length, 'cached contact'),
+  ].join(', ');
+}
 
 const TRASH_TYPE_LABELS: Record<TrashItemType, string> = {
   task: 'Task', expense: 'Expense', debt: 'Debt', goal: 'Savings goal',
@@ -264,8 +280,8 @@ export default function Settings() {
       {pendingJson ? (
         <Card>
           <Text style={{ color: c.text, fontWeight: '700', marginBottom: 4 }}>{fromEncrypted ? 'Review decrypted backup' : 'Review import'}</Text>
-          <Text style={{ color: c.text }}>In the backup: {pendingJson.tasks.length} tasks, {pendingJson.expenses.length} expenses, {pendingJson.goals.length} goals, {pendingJson.debts.length} debts, {pendingJson.wallets.length} wallets, {pendingJson.messGroups.length} mess groups, {pendingJson.messExpenses.length} mess expenses, {pendingJson.syncedContacts.length} cached contacts{pendingJson.cycleBills?.length ? `, ${pendingJson.cycleBills.length} cycle bills` : ''}.</Text>
-          <Text style={{ color: c.sub }}>Now on this device: {data.tasks.filter((t) => !t.deletedAt).length} tasks, {data.expenses.length} expenses, {data.goals.length} goals, {data.debts.length} debts, {data.wallets.length} wallets, {data.messGroups.length} mess groups, {data.messExpenses.length} mess expenses, {data.syncedContacts.length} cached contacts{(data.cycleBills ?? []).length ? `, ${(data.cycleBills ?? []).length} cycle bills` : ''}.</Text>
+          <Text style={{ color: c.text }}>In the backup: {dataCounts(pendingJson)}.</Text>
+          <Text style={{ color: c.sub }}>Now on this device: {dataCounts(data)}.</Text>
           {pendingJson.cycleBills?.length ? (
             <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 6, marginVertical: 6 }}>
               <Text style={{ color: c.text, fontSize: 12 }}>
@@ -380,10 +396,10 @@ export default function Settings() {
       {pendingCsv ? (
         <Card>
           <Text style={{ color: c.text, fontWeight: '700', marginBottom: 4 }}>Review CSV import</Text>
-          <Text style={{ color: c.text }}>{goodRows.length} rows will be added. {badRows.length} invalid rows skipped.</Text>
+          <Text style={{ color: c.text }}>{countOf(goodRows.length, 'row')} will be added. {countOf(badRows.length, 'invalid row')} skipped.</Text>
           {parts.duplicates.length ? (
             <>
-              <Text style={{ color: c.warn, marginTop: 4 }}>{parts.duplicates.length} rows look identical to expenses you already have and are {includeDup ? 'INCLUDED' : 'skipped'}.</Text>
+              <Text style={{ color: c.warn, marginTop: 4 }}>{parts.duplicates.length === 1 ? '1 row looks' : `${parts.duplicates.length} rows look`} identical to expenses you already have and {parts.duplicates.length === 1 ? 'is' : 'are'} {includeDup ? 'INCLUDED' : 'skipped'}.</Text>
               <Button kind="secondary" label={includeDup ? 'Skip duplicates' : 'Include duplicates anyway'} onPress={() => setIncludeDup((v) => !v)} style={{ marginTop: 6 }} />
             </>
           ) : null}
@@ -391,7 +407,7 @@ export default function Settings() {
           {goodRows.slice(0, 3).map((r) => <Text key={r.line} style={{ color: c.sub, fontSize: 14 }}>Line {r.line}: {r.expense!.date} · {r.expense!.amountMinor} minor {r.expense!.currency} · {r.expense!.category}</Text>)}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
             <Button
-              label={`Add ${goodRows.length} expenses`}
+              label={`Add ${countOf(goodRows.length, 'expense')}`}
               disabled={!goodRows.length}
               style={{ flex: 1 }}
               onPress={async () => {

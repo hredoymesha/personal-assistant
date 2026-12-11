@@ -15,6 +15,7 @@ import { CalendarPicker } from './CalendarPicker';
 import { Button, Card, Chips, EmptyState, Field, SectionTitle } from './components';
 import { CurrencyPicker } from './CurrencyPicker';
 import { radiusSm, space, type as typography, useTheme } from './theme';
+import { countOf } from '../domain/plural';
 
 type PreviewRow = ReturnType<typeof previewDailyExpenseCsv>[number];
 
@@ -490,7 +491,7 @@ export default function DailyExpenseSheet() {
 
         <Text style={[typography.cardTitle, { color: c.text, marginVertical: space.sm }]}>
           Totals: {totalByCurrency.map(([key, value]) => formatMoney(value, key)).join(' / ') || '—'}
-          <Text style={[typography.secondary, { color: c.sub, fontWeight: '400' }]}> - {entries.length} entries</Text>
+          <Text style={[typography.secondary, { color: c.sub, fontWeight: '400' }]}> - {countOf(entries.length, 'entry', 'entries')}</Text>
         </Text>
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

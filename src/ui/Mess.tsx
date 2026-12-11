@@ -12,6 +12,7 @@ import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { type as typography, useTheme } from './theme';
+import { countOf } from '../domain/plural';
 
 export default function Mess() {
   const app = useApp();
@@ -172,7 +173,7 @@ export default function Mess() {
         <>
           <Card>
             <Text style={[typography.cardTitle, { color: c.text, fontSize: 18 }]}>{group.name}</Text>
-            <Text style={[typography.secondary, { color: c.sub, marginTop: 4 }]}>{group.currency} only · {members.length} members</Text>
+            <Text style={[typography.secondary, { color: c.sub, marginTop: 4 }]}>{group.currency} only · {countOf(members.length, 'member')}</Text>
             <View style={{ marginTop: 8 }}>
               {members.map((member) => (
                 <View key={member.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8, paddingVertical: 4 }}>

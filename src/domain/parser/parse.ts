@@ -74,7 +74,7 @@ const periodOf = (w: string): Period =>
 function extractTime(st: St): { time: string | null; question?: string } {
   const found: (string | { q: string })[] = [];
   const at = `(?:(?<![${L}])at\\s+)?`;
-  for (const m of takeAll(st, new RegExp(`${at}(?<![${L}\\d:.])(\\d{1,2})(?::([0-5]\\d))?\\s*(am|pm)(?![${L}])`, 'giu'))) {
+  for (const m of takeAll(st, new RegExp(`${at}(?<![${L}\\d:.])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*(am|pm)(?![${L}])`, 'giu'))) {
     const h = Number(m[1]), mm = Number(m[2] ?? 0);
     if (h < 1 || h > 12) found.push({ q: `"${m[0].trim()}" is not a valid 12-hour time.` });
     else found.push(hhmm((h % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0), mm));
@@ -82,15 +82,22 @@ function extractTime(st: St): { time: string | null; question?: string } {
   for (const m of takeAll(st, new RegExp(`${at}(?<![\\d:.])([01]?\\d|2[0-3]):([0-5]\\d)(?![\\d:])`, 'giu'))) {
     found.push(hhmm(Number(m[1]), Number(m[2])));
   }
+  // "at 10.30" is a time; "10.30" alone stays an amount.
+  for (const m of takeAll(st, new RegExp(`(?<![${L}])at\\s+([01]?\\d|2[0-3])\\.([0-5]\\d)(?![\\d:.])`, 'giu'))) {
+    found.push(hhmm(Number(m[1]), Number(m[2])));
+  }
   const pre = alt(PERIOD_ALT);
-  for (const m of takeAll(st, new RegExp(`(?:(${pre.slice(pre.indexOf('(?:'))})\\s*)?(?<![\\d:.,])(\\d{1,2})(?::([0-5]\\d))?\\s*(?:টায়|টার|টা|tay|tae|ta)(?![${L}])`, 'giu'))) {
+  for (const m of takeAll(st, new RegExp(`(?:(${pre.slice(pre.indexOf('(?:'))})\\s*)?(?<![\\d:.,])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*(?:টায়|টার|টা|tay|tae|ta)(?![${L}])`, 'giu'))) {
     const h = Number(m[2]), mm = Number(m[3] ?? 0);
     if (!m[1]) { found.push({ q: `"${m[0].trim()}" needs a time of day, such as সকাল / বিকাল / রাত or am/pm, so I don't guess.` }); continue; }
     const hh = periodHour(h, periodOf(m[1]));
     found.push(hh === null ? { q: `"${m[0].trim()}" doesn't look like a valid time for that part of the day.` } : hhmm(hh, mm));
   }
-  const bare = takeAll(st, new RegExp(`(?<![${L}])at\\s+(\\d{1,2})(?::[0-5]\\d)?(?![${L}\\d:])`, 'giu'));
-  for (const m of bare) found.push({ q: `"${m[0].trim()}" is ambiguous. Add am or pm, or use 24-hour time like 17:00.` });
+  const bare = takeAll(st, new RegExp(`(?<![${L}])at\\s+(\\d{1,2})([:.]\\d{1,2})?(?![${L}\\d:])`, 'giu'));
+  for (const m of bare) {
+    // Valid "at 10:30" / "at 10.30" were taken above, so minutes left here mean the time is impossible.
+    found.push({ q: m[2] ? `"${m[0].trim()}" is not a real time. Use 24-hour time like 17:00, or add am or pm.` : `"${m[0].trim()}" is ambiguous. Add am or pm, or use 24-hour time like 17:00.` });
+  }
   if (!found.length) return { time: null };
   const q = found.find((f): f is { q: string } => typeof f !== 'string');
   if (q) return { time: null, question: q.q };
