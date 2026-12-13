@@ -1,16 +1,71 @@
+import { useEffect, useState } from 'react';
 import { Tabs } from 'expo-router';
 import { useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { Linking, Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Linking, Platform, Pressable, StyleSheet, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppProvider } from '../state/AppProvider';
+import { AppProvider, useApp } from '../state/AppProvider';
 import { ToastHost } from '../ui/components';
 import { type as typography, useTheme } from '../ui/theme';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ReminderSync } from '../ui/Reminders';
 
 export { ErrorBoundary };
+
+// The logo stays up until fonts and saved data are ready, so the app opens straight onto real content.
+// The time limit keeps a failed start from hiding behind the logo.
+const SPLASH_LIMIT_MS = 5000;
+// Android removes its splash window a little after hide(); the cover has to outlast that.
+const SPLASH_HANDOVER_MS = 1000;
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 0 });
+
+// A copy of the native splash drawn by the app itself. Android can show one app frame while it hands
+// the splash over; with this cover in place that frame looks the same, so there is no flash.
+function SplashCover({ fontsReady }: { fontsReady: boolean }) {
+  const { status } = useApp();
+  const dark = useColorScheme() === 'dark';
+  const [opacity] = useState(() => new Animated.Value(1));
+  const [logoShown, setLogoShown] = useState(false);
+  const [handedOver, setHandedOver] = useState(false);
+  const [late, setLate] = useState(false);
+  const [gone, setGone] = useState(Platform.OS === 'web');
+  const ready = late || (fontsReady && status === 'ready' && handedOver);
+  useEffect(() => {
+    if (!logoShown) return;
+    SplashScreen.hide();
+    const t = setTimeout(() => setHandedOver(true), SPLASH_HANDOVER_MS);
+    return () => clearTimeout(t);
+  }, [logoShown]);
+  useEffect(() => {
+    const limit = setTimeout(() => {
+      SplashScreen.hide();
+      setLate(true);
+    }, SPLASH_LIMIT_MS);
+    return () => clearTimeout(limit);
+  }, []);
+  useEffect(() => {
+    if (!ready || gone) return;
+    Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => setGone(true));
+  }, [ready, gone, opacity]);
+  if (gone) return null;
+  return (
+    <Animated.View
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[StyleSheet.absoluteFill, { opacity, backgroundColor: dark ? '#0F172A' : '#312E81', alignItems: 'center', justifyContent: 'center' }]}>
+      <StatusBar style="light" />
+      <Image
+        source={require('../../assets/splash-icon.png')}
+        style={{ width: 200, height: 200 }}
+        fadeDuration={0}
+        onLoadEnd={() => setLogoShown(true)}
+      />
+    </Animated.View>
+  );
+}
 
 function TabIcon({ glyph, color }: { glyph: string; color: import('react-native').ColorValue }) {
   // The tab's own label is read out; the symbol is decoration and must not be read as well.
@@ -91,19 +146,17 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     'Noto Serif Bengali': require('../../assets/fonts/NotoSerifBengali.ttf'),
   });
-
-  if (!fontsLoaded && !fontError) {
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8FAFC' }}>
-        <Text style={[typography.pageTitle, { color: '#0F172A' }]}>Personal Assistant</Text>
-      </View>
-    );
-  }
+  const fontsReady = fontsLoaded || !!fontError;
 
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <Shell />
+        {fontsReady ? <Shell /> : (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8FAFC' }}>
+            <Text style={[typography.pageTitle, { color: '#0F172A' }]}>Personal Assistant</Text>
+          </View>
+        )}
+        <SplashCover fontsReady={fontsReady} />
       </AppProvider>
     </SafeAreaProvider>
   );
