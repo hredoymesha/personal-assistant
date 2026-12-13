@@ -22,6 +22,8 @@ jest.mock('../src/storage/asyncStorageStore', () => ({
 
 // eslint-disable-next-line import/first
 import { askForOnTimeRemindersOnce, ON_TIME_ASKED_KEY } from '../src/ui/onTimePrompt';
+// eslint-disable-next-line import/first
+import { markSplashGone } from '../src/ui/splashGone';
 
 type Buttons = { text: string; onPress?: () => void }[];
 
@@ -33,7 +35,23 @@ beforeEach(() => {
   mockAllowExact.mockReset().mockResolvedValue(true);
 });
 
+const settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
 describe('Asking once for on-time reminders', () => {
+  it('waits until the logo screen has gone', async () => {
+    const asked = askForOnTimeRemindersOnce();
+    await settle();
+    expect(mockAlert).not.toHaveBeenCalled();
+    markSplashGone();
+    await asked;
+    expect(mockAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows one question when asked twice at the same moment', async () => {
+    await Promise.all([askForOnTimeRemindersOnce(), askForOnTimeRemindersOnce()]);
+    expect(mockAlert).toHaveBeenCalledTimes(1);
+  });
+
   it('explains first and opens the Android setting only when the user agrees', async () => {
     await askForOnTimeRemindersOnce();
     expect(mockAlert).toHaveBeenCalledTimes(1);
@@ -77,8 +95,11 @@ describe('Asking once for on-time reminders', () => {
     await Promise.resolve();
   });
 
-  it('is asked from reminder sync when there is something to remind and timing is not exact', () => {
-    const source = readFileSync(join(process.cwd(), 'src/ui/Reminders.tsx'), 'utf8');
-    expect(source).toContain('plan.length && !exact ? askForOnTimeRemindersOnce().catch(() => {})');
+  it('is asked from reminder sync without holding up the reminders, and the logo screen reports when it has gone', () => {
+    const sync = readFileSync(join(process.cwd(), 'src/ui/Reminders.tsx'), 'utf8');
+    expect(sync).toContain('if (plan.length && !exact) askForOnTimeRemindersOnce().catch(() => {});');
+    expect(sync).not.toContain('await askForOnTimeRemindersOnce');
+    const layout = readFileSync(join(process.cwd(), 'src/app/_layout.tsx'), 'utf8');
+    expect(layout).toContain('useEffect(() => { if (gone) markSplashGone(); }, [gone]);');
   });
 });

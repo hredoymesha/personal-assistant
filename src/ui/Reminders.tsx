@@ -57,7 +57,10 @@ export function ReminderSync() {
       lastPlan.current = signature;
       queue.current = queue.current
         .then(() => (plan.length && permission === 'ask' ? askForPermissionOnce().then(refreshPermission, () => {}) : undefined))
-        .then(() => (plan.length && !exact ? askForOnTimeRemindersOnce().catch(() => {}) : undefined))
+        .then(() => {
+          // Not awaited: the question waits for the logo screen, and reminders should not wait for it.
+          if (plan.length && !exact) askForOnTimeRemindersOnce().catch(() => {});
+        })
         .then(async () => {
           const all = await loadSnoozes(asyncStorageStore);
           const live = liveSnoozes(all, data, new Date());

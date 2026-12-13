@@ -11,6 +11,7 @@ import { ToastHost } from '../ui/components';
 import { type as typography, useTheme } from '../ui/theme';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ReminderSync } from '../ui/Reminders';
+import { markSplashGone } from '../ui/splashGone';
 
 export { ErrorBoundary };
 
@@ -50,6 +51,7 @@ function SplashCover({ fontsReady }: { fontsReady: boolean }) {
     if (!ready || gone) return;
     Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => setGone(true));
   }, [ready, gone, opacity]);
+  useEffect(() => { if (gone) markSplashGone(); }, [gone]);
   if (gone) return null;
   return (
     <Animated.View
