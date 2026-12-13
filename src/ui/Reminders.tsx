@@ -20,6 +20,7 @@ import {
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Chips, Field } from './components';
+import { askForOnTimeRemindersOnce } from './onTimePrompt';
 import { Text } from './Text';
 import { type as typography, useTheme } from './theme';
 
@@ -56,6 +57,7 @@ export function ReminderSync() {
       lastPlan.current = signature;
       queue.current = queue.current
         .then(() => (plan.length && permission === 'ask' ? askForPermissionOnce().then(refreshPermission, () => {}) : undefined))
+        .then(() => (plan.length && !exact ? askForOnTimeRemindersOnce().catch(() => {}) : undefined))
         .then(async () => {
           const all = await loadSnoozes(asyncStorageStore);
           const live = liveSnoozes(all, data, new Date());
