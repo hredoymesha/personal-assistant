@@ -3,6 +3,7 @@ import { AndroidAudioContentType, AndroidAudioUsage, AndroidImportance } from 'e
 import { Platform } from 'react-native';
 import { reminderFireDate, parseSnoozes, SNOOZE_MINUTES, withSnooze, type Reminder, type SnoozedReminder } from '../domain/reminders';
 import type { KeyValueStore } from '../storage/store';
+import { addInCallReminderTime, setInCallReminderTimes } from '../../modules/reminder-alarm';
 
 // Android fixes a channel's sound when it is first made, so the chime needed a new channel.
 const CHANNEL_ID = 'due-reminders-chime';
@@ -92,6 +93,7 @@ function schedule(identifier: string, key: string, title: string, body: string, 
  */
 export async function scheduleReminders(reminders: Reminder[], snoozes: SnoozedReminder[] = []): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
+  setInCallReminderTimes([]);
   if (reminders.length === 0 && snoozes.length === 0) return;
   if (!(await Notifications.getPermissionsAsync()).granted) return;
   await ensureChannel();
@@ -102,6 +104,7 @@ export async function scheduleReminders(reminders: Reminder[], snoozes: SnoozedR
   for (const snooze of snoozes) {
     await schedule(SNOOZE_PREFIX + snooze.key, snooze.key, snooze.title, snooze.body, new Date(snooze.at));
   }
+  setInCallReminderTimes([...reminders.map((r) => reminderFireDate(r).getTime()), ...snoozes.map((s) => s.at)]);
 }
 
 export async function loadSnoozes(store: KeyValueStore): Promise<SnoozedReminder[]> {
@@ -147,6 +150,7 @@ export async function snoozeReminder(press: ReminderAction, store: KeyValueStore
   await ensureChannel();
   await ensureCategories();
   await schedule(SNOOZE_PREFIX + snooze.key, snooze.key, snooze.title, snooze.body, new Date(snooze.at));
+  addInCallReminderTime(snooze.at);
 }
 
 export async function dismissReminder(notificationId: string): Promise<void> {
