@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import { notify } from './notify';
 import { base64Encode } from '../crypto/bytes';
 import type { ReceiptAttachment, ReceiptRecordType } from '../domain/types';
 import { pickReceiptFile } from '../services/files';
+import { takeReceiptPhoto } from '../services/receiptCamera';
 import { shrinkReceiptImage } from '../services/receiptImage';
 import { useApp } from '../state/AppProvider';
 import { Button, ConfirmButton } from './components';
@@ -16,15 +17,18 @@ const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 export function ReceiptAttachments({ recordType, recordId }: { recordType: ReceiptRecordType; recordId: string }) {
   const { c } = useTheme();
   const { data, addReceipt, deleteReceipt } = useApp();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'file' | 'camera' | null>(null);
   const [viewing, setViewing] = useState<ReceiptAttachment | null>(null);
+  const { width, fontScale } = useWindowDimensions();
+  // On small screens or with large text the file name was cut to a few letters, so it gets its own line.
+  const stacked = width / fontScale < 380;
   const receipts = data.receiptAttachments.filter((receipt) => receipt.recordType === recordType && receipt.recordId === recordId);
 
-  async function attach() {
+  async function attach(from: 'file' | 'camera') {
     if (busy) return;
-    setBusy(true);
+    setBusy(from);
     try {
-      const chosen = await pickReceiptFile();
+      const chosen = from === 'camera' ? await takeReceiptPhoto() : await pickReceiptFile();
       if (!chosen) return;
       const picked = await shrinkReceiptImage(chosen);
       if (picked.bytes.byteLength > MAX_RECEIPT_BYTES) throw new Error('Receipt files must be 10 MB or smaller.');
@@ -40,7 +44,7 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
     } catch (error) {
       notify('Receipt not attached', error instanceof Error ? error.message : 'Could not read the selected file.');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -53,22 +57,34 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
   return (
     <View style={{ marginTop: 10, gap: 6 }}>
       {receipts.map((receipt) => (
-        <View key={receipt.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <Text numberOfLines={1} style={[typography.secondary, { color: c.sub, flex: 1 }]}>Receipt: {receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)} KB</Text>
-          <Button kind="secondary" label={isPhotoReceipt(receipt) ? 'View' : 'Share'} accessibilityLabel={`${isPhotoReceipt(receipt) ? 'View' : 'Share'} receipt ${receipt.fileName}`} size="compact" onPress={() => open(receipt)} />
-          <ConfirmButton label="Remove" accessibilityLabel={`Remove receipt ${receipt.fileName}`} confirmLabel="Tap again to remove" size="compact" onConfirm={() => void deleteReceipt(receipt.id)} />
+        <View key={receipt.id} style={stacked ? { gap: 6 } : { flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Text numberOfLines={1} style={[typography.secondary, { color: c.sub }, !stacked && { flex: 1 }]}>Receipt: {receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)} KB</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+            <Button kind="secondary" label={isPhotoReceipt(receipt) ? 'View' : 'Share'} accessibilityLabel={`${isPhotoReceipt(receipt) ? 'View' : 'Share'} receipt ${receipt.fileName}`} size="compact" onPress={() => open(receipt)} />
+            <ConfirmButton label="Remove" accessibilityLabel={`Remove receipt ${receipt.fileName}`} confirmLabel="Tap again to remove" size="compact" onConfirm={() => void deleteReceipt(receipt.id)} />
+          </View>
         </View>
       ))}
       <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        {Platform.OS === 'web' ? null : (
+          <Button
+            kind="secondary"
+            label={busy === 'camera' ? 'Taking photo…' : 'Take photo'}
+            accessibilityLabel="Take a receipt photo with the camera"
+            size="compact"
+            disabled={busy !== null}
+            onPress={() => void attach('camera')}
+          />
+        )}
         <Button
           kind="secondary"
-          label={busy ? 'Reading receipt…' : receipts.length ? 'Attach another receipt' : 'Attach receipt'}
+          label={busy === 'file' ? 'Reading receipt…' : receipts.length ? 'Attach another receipt' : 'Attach receipt'}
           size="compact"
-          disabled={busy}
-          onPress={() => void attach()}
+          disabled={busy !== null}
+          onPress={() => void attach('file')}
         />
-        <Text style={[typography.caption, { color: c.sub, flexShrink: 1 }]}>Photo or PDF, kept on this device. Big photos are made smaller.</Text>
       </View>
+      <Text style={[typography.caption, { color: c.sub }]}>Photo or PDF, kept on this device. Big photos are made smaller.</Text>
       {viewing ? <ReceiptViewer receipt={viewing} onClose={() => setViewing(null)} /> : null}
     </View>
   );

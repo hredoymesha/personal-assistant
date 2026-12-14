@@ -156,7 +156,7 @@ export async function exportBinaryFile(filename: string, bytes: Uint8Array, mime
   await Sharing.shareAsync(file.uri, { mimeType: mime, dialogTitle: filename });
 }
 
-function isInsideCache(file: File): boolean {
+export function isInsideCache(file: File): boolean {
   const cacheUri = new Directory(Paths.cache).uri;
   const prefix = cacheUri.endsWith('/') ? cacheUri : `${cacheUri}/`;
   return file.uri.startsWith(prefix);
@@ -204,8 +204,8 @@ export async function pickBinaryFile(): Promise<{ name: string; bytes: Uint8Arra
 }
 
 // Big camera photos are let in here because they are shrunk before saving; the saved limit is 10 MB.
-const MAX_PICKED_RECEIPT_BYTES = 30 * 1024 * 1024;
-const PICKED_TOO_BIG = 'This file is over 30 MB. Pick a smaller photo or PDF.';
+export const MAX_PICKED_RECEIPT_BYTES = 30 * 1024 * 1024;
+export const PICKED_TOO_BIG = 'This file is over 30 MB. Pick a smaller photo or PDF.';
 
 export async function pickReceiptFile(): Promise<{ name: string; mimeType: string; bytes: Uint8Array } | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
