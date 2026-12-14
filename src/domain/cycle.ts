@@ -561,9 +561,10 @@ export function computeBillStateWithCarry(
   const firstMonth = bill.createdAt ? bill.createdAt.slice(0, 7) : monthKey;
   const earlier: string[] = [];
   for (let key = getPreviousMonthKey(monthKey); key >= firstMonth && earlier.length < 600; key = getPreviousMonthKey(key)) earlier.unshift(key);
+  const billPayments = payments.filter((p) => p.billId === bill.id);
   let previous: BillMonthState | null = null;
-  for (const key of earlier) previous = computeBillMonthState(bill, key, payments, previous, today, overrides);
-  return computeBillMonthState(bill, monthKey, payments, previous, today, overrides);
+  for (const key of earlier) previous = computeBillMonthState(bill, key, billPayments, previous, today, overrides);
+  return computeBillMonthState(bill, monthKey, billPayments, previous, today, overrides);
 }
 
 /** Computes entire month summary and safe-to-spend */
