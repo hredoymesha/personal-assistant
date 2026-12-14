@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
 import { isValidDateStr } from '../domain/dates';
@@ -16,7 +16,7 @@ import {
   getUniformCurrency,
   DEFAULT_CYCLE_GROUP_NAMES,
 } from '../domain/cycle';
-import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, Screen, SectionTitle } from '../ui/components';
+import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, Screen, SectionTitle, useRevealInScreen } from '../ui/components';
 import { ReceiptAttachments } from '../ui/ReceiptAttachments';
 import { notify } from '../ui/notify';
 import { exportCycleMonth } from '../services/cycleExport';
@@ -161,6 +161,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   const [editingBill, setEditingBill] = useState<CycleBill | null>(null);
   const [showManageGroups, setShowManageGroups] = useState(false);
   const [payModalBill, setPayModalBill] = useState<CycleBill | null>(null);
+  const payPanelRef = useRef<React.ComponentRef<typeof View>>(null);
+  const revealInScreen = useRevealInScreen();
   const [debtDeleteBill, setDebtDeleteBill] = useState<CycleBill | null>(null);
 
   // Filter chips state
@@ -529,24 +531,26 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     const state = groupedSheet.groups.flatMap((g) => g.billStates).find((s) => s.bill.id === payModalBill.id);
     const rem = state?.remainingMinor ?? 0;
     return (
-      <Card style={{ borderColor: c.primary, borderWidth: 1 }}>
-        <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Pay: {payModalBill.name}</Text>
-        <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-          Total Remaining for {monthKey}: {displayMoney(rem, payModalBill.currency)}
-        </Text>
-        <Field
-          label={`Payment amount - ${payModalBill.currency}, partial or full`}
-          value={payAmountStr}
-          onChangeText={setPayAmountStr}
-          keyboardType="numeric"
-          placeholder={displayMoney(rem, payModalBill.currency).replace(/[^0-9.]/g, '')}
-        />
-        {payError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{payError}</Text> : null}
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          <Button kind="primary" label={paying ? 'Recording...' : 'Confirm Payment'} onPress={() => handleRecordPayment(payModalBill, rem)} disabled={paying} />
-          <Button kind="secondary" label="Cancel" onPress={() => setPayModalBill(null)} />
-        </View>
-      </Card>
+      <View ref={payPanelRef} onLayout={() => revealInScreen(payPanelRef.current)}>
+        <Card style={{ borderColor: c.primary, borderWidth: 1 }}>
+          <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Pay: {payModalBill.name}</Text>
+          <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
+            Total Remaining for {monthKey}: {displayMoney(rem, payModalBill.currency)}
+          </Text>
+          <Field
+            label={`Payment amount - ${payModalBill.currency}, partial or full`}
+            value={payAmountStr}
+            onChangeText={setPayAmountStr}
+            keyboardType="numeric"
+            placeholder={displayMoney(rem, payModalBill.currency).replace(/[^0-9.]/g, '')}
+          />
+          {payError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{payError}</Text> : null}
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <Button kind="primary" label={paying ? 'Recording...' : 'Confirm Payment'} onPress={() => handleRecordPayment(payModalBill, rem)} disabled={paying} />
+            <Button kind="secondary" label="Cancel" onPress={() => setPayModalBill(null)} />
+          </View>
+        </Card>
+      </View>
     );
   })() : null;
   const debtDeletePanel = debtDeleteBill ? (

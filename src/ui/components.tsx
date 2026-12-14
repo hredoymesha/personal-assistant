@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
+  type ScrollViewInstance,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
@@ -15,6 +16,14 @@ import { Text, TextInput } from './Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MIN_TOUCH, radius, radiusSm, space, type as typography, useTheme } from './theme';
 import { useApp } from '../state/AppProvider';
+
+type Reveal = (target: React.ComponentRef<typeof View> | null) => void;
+const RevealContext = createContext<Reveal>(() => {});
+
+/** Scrolls the screen just enough to show a panel that opened below the visible area. */
+export function useRevealInScreen() {
+  return useContext(RevealContext);
+}
 
 /** Centers content to a readable width on desktop browsers; full-width on phones. */
 export function Screen({
@@ -33,12 +42,35 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 420;
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const reveal = useCallback<Reveal>((target) => {
+    const scroll = scrollRef.current;
+    if (!target || !scroll) return;
+    if (Platform.OS === 'web') {
+      (target as unknown as HTMLElement).scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    const inner = scroll.getInnerViewRef();
+    if (!inner) return;
+    scroll.measureInWindow((_sx, viewTop, _sw, viewHeight) => {
+      target.measureInWindow((_x, top, _w, height) => {
+        target.measureLayout(inner, (_cx, contentTop) => {
+          const hidden = top + height + space.md - (viewTop + viewHeight);
+          if (hidden <= 0) return;
+          // A panel taller than the screen keeps its title in view.
+          const shift = Math.min(hidden, Math.max(top - viewTop - space.md, 0));
+          scroll.scrollTo({ y: contentTop - (top - viewTop) + shift, animated: true });
+        });
+      });
+    });
+  }, []);
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
       <KeyboardAvoidingView
         style={s.keyboard}
         behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}>
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={[s.scroll, { paddingBottom: insets.bottom + 112 }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
@@ -56,7 +88,7 @@ export function Screen({
               />
             ) : null}
             {saveError ? <Banner tone="danger" text={saveError} /> : null}
-            {children}
+            <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
           </View>
         </ScrollView>
         {footer}
