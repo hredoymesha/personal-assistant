@@ -32,6 +32,7 @@ import { type as typography, useTheme } from '../ui/theme';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
 import { daysRemainingInTrash } from '../domain/trash';
 import { countOf } from '../domain/plural';
+import { withoutOrphanReceipts } from '../domain/receiptOwners';
 
 // Same items, same order on both lines, so a restore can be compared at a glance.
 function dataCounts(d: AppData): string {
@@ -44,6 +45,8 @@ function dataCounts(d: AppData): string {
     countOf(d.messGroups.length, 'mess group'),
     countOf(d.messExpenses.length, 'mess expense'),
     countOf((d.cycleBills ?? []).length, 'bill'),
+    // Counted as they will be after restoring: receipts of records deleted for good are left out.
+    countOf(withoutOrphanReceipts(d).receiptAttachments.length, 'receipt'),
     countOf(d.syncedContacts.length, 'cached contact'),
   ].join(', ');
 }

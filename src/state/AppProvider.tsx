@@ -7,6 +7,7 @@ import { currenciesInUse } from '../domain/currencyUse';
 import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } from '../domain/money';
 import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
+import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import {
   billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, moveCycleBillToTrash, restoreCycleBill,
 } from '../domain/cycleBillTrash';
@@ -179,9 +180,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyLoaded = useCallback((r: Awaited<ReturnType<Repository['load']>>) => {
-    dataRef.current = r.data;
+    // Receipts left behind by older versions are dropped here and saved away with the next change.
+    const data = r.status === 'ok' ? withoutOrphanReceipts(r.data) : r.data;
+    dataRef.current = data;
     persistedRawRef.current = r.raw;
-    setDataState(r.data);
+    setDataState(data);
     setLoadError(r.status === 'error' ? r.error : null);
     if (r.status === 'ok' && r.missingReceipts) {
       setSaveError(`${r.missingReceipts} receipt ${r.missingReceipts === 1 ? 'file was' : 'files were'} missing from this device and left out. The rest of your data is fine.`);
@@ -229,7 +232,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const mutate = useCallback(async (fn: (d: AppData) => AppData, toastMsg?: string, rollbackOnFailure = false): Promise<string | null> => {
     const before = dataRef.current;
-    const g = guardedUpdate(before, fn);
+    // Receipts go with the record they belong to once it is gone for good (not kept in Trash).
+    const g = guardedUpdate(before, (d) => withoutOrphanReceipts(fn(d)));
     if (!g.ok) {
       const message = `Change rejected, nothing was saved: ${g.error}`;
       setToast({ message });
