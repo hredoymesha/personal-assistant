@@ -441,6 +441,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const rec = { ...current, ...patch };
         const v = validateDailyExpenseSheet(rec);
         if (!v.ok) return v.error;
+        if (dataRef.current.dailyExpenseSheets.some((x) => x.id !== id && x.name.toLowerCase() === rec.name.toLowerCase())) return 'A daily expense sheet with this name already exists';
         return mutate((d) => ({ ...d, dailyExpenseSheets: d.dailyExpenseSheets.map((x) => x.id === id ? v.value : x) }), 'Daily expense sheet updated', true);
       },
       deleteDailyExpenseSheet: async (id) => mutate((d) => {

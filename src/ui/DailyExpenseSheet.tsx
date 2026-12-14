@@ -12,7 +12,7 @@ import { exportDailyExpensePdf, exportDailyExpenseXlsx } from '../services/expen
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { exportTextFile, pickBinaryFile } from '../services/files';
 import { CalendarPicker } from './CalendarPicker';
-import { Button, Card, Chips, EmptyState, Field, SectionTitle } from './components';
+import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle } from './components';
 import { CurrencyPicker } from './CurrencyPicker';
 import { radiusSm, space, type as typography, useTheme } from './theme';
 import { countOf } from '../domain/plural';
@@ -54,6 +54,7 @@ export default function DailyExpenseSheet() {
   // Sheet & Column Management
   const [newSheetName, setNewSheetName] = useState('');
   const [showNewSheet, setShowNewSheet] = useState(false);
+  const [renameName, setRenameName] = useState<string | null>(null);
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldType, setNewFieldType] = useState<DailyExpenseFieldType>('text');
   const [newFieldOptions, setNewFieldOptions] = useState('');
@@ -67,6 +68,7 @@ export default function DailyExpenseSheet() {
     to: to || undefined,
     query: query || undefined,
   }), [app.data.dailyExpenseEntries, from, query, sheet?.id, to]);
+  const sheetEntryCount = app.data.dailyExpenseEntries.filter((item) => item.sheetId === sheet?.id).length;
 
   const totalByCurrency = useMemo(() => {
     const totals = new Map<string, number>();
@@ -249,9 +251,40 @@ export default function DailyExpenseSheet() {
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.sm }}>
           {app.data.dailyExpenseSheets.map((item) => (
-            <Button key={item.id} size="compact" kind={item.id === sheet.id ? 'primary' : 'secondary'} label={item.name} onPress={() => setSheetId(item.id)} />
+            <Button key={item.id} size="compact" kind={item.id === sheet.id ? 'primary' : 'secondary'} label={item.name} onPress={() => { setSheetId(item.id); setRenameName(null); }} />
           ))}
         </View>
+        {renameName !== null ? (
+          <View style={{ marginTop: space.sm }}>
+            <Field label="Sheet name" value={renameName} onChangeText={setRenameName} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button size="compact" label="Save name" onPress={async () => {
+                const error = await app.updateDailyExpenseSheet(sheet.id, { name: renameName.trim() });
+                if (error) notify('Could not rename sheet', error);
+                else setRenameName(null);
+              }} />
+              <Button size="compact" kind="secondary" label="Cancel" onPress={() => setRenameName(null)} />
+            </View>
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.sm }}>
+            <Button size="compact" kind="secondary" label="Rename sheet" accessibilityLabel={`Rename sheet ${sheet.name}`} onPress={() => setRenameName(sheet.name)} />
+            <ConfirmButton
+              size="compact"
+              label="Delete sheet"
+              confirmLabel={sheetEntryCount ? `Tap again to move the sheet and ${countOf(sheetEntryCount, 'entry', 'entries')} to Trash` : 'Tap again to move the sheet to Trash'}
+              accessibilityLabel={`Delete sheet ${sheet.name}`}
+              onConfirm={async () => {
+                const error = await app.deleteDailyExpenseSheet(sheet.id);
+                if (error) notify('Could not delete sheet', error);
+                else {
+                  setSheetId('');
+                  if (editingId) { setEditingId(null); setNote(''); setPlace(''); setAmount(''); }
+                }
+              }}
+            />
+          </View>
+        )}
       </Card>
 
       <Card>
