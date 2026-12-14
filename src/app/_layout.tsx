@@ -84,6 +84,18 @@ function TabIcon({ glyph, color }: { glyph: string; color: import('react-native'
 }
 const icon = (glyph: string) => function Icon({ color }: { color: import('react-native').ColorValue }) { return <TabIcon glyph={glyph} color={color} />; };
 
+// Five labels share the bar, so they stop growing at 1.3x text size; larger cut them to "Mone..".
+function TabLabel({ children, color, compact, beside }: { children: string; color: import('react-native').ColorValue; compact: boolean; beside: boolean }) {
+  return (
+    <Text
+      numberOfLines={1}
+      maxFontSizeMultiplier={1.3}
+      style={[typography.button, { fontSize: compact ? 10 : 12, lineHeight: compact ? 15 : 18, marginStart: beside ? 5 : 0, color }]}>
+      {children}
+    </Text>
+  );
+}
+
 // Set only for hosted test builds so nobody mistakes the preview for a release.
 const previewLabel = Platform.OS === 'web' ? (process.env.EXPO_PUBLIC_PREVIEW_LABEL ?? '').trim() : '';
 const previewApkUrl = Platform.OS === 'web' ? (process.env.EXPO_PUBLIC_PREVIEW_APK_URL ?? '').trim() : '';
@@ -131,7 +143,7 @@ function Shell() {
           paddingBottom: (compact ? 3 : 6) + insets.bottom,
           paddingTop: compact ? 3 : 6,
         },
-        tabBarLabelStyle: { ...typography.button, fontSize: compact ? 10 : 12, lineHeight: compact ? 15 : 18 },
+        tabBarLabel: ({ children, color, position }) => <TabLabel color={color} compact={compact} beside={position === 'beside-icon'}>{children}</TabLabel>,
       }}>
         <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('⌂') }} />
         <Tabs.Screen name="tasks" options={{ title: 'Tasks', tabBarIcon: icon('✓') }} />
