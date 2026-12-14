@@ -12,7 +12,6 @@ import {
   computeGroupedMonthSheet,
   filterBillStates,
   formatMonthKey,
-  getPreviousMonthKey,
   getUniformCurrency,
   DEFAULT_CYCLE_GROUP_NAMES,
 } from '../domain/cycle';
@@ -24,6 +23,7 @@ import { remindersUseSystemNotifications } from '../services/reminders';
 import { type as typography, useTheme } from '../ui/theme';
 import DailyExpenseSheet from '../ui/DailyExpenseSheet';
 import { countOf } from '../domain/plural';
+import { repayStatusOf } from '../domain/cycleBillDebt';
 
 const SUB_TABS = ['Bills', 'Income', 'History', 'Month'] as const;
 type SubTab = (typeof SUB_TABS)[number];
@@ -199,7 +199,6 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   const [payError, setPayError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
 
-  const prevMonthKey = getPreviousMonthKey(monthKey);
   const bills = useMemo(() => (data.cycleBills ?? []).filter((b) => b.userId === userId), [data.cycleBills, userId]);
   const customGroups = useMemo(
     () => (data.cycleGroups ?? []).filter((g) => g.userId === userId).slice().sort((a, b) => a.sortOrder - b.sortOrder),
@@ -389,6 +388,181 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     }
   }
 
+  const overridePanel = overrideBill ? (
+    <Card style={{ borderColor: c.primary, borderWidth: 1, marginTop: 12 }}>
+      <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>
+        Change this bill for {monthKey}
+      </Text>
+      <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
+        This changes only the selected month. Other months keep the recurring bill settings.
+      </Text>
+      <Field label={`Amount - ${overrideBill.currency}`} value={overrideAmount} onChangeText={setOverrideAmount} placeholder="0.00" />
+      <Chips
+        label="Category for this month"
+        options={['unchanged', 'none', ...customGroups.map((group) => group.id)]}
+        labels={{ unchanged: 'Keep category', none: 'No category', ...Object.fromEntries(customGroups.map((group) => [group.id, group.name])) }}
+        value={overrideGroupId}
+        onChange={setOverrideGroupId}
+      />
+      {overrideError ? <Text style={[typography.caption, { color: c.danger, marginTop: 6 }]}>{overrideError}</Text> : null}
+      <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+        <Button kind="primary" label="Save this month" onPress={saveOverride} size="compact" />
+        <Button kind="secondary" label="Cancel" onPress={() => setOverrideBill(null)} size="compact" />
+        {(data.cycleBillOverrides ?? []).some((item) => item.billId === overrideBill.id && item.monthKey === monthKey) ? (
+          <Button kind="secondary" label="Use recurring bill" onPress={async () => {
+            const err = await deleteCycleBillOverride(overrideBill.id, monthKey);
+            if (err) setOverrideError(err);
+            else setOverrideBill(null);
+          }} size="compact" />
+        ) : null}
+      </View>
+    </Card>
+  ) : null;
+  const billForm = openNew ? (
+    <Card>
+      <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>{editingBill ? 'Edit Recurring Bill' : 'Add Recurring Bill'}</Text>
+      {editingBill ? (
+        <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
+          Changes update the recurring bill. Use &quot;Change this month&quot; when only one month should be different.
+        </Text>
+      ) : null}
+      <Field label="Bill name" value={name} onChangeText={setName} placeholder="e.g. Electricity, Internet, Rent" />
+
+      {customGroups.length > 0 ? (
+        <Chips
+          label="Group - user-defined or none"
+          options={['no_group', ...customGroups.map((g) => g.id)]}
+          labels={{ no_group: 'No Group', ...Object.fromEntries(customGroups.map((g) => [g.id, g.name])) }}
+          value={groupId || 'no_group'}
+          onChange={(v) => setGroupId(v === 'no_group' ? '' : v)}
+        />
+      ) : (
+        <View style={{ marginBottom: 12 }}>
+          <Text style={[typography.caption, { color: c.sub, marginBottom: 4 }]}>
+            Group: <Text style={{ fontStyle: 'italic' }}>No custom groups created yet. Bill will have no group - create one in &apos;Groups&apos;.</Text>
+          </Text>
+        </View>
+      )}
+
+      <Field label={`Expected amount - ${editingBill?.currency ?? cur}`} value={amountStr} onChangeText={setAmountStr} keyboardType="numeric" placeholder="0.00" />
+      <Chips
+        label="Amount flexibility"
+        options={['Fixed', 'Variable'] as const}
+        value={isVariable ? 'Variable' : 'Fixed'}
+        onChange={(v) => setIsVariable(v === 'Variable')}
+      />
+      <Chips
+        label="Payment mode"
+        options={['Manual', 'Autopay'] as const}
+        value={autopay ? 'Autopay' : 'Manual'}
+        onChange={(v) => setAutopay(v === 'Autopay')}
+      />
+      <Field label="Due day of month - 1 to 31" value={dueDayStr} onChangeText={setDueDayStr} keyboardType="numeric" placeholder="5" />
+      <Field label="Payee / provider" value={payee} onChangeText={setPayee} placeholder="e.g. DESCO, Dot Internet" />
+      <Field label="Installment count - optional, leave empty if it never ends" value={installmentStr} onChangeText={setInstallmentStr} keyboardType="numeric" placeholder="e.g. 12" />
+
+      <Chips
+        label="Paid by - self or external party"
+        options={['self', 'person', 'lender', 'credit'] as const}
+        labels={{
+          self: 'Self - me',
+          person: 'Person - debt linked',
+          lender: 'Lender - loan linked',
+          credit: 'Credit Card',
+        }}
+        value={paidBy}
+        onChange={(v) => setPaidBy(v as BillPaidBy)}
+      />
+
+      {paidBy !== 'self' ? (
+        <View style={{ gap: 8, marginTop: 4, padding: 8, backgroundColor: c.card, borderRadius: 6, borderWidth: 1, borderColor: c.border }}>
+          <Text style={{ color: c.sub, fontSize: 12 }}>
+            ℹ️ When paid by an external party, this bill is counted as paid in monthly cash-flow and a linked liability entry is recorded in Debts.
+          </Text>
+          <Field
+            label="Payer / lender name"
+            value={payerName}
+            onChangeText={setPayerName}
+            placeholder="e.g. Rahim, Standard Chartered, Amex"
+          />
+          <Field
+            label="Repayment due date - optional, YYYY-MM-DD"
+            value={repayDueDate}
+            onChangeText={setRepayDueDate}
+            placeholder="YYYY-MM-DD"
+          />
+        </View>
+      ) : null}
+
+      {formError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{formError}</Text> : null}
+
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+        <Button kind="primary" label={saving ? 'Saving...' : editingBill ? 'Save Changes' : 'Save Bill'} onPress={handleCreateBill} disabled={saving} />
+        <Button kind="secondary" label="Cancel" onPress={resetBillForm} />
+      </View>
+    </Card>
+  ) : null;
+  const payPanel = payModalBill ? (() => {
+    const state = groupedSheet.groups.flatMap((g) => g.billStates).find((s) => s.bill.id === payModalBill.id);
+    const rem = state?.remainingMinor ?? 0;
+    return (
+      <Card style={{ borderColor: c.primary, borderWidth: 1 }}>
+        <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Pay: {payModalBill.name}</Text>
+        <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
+          Total Remaining for {monthKey}: {displayMoney(rem, payModalBill.currency)}
+        </Text>
+        <Field
+          label={`Payment amount - ${payModalBill.currency}, partial or full`}
+          value={payAmountStr}
+          onChangeText={setPayAmountStr}
+          keyboardType="numeric"
+          placeholder={displayMoney(rem, payModalBill.currency).replace(/[^0-9.]/g, '')}
+        />
+        {payError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{payError}</Text> : null}
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+          <Button kind="primary" label={paying ? 'Recording...' : 'Confirm Payment'} onPress={() => handleRecordPayment(payModalBill, rem)} disabled={paying} />
+          <Button kind="secondary" label="Cancel" onPress={() => setPayModalBill(null)} />
+        </View>
+      </Card>
+    );
+  })() : null;
+  const debtDeletePanel = debtDeleteBill ? (
+    <Card style={{ borderColor: c.danger, borderWidth: 1 }}>
+      <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, marginBottom: 4 }}>
+        Delete Bill Linked to Debt
+      </Text>
+      <Text style={{ color: c.text, fontSize: 13, marginBottom: 8 }}>
+        Bill &quot;{debtDeleteBill.name}&quot; was paid externally by &quot;{debtDeleteBill.payerName || debtDeleteBill.paidBy}&quot; and has a linked debt record of {formatMoney(debtDeleteBill.expectedAmountMinor, debtDeleteBill.currency)}.
+      </Text>
+      <Text style={{ color: c.sub, fontSize: 12, marginBottom: 12 }}>
+        Would you like to keep the debt record or delete both the bill and the debt?
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Button
+          kind="secondary"
+          label="Keep debt - bill only"
+          onPress={async () => {
+            await deleteCycleBill(debtDeleteBill.id, false);
+            setDebtDeleteBill(null);
+          }}
+        />
+        <Button
+          kind="danger"
+          label="Delete both - bill and debt"
+          onPress={async () => {
+            await deleteCycleBill(debtDeleteBill.id, true);
+            setDebtDeleteBill(null);
+          }}
+        />
+        <Button kind="secondary" label="Cancel" onPress={() => setDebtDeleteBill(null)} />
+      </View>
+    </Card>
+  ) : null;
+  const shownBillIds = new Set(groupedSheet.groups.flatMap((group) => (
+    collapsedGroups[group.groupId ?? 'no_group'] ? [] : filterBillStates(group.billStates, filter).map((state) => state.bill.id)
+  )));
+  const inCard = (bill: CycleBill | null) => Boolean(bill && shownBillIds.has(bill.id));
+
   return (
     <View style={{ gap: 12 }}>
       <View
@@ -564,179 +738,11 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         </Card>
       ) : null}
 
-      {overrideBill ? (
-        <Card style={{ borderColor: c.primary, borderWidth: 1, marginTop: 12 }}>
-          <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>
-            Change this bill for {monthKey}
-          </Text>
-          <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
-            This changes only the selected month. Other months keep the recurring bill settings.
-          </Text>
-          <Field label={`Amount - ${overrideBill.currency}`} value={overrideAmount} onChangeText={setOverrideAmount} placeholder="0.00" />
-          <Chips
-            label="Category for this month"
-            options={['unchanged', 'none', ...customGroups.map((group) => group.id)]}
-            labels={{ unchanged: 'Keep category', none: 'No category', ...Object.fromEntries(customGroups.map((group) => [group.id, group.name])) }}
-            value={overrideGroupId}
-            onChange={setOverrideGroupId}
-          />
-          {overrideError ? <Text style={[typography.caption, { color: c.danger, marginTop: 6 }]}>{overrideError}</Text> : null}
-          <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
-            <Button kind="primary" label="Save this month" onPress={saveOverride} size="compact" />
-            <Button kind="secondary" label="Cancel" onPress={() => setOverrideBill(null)} size="compact" />
-            {(data.cycleBillOverrides ?? []).some((item) => item.billId === overrideBill.id && item.monthKey === monthKey) ? (
-              <Button kind="secondary" label="Use recurring bill" onPress={async () => {
-                const err = await deleteCycleBillOverride(overrideBill.id, monthKey);
-                if (err) setOverrideError(err);
-                else setOverrideBill(null);
-              }} size="compact" />
-            ) : null}
-          </View>
-        </Card>
-      ) : null}
-
-      {openNew ? (
-        <Card>
-          <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>{editingBill ? 'Edit Recurring Bill' : 'Add Recurring Bill'}</Text>
-          {editingBill ? (
-            <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
-              Changes update the recurring bill. Use &quot;Change this month&quot; when only one month should be different.
-            </Text>
-          ) : null}
-          <Field label="Bill name" value={name} onChangeText={setName} placeholder="e.g. Electricity, Internet, Rent" />
-
-          {customGroups.length > 0 ? (
-            <Chips
-              label="Group - user-defined or none"
-              options={['no_group', ...customGroups.map((g) => g.id)]}
-              labels={{ no_group: 'No Group', ...Object.fromEntries(customGroups.map((g) => [g.id, g.name])) }}
-              value={groupId || 'no_group'}
-              onChange={(v) => setGroupId(v === 'no_group' ? '' : v)}
-            />
-          ) : (
-            <View style={{ marginBottom: 12 }}>
-              <Text style={[typography.caption, { color: c.sub, marginBottom: 4 }]}>
-                Group: <Text style={{ fontStyle: 'italic' }}>No custom groups created yet. Bill will have no group - create one in &apos;Groups&apos;.</Text>
-              </Text>
-            </View>
-          )}
-
-          <Field label={`Expected amount - ${editingBill?.currency ?? cur}`} value={amountStr} onChangeText={setAmountStr} keyboardType="numeric" placeholder="0.00" />
-          <Chips
-            label="Amount flexibility"
-            options={['Fixed', 'Variable'] as const}
-            value={isVariable ? 'Variable' : 'Fixed'}
-            onChange={(v) => setIsVariable(v === 'Variable')}
-          />
-          <Chips
-            label="Payment mode"
-            options={['Manual', 'Autopay'] as const}
-            value={autopay ? 'Autopay' : 'Manual'}
-            onChange={(v) => setAutopay(v === 'Autopay')}
-          />
-          <Field label="Due day of month - 1 to 31" value={dueDayStr} onChangeText={setDueDayStr} keyboardType="numeric" placeholder="5" />
-          <Field label="Payee / provider" value={payee} onChangeText={setPayee} placeholder="e.g. DESCO, Dot Internet" />
-          <Field label="Installment count - optional, leave empty if it never ends" value={installmentStr} onChangeText={setInstallmentStr} keyboardType="numeric" placeholder="e.g. 12" />
-
-          <Chips
-            label="Paid by - self or external party"
-            options={['self', 'person', 'lender', 'credit'] as const}
-            labels={{
-              self: 'Self - me',
-              person: 'Person - debt linked',
-              lender: 'Lender - loan linked',
-              credit: 'Credit Card',
-            }}
-            value={paidBy}
-            onChange={(v) => setPaidBy(v as BillPaidBy)}
-          />
-
-          {paidBy !== 'self' ? (
-            <View style={{ gap: 8, marginTop: 4, padding: 8, backgroundColor: c.card, borderRadius: 6, borderWidth: 1, borderColor: c.border }}>
-              <Text style={{ color: c.sub, fontSize: 12 }}>
-                ℹ️ When paid by an external party, this bill is counted as paid in monthly cash-flow and a linked liability entry is recorded in Debts.
-              </Text>
-              <Field
-                label="Payer / lender name"
-                value={payerName}
-                onChangeText={setPayerName}
-                placeholder="e.g. Rahim, Standard Chartered, Amex"
-              />
-              <Field
-                label="Repayment due date - optional, YYYY-MM-DD"
-                value={repayDueDate}
-                onChangeText={setRepayDueDate}
-                placeholder="YYYY-MM-DD"
-              />
-            </View>
-          ) : null}
-
-          {formError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{formError}</Text> : null}
-
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-            <Button kind="primary" label={saving ? 'Saving...' : editingBill ? 'Save Changes' : 'Save Bill'} onPress={handleCreateBill} disabled={saving} />
-            <Button kind="secondary" label="Cancel" onPress={resetBillForm} />
-          </View>
-        </Card>
-      ) : null}
-
-      {payModalBill ? (() => {
-        const state = groupedSheet.groups.flatMap((g) => g.billStates).find((s) => s.bill.id === payModalBill.id);
-        const rem = state?.remainingMinor ?? 0;
-        return (
-          <Card style={{ borderColor: c.primary, borderWidth: 1 }}>
-            <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Pay: {payModalBill.name}</Text>
-            <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-              Total Remaining for {monthKey}: {displayMoney(rem, payModalBill.currency)}
-            </Text>
-            <Field
-              label={`Payment amount - ${payModalBill.currency}, partial or full`}
-              value={payAmountStr}
-              onChangeText={setPayAmountStr}
-              keyboardType="numeric"
-              placeholder={displayMoney(rem, payModalBill.currency).replace(/[^0-9.]/g, '')}
-            />
-            {payError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{payError}</Text> : null}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <Button kind="primary" label={paying ? 'Recording...' : 'Confirm Payment'} onPress={() => handleRecordPayment(payModalBill, rem)} disabled={paying} />
-              <Button kind="secondary" label="Cancel" onPress={() => setPayModalBill(null)} />
-            </View>
-          </Card>
-        );
-      })() : null}
-
-      {debtDeleteBill ? (
-        <Card style={{ borderColor: c.danger, borderWidth: 1 }}>
-          <Text style={{ color: c.danger, fontWeight: '700', fontSize: 15, marginBottom: 4 }}>
-            Delete Bill Linked to Debt
-          </Text>
-          <Text style={{ color: c.text, fontSize: 13, marginBottom: 8 }}>
-            Bill &quot;{debtDeleteBill.name}&quot; was paid externally by &quot;{debtDeleteBill.payerName || debtDeleteBill.paidBy}&quot; and has a linked debt record of {formatMoney(debtDeleteBill.expectedAmountMinor, debtDeleteBill.currency)}.
-          </Text>
-          <Text style={{ color: c.sub, fontSize: 12, marginBottom: 12 }}>
-            Would you like to keep the debt record or delete both the bill and the debt?
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <Button
-              kind="secondary"
-              label="Keep debt - bill only"
-              onPress={async () => {
-                await deleteCycleBill(debtDeleteBill.id, false);
-                setDebtDeleteBill(null);
-              }}
-            />
-            <Button
-              kind="danger"
-              label="Delete both - bill and debt"
-              onPress={async () => {
-                await deleteCycleBill(debtDeleteBill.id, true);
-                setDebtDeleteBill(null);
-              }}
-            />
-            <Button kind="secondary" label="Cancel" onPress={() => setDebtDeleteBill(null)} />
-          </View>
-        </Card>
-      ) : null}
+      {/* A bill's panel opens inside its card, where the tap was; here only while that card is hidden. */}
+      {inCard(overrideBill) ? null : overridePanel}
+      {inCard(editingBill) ? null : billForm}
+      {inCard(payModalBill) ? null : payPanel}
+      {inCard(debtDeleteBill) ? null : debtDeletePanel}
 
       <View style={{ marginVertical: 2 }}>
         <Chips
@@ -802,6 +808,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                         const isPaid = status === 'paid';
                         const isPaused = status === 'paused';
                         const isExternal = Boolean(bill.paidBy && bill.paidBy !== 'self');
+                        const linkedDebt = bill.linkedDebtId ? data.debts.find((debt) => debt.id === bill.linkedDebtId) : undefined;
 
                         return (
                           <View
@@ -842,10 +849,12 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                             {isExternal ? (
                               <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 8, gap: 2 }}>
                                 <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>
-                                  External payment · paid by {bill.payerName || bill.paidBy} · repay: {bill.repayStatus ?? 'unpaid'}
+                                  External payment · paid by {bill.payerName || bill.paidBy} · repay: {linkedDebt ? repayStatusOf(linkedDebt) : bill.repayStatus ?? 'unpaid'}
                                 </Text>
-                                <Text style={[typography.caption, { color: c.sub }]}>
-                                  Linked debt liability: {formatMoney(bill.expectedAmountMinor, bill.currency)} recorded in Debts list.
+                                <Text style={[typography.caption, { color: linkedDebt ? c.sub : c.danger }]}>
+                                  {linkedDebt
+                                    ? `Linked debt: ${formatMoney(linkedDebt.paidMinor, linkedDebt.currency)} repaid of ${formatMoney(linkedDebt.amountMinor, linkedDebt.currency)}, in the Debts list.`
+                                    : 'No linked debt in the Debts list. Edit the bill and save it to add one.'}
                                 </Text>
                               </View>
                             ) : null}
@@ -853,7 +862,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                             {carryInMinor > 0 ? (
                               <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 8 }}>
                                 <Text style={[typography.caption, { color: c.sub }]}>
-                                  Carry-in liability: {formatMoney(carryInMinor, bill.currency)} from {prevMonthKey}
+                                  Carry-in liability: {formatMoney(carryInMinor, bill.currency)} unpaid from earlier months
                                 </Text>
                               </View>
                             ) : null}
@@ -916,6 +925,10 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                 )}
                               </View>
                             ) : null}
+                            {editingBill?.id === bill.id ? billForm : null}
+                            {payModalBill?.id === bill.id ? payPanel : null}
+                            {overrideBill?.id === bill.id ? overridePanel : null}
+                            {debtDeleteBill?.id === bill.id ? debtDeletePanel : null}
                             <ReceiptAttachments recordType="cycle_bill" recordId={bill.id} />
                           </View>
                         );

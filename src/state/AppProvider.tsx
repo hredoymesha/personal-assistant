@@ -2,16 +2,17 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Platform } from 'react-native';
 import { toDateStr } from '../domain/dates';
 import { newId } from '../domain/ids';
-import { nextDueDate } from '../domain/recurrence';
+import { nextDueAfter } from '../domain/recurrence';
 import { currenciesInUse } from '../domain/currencyUse';
 import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } from '../domain/money';
 import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
+import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
 import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailySheetTrash';
 import {
   billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
-  moveCyclePaymentToTrash, restoreCycleBill, restoreCyclePayment,
+  moveCyclePaymentToTrash, otherPaymentInMonth, restoreCycleBill, restoreCyclePayment,
 } from '../domain/cycleBillTrash';
 import { isSampleReceipt, sampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
@@ -364,7 +365,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleTask: (id) => {
         const t = dataRef.current.tasks.find((x) => x.id === id);
         if (!t) return;
-        const next = !t.done ? nextDueDate(t) : null;
+        const next = !t.done ? nextDueAfter(t, toDateStr(new Date())) : null;
         if (next) mutate(upd('tasks', id, (x) => ({ ...x, dueDate: next })), `Repeats. Next due ${next}`);
         else mutate(upd('tasks', id, (x) => ({ ...x, done: !x.done })), t.done ? 'Marked not done' : 'Task completed');
       },
@@ -605,16 +606,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       payDebt: async (id, amountMinor) => {
         const payment = applyDebtPayment(dataRef.current.debts, id, amountMinor);
         if (!payment.ok) return payment.error;
-        const updatedDebt = payment.debts.find((d) => d.id === id);
-        const newStatus = updatedDebt
-          ? (updatedDebt.paidMinor >= updatedDebt.amountMinor ? 'repaid' : (updatedDebt.paidMinor > 0 ? 'partial' : 'unpaid'))
-          : 'unpaid';
         return mutate((d) => ({
           ...d,
           debts: payment.debts,
-          cycleBills: (d.cycleBills ?? []).map((b) =>
-            b.linkedDebtId === id ? { ...b, repayStatus: newStatus } : b
-          ),
+          cycleBills: withBillRepayStatus(d.cycleBills ?? [], payment.debts),
         }), 'Payment recorded', true);
       },
       deleteDebt: (id) => {
@@ -725,18 +720,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               return `Currency mismatch: bill currency (${rec.currency}) does not match debt currency (${existingDebt.currency})`;
             }
           } else {
-            const debtPerson = (rec.payerName && rec.payerName.trim()) ? rec.payerName.trim() : rec.paidBy;
-            newDebt = {
-              id: newId('debt'),
-              person: debtPerson,
-              direction: 'i_owe',
-              amountMinor: rec.expectedAmountMinor,
-              paidMinor: 0,
-              currency: rec.currency,
-              dueDate: rec.repayDueDate ?? null,
-              createdAt: new Date().toISOString(),
-              sample: false,
-            };
+            newDebt = newBillDebt(rec);
             const debtValidation = validateDebt(newDebt);
             if (!debtValidation.ok) return debtValidation.error;
             rec.linkedDebtId = newDebt.id;
@@ -765,10 +749,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        const touchesDebt = (['paidBy', 'payerName', 'expectedAmountMinor', 'repayDueDate'] as const).some((key) => key in patch);
+        if (!touchesDebt) {
+          return mutate((d) => ({
+            ...d,
+            cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? updated : b)),
+          }), 'Bill updated', true);
+        }
+        const sync = syncBillDebt(dataRef.current.debts, currentBill, updated);
+        if (!sync.ok) return sync.error;
+        const changedDebt = sync.debts.find((debt) => !dataRef.current.debts.includes(debt));
+        if (changedDebt) {
+          const debtValidation = validateDebt(changedDebt);
+          if (!debtValidation.ok) return debtValidation.error;
+        }
         return mutate((d) => ({
           ...d,
-          cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? updated : b)),
-        }), 'Bill updated', true);
+          debts: sync.debts,
+          cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? sync.bill : b)),
+        }), sync.note ? `Bill updated. ${sync.note}` : 'Bill updated', true);
       },
       setCycleBillOverride: async (billId, monthKey, patch) => {
         const bill = dataRef.current.cycleBills?.find((item) => item.id === billId);
@@ -834,7 +833,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!v.ok) return v.error;
         return mutate((curr) => {
           const bills = (curr.cycleBills ?? []).map((b) => {
-            if (b.id === p.billId && b.installmentCount) {
+            if (b.id === p.billId && b.installmentCount && !otherPaymentInMonth(curr, rec)) {
               return { ...b, completedInstallments: b.completedInstallments + 1 };
             }
             return b;

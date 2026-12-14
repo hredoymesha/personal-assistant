@@ -11,3 +11,13 @@ export function nextDueDate(task: Pick<Task, 'dueDate' | 'recurrence'>): string 
     default: return null;
   }
 }
+
+/**
+ * Next due date once the task is done today. An overdue task skips the dates already missed,
+ * so completing it never leaves it overdue.
+ */
+export function nextDueAfter(task: Pick<Task, 'dueDate' | 'recurrence'>, today: string): string | null {
+  let next = nextDueDate(task);
+  for (let i = 0; next !== null && next <= today && i < 10_000; i++) next = nextDueDate({ ...task, dueDate: next });
+  return next;
+}

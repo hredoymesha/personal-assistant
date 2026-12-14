@@ -437,8 +437,12 @@ export function computeBillMonthState(
     };
   }
 
-  // Check installment expiration
-  if (bill.installmentCount && bill.completedInstallments >= bill.installmentCount) {
+  // An installment is a month that got a payment, however many payments it took. Months up to the
+  // last paid one keep their real figures; bills with no payment records use the stored count.
+  const paidMonths = [...new Set(payments.filter((p) => p.billId === bill.id).map((p) => p.monthKey))].sort();
+  const installmentsDone = paidMonths.length || bill.completedInstallments;
+  const installmentsFinished = Boolean(bill.installmentCount && installmentsDone >= bill.installmentCount && monthKey > (paidMonths[paidMonths.length - 1] ?? ''));
+  if (installmentsFinished && !previousMonthState?.remainingMinor) {
     return {
       bill,
       monthKey,
@@ -477,7 +481,7 @@ export function computeBillMonthState(
 
   // Carry in is unpaid balance from previous month
   const carryInMinor = previousMonthState ? previousMonthState.remainingMinor : 0;
-  const expectedAmountMinor = bill.isPaused ? 0 : bill.expectedAmountMinor;
+  const expectedAmountMinor = bill.isPaused || installmentsFinished ? 0 : bill.expectedAmountMinor;
   const totalDueMinor = sumMinor([expectedAmountMinor, carryInMinor]);
 
   const isExternalPaid = Boolean(bill.paidBy && bill.paidBy !== 'self');
@@ -543,6 +547,25 @@ export function computeBillMonthState(
   };
 }
 
+/**
+ * Bill state for a month with everything still unpaid from earlier months carried in, counted
+ * from the month the bill was added.
+ */
+export function computeBillStateWithCarry(
+  bill: CycleBill,
+  monthKey: string,
+  payments: CyclePayment[],
+  today: DateStr = toDateStr(new Date()),
+  overrides: CycleBillOverride[] = [],
+): BillMonthState {
+  const firstMonth = bill.createdAt ? bill.createdAt.slice(0, 7) : monthKey;
+  const earlier: string[] = [];
+  for (let key = getPreviousMonthKey(monthKey); key >= firstMonth && earlier.length < 600; key = getPreviousMonthKey(key)) earlier.unshift(key);
+  let previous: BillMonthState | null = null;
+  for (const key of earlier) previous = computeBillMonthState(bill, key, payments, previous, today, overrides);
+  return computeBillMonthState(bill, monthKey, payments, previous, today, overrides);
+}
+
 /** Computes entire month summary and safe-to-spend */
 export function computeMonthSummary(
   monthKey: string,
@@ -562,8 +585,6 @@ export function computeMonthSummary(
   const monthRecord = months.find((m) => m.userId === userId && m.monthKey === monthKey);
   const isClosed = monthRecord?.isClosed ?? false;
 
-  const prevMonthKey = getPreviousMonthKey(monthKey);
-
   let totalExpectedBillsMinor = 0;
   let totalCarryInMinor = 0;
   let totalDueBillsMinor = 0;
@@ -576,8 +597,7 @@ export function computeMonthSummary(
   let overdueBillsCount = 0;
 
   for (const bill of userBills) {
-    const prevState = computeBillMonthState(bill, prevMonthKey, userPayments, null, today, overrides);
-    const state = computeBillMonthState(bill, monthKey, userPayments, prevState, today, overrides);
+    const state = computeBillStateWithCarry(bill, monthKey, userPayments, today, overrides);
 
     if (state.status !== 'completed') {
       activeBillsCount++;
@@ -689,13 +709,11 @@ export function computeGroupedMonthSheet(
   const userPayments = payments.filter((p) => p.userId === userId);
   const monthRecord = months.find((m) => m.userId === userId && m.monthKey === monthKey);
   const isClosed = monthRecord?.isClosed ?? false;
-  const prevMonthKey = getPreviousMonthKey(monthKey);
 
   // Compute BillMonthState for each bill
   const statesByBillId = new Map<string, BillMonthState>();
   for (const bill of userBills) {
-    const prevState = computeBillMonthState(bill, prevMonthKey, userPayments, null, today, overrides);
-    const currState = computeBillMonthState(bill, monthKey, userPayments, prevState, today, overrides);
+    const currState = computeBillStateWithCarry(bill, monthKey, userPayments, today, overrides);
     statesByBillId.set(bill.id, currState);
   }
 

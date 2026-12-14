@@ -89,6 +89,11 @@ export function restoreCycleBill(d: AppData, item: TrashRecord): AppData {
   };
 }
 
+/** True when the bill has another payment in the same month, so that month is already an installment. */
+export function otherPaymentInMonth(d: AppData, payment: Pick<CyclePayment, 'id' | 'billId' | 'monthKey'>): boolean {
+  return (d.cyclePayments ?? []).some((p) => p.id !== payment.id && p.billId === payment.billId && p.monthKey === payment.monthKey);
+}
+
 // Undo Paid keeps the payment (and its receipts) in Trash instead of deleting it.
 export function moveCyclePaymentToTrash(d: AppData, paymentId: string): AppData {
   const payment = d.cyclePayments?.find((p) => p.id === paymentId);
@@ -97,8 +102,9 @@ export function moveCyclePaymentToTrash(d: AppData, paymentId: string): AppData 
   const title = `${bill?.name ?? 'Bill'} - ${formatMoney(payment.amountMinor, payment.currency)}, ${payment.monthKey}`;
   return {
     ...d,
+    // The month still counts as an installment while another payment for it remains.
     cycleBills: (d.cycleBills ?? []).map((b) => (
-      b.id === payment.billId && b.installmentCount && b.completedInstallments > 0
+      b.id === payment.billId && b.installmentCount && b.completedInstallments > 0 && !otherPaymentInMonth(d, payment)
         ? { ...b, completedInstallments: b.completedInstallments - 1 }
         : b
     )),
@@ -126,7 +132,7 @@ export function restoreCyclePayment(d: AppData, item: TrashRecord): AppData {
     ...d,
     // Counts the installment again, the same way recording the payment did.
     cycleBills: (d.cycleBills ?? []).map((b) => (
-      b.id === payment.billId && b.installmentCount ? { ...b, completedInstallments: b.completedInstallments + 1 } : b
+      b.id === payment.billId && b.installmentCount && !otherPaymentInMonth(d, payment) ? { ...b, completedInstallments: b.completedInstallments + 1 } : b
     )),
     cyclePayments: [...(d.cyclePayments ?? []), payment],
     trash: d.trash.filter((x) => x.id !== item.id),
