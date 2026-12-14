@@ -64,6 +64,9 @@ export default function Settings() {
   const { data, today } = app;
   const { c } = useTheme();
   const [msg, setMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
+  const [trashError, setTrashError] = useState<{ itemId: string; text: string } | null>(null);
+  // Only while that item is still in Trash; once it is deleted for good the reason no longer applies.
+  const trashErrorText = trashError && data.trash.some((item) => item.id === trashError.itemId) ? trashError.text : null;
   const [storageMsg, setStorageMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [paste, setPaste] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
@@ -557,6 +560,8 @@ export default function Settings() {
             <Text style={[typography.body, { color: c.sub, marginBottom: 10 }]}>
               Deleted records stay here for up to 30 days. Backups and exports do not include Trash.
             </Text>
+            {/* Shown here, not in the backup section, so the reason sits next to the Restore button. */}
+            {trashErrorText ? <View style={{ marginBottom: 10 }}><Banner tone="danger" text={trashErrorText} /></View> : null}
             {data.trash.map((item) => (
               <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 10, gap: 6 }}>
                 <Text style={[typography.cardTitle, { color: c.text }]}>{item.title}</Text>
@@ -569,7 +574,7 @@ export default function Settings() {
                     size="compact"
                     label="Restore"
                     accessibilityLabel={`Restore ${item.title}`}
-                    onPress={() => { void app.restoreTrash(item.id).then((error) => error && setMsg({ tone: 'danger', text: error })); }}
+                    onPress={() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); }}
                     style={{ flex: 1 }}
                   />
                   <ConfirmButton

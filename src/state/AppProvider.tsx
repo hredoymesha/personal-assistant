@@ -9,7 +9,8 @@ import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import {
-  billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, moveCycleBillToTrash, restoreCycleBill,
+  billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
+  moveCyclePaymentToTrash, restoreCycleBill, restoreCyclePayment,
 } from '../domain/cycleBillTrash';
 import { isSampleReceipt, sampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
@@ -335,7 +336,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         case 'cycle_bill': return restoreCycleBill(d, item);
         case 'cycle_income': return d.cycleIncomes?.some((x) => x.id === item.originalId) ? d : { ...d, cycleIncomes: [...(d.cycleIncomes ?? []), record as NonNullable<AppData['cycleIncomes']>[number]], trash: d.trash.filter((x) => x.id !== item.id) };
-        case 'cycle_payment': return d.cyclePayments?.some((x) => x.id === item.originalId) ? d : { ...d, cyclePayments: [...(d.cyclePayments ?? []), record as NonNullable<AppData['cyclePayments']>[number]], trash: d.trash.filter((x) => x.id !== item.id) };
+        case 'cycle_payment': return restoreCyclePayment(d, item);
       }
     };
 
@@ -846,19 +847,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (dataRef.current.cycleMonths?.some((m) => m.monthKey === p.monthKey && m.isClosed)) {
           return 'Month is closed. Closed months are read-only to preserve financial records.';
         }
-        return mutate((curr) => {
-          const bills = (curr.cycleBills ?? []).map((b) => {
-            if (b.id === p.billId && b.installmentCount && b.completedInstallments > 0) {
-              return { ...b, completedInstallments: b.completedInstallments - 1 };
-            }
-            return b;
-          });
-          return {
-            ...curr,
-            cycleBills: bills,
-            cyclePayments: (curr.cyclePayments ?? []).filter((x) => x.id !== paymentId),
-          };
-        }, 'Payment undone', true);
+        return mutate((curr) => moveCyclePaymentToTrash(curr, paymentId), 'Payment moved to Trash', true);
       },
       addCycleIncome: async (inc) => {
         const d = dataRef.current;
@@ -1052,8 +1041,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (item.itemType === 'daily_expense' && typeof payload.sheetId === 'string' && !current.dailyExpenseSheets.some((x) => x.id === payload.sheetId)) {
           return 'Cannot restore this daily expense because its sheet is missing. Restore the sheet first.';
         }
-        if (item.itemType === 'cycle_payment' && typeof payload.billId === 'string' && !current.cycleBills?.some((x) => x.id === payload.billId)) {
-          return 'Cannot restore this payment because its bill is missing. Restore the bill first.';
+        if (item.itemType === 'cycle_payment') {
+          const blocked = cyclePaymentRestoreBlocker(current, item);
+          if (blocked) return blocked;
         }
         if (item.itemType === 'cycle_bill') {
           const blocked = cycleBillRestoreBlocker(current, item);

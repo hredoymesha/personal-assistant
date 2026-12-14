@@ -1,5 +1,6 @@
 import type { AppData, TrashRecord } from './types';
 import type { CycleBill, CycleBillOverride, CyclePayment } from './cycle';
+import { formatMoney } from './money';
 import { createTrashRecord } from './trash';
 
 // A bill goes to Trash together with its payments and month changes, because the data
@@ -84,6 +85,50 @@ export function restoreCycleBill(d: AppData, item: TrashRecord): AppData {
     cycleBills: [...(d.cycleBills ?? []), bill],
     cyclePayments: [...(d.cyclePayments ?? []), ...payments.filter((p) => !paymentIds.has(p.id))],
     cycleBillOverrides: [...(d.cycleBillOverrides ?? []), ...overrides.filter((o) => !overrideIds.has(o.id))],
+    trash: d.trash.filter((x) => x.id !== item.id),
+  };
+}
+
+// Undo Paid keeps the payment (and its receipts) in Trash instead of deleting it.
+export function moveCyclePaymentToTrash(d: AppData, paymentId: string): AppData {
+  const payment = d.cyclePayments?.find((p) => p.id === paymentId);
+  if (!payment) return d;
+  const bill = d.cycleBills?.find((b) => b.id === payment.billId);
+  const title = `${bill?.name ?? 'Bill'} - ${formatMoney(payment.amountMinor, payment.currency)}, ${payment.monthKey}`;
+  return {
+    ...d,
+    cycleBills: (d.cycleBills ?? []).map((b) => (
+      b.id === payment.billId && b.installmentCount && b.completedInstallments > 0
+        ? { ...b, completedInstallments: b.completedInstallments - 1 }
+        : b
+    )),
+    cyclePayments: (d.cyclePayments ?? []).filter((p) => p.id !== paymentId),
+    trash: [...d.trash, createTrashRecord('cycle_payment', payment, payment.id, title, payment.monthKey)],
+  };
+}
+
+/** Returns why the payment cannot come back from Trash right now, or null. */
+export function cyclePaymentRestoreBlocker(d: AppData, item: TrashRecord): string | null {
+  const payment = item.data as CyclePayment;
+  const bill = d.cycleBills?.find((b) => b.id === payment.billId);
+  if (!bill) return 'Cannot restore this payment because its bill is missing. Restore the bill first.';
+  if (bill.currency !== payment.currency) {
+    return `Cannot restore this payment because its bill now uses ${bill.currency} instead of ${payment.currency}.`;
+  }
+  const closed = closedMonthIn(d, bill.userId, [payment.monthKey]);
+  return closed ? `Cannot restore this payment because ${closed} is now closed. Reopen ${closed} first.` : null;
+}
+
+export function restoreCyclePayment(d: AppData, item: TrashRecord): AppData {
+  const payment = item.data as CyclePayment;
+  if (d.cyclePayments?.some((p) => p.id === payment.id)) return d;
+  return {
+    ...d,
+    // Counts the installment again, the same way recording the payment did.
+    cycleBills: (d.cycleBills ?? []).map((b) => (
+      b.id === payment.billId && b.installmentCount ? { ...b, completedInstallments: b.completedInstallments + 1 } : b
+    )),
+    cyclePayments: [...(d.cyclePayments ?? []), payment],
     trash: d.trash.filter((x) => x.id !== item.id),
   };
 }
