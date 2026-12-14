@@ -8,6 +8,7 @@ import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } fro
 import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
+import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailySheetTrash';
 import {
   billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
   moveCyclePaymentToTrash, restoreCycleBill, restoreCyclePayment,
@@ -286,10 +287,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...d,
       trash: [...d.trash, createTrashRecord(itemType, record, record.id, title, subtitle)],
     });
-    const withTrashRecords = (d: AppData, records: { itemType: Parameters<typeof createTrashRecord>[0]; record: { id: string }; title: string; subtitle?: string }[]): AppData => ({
-      ...d,
-      trash: [...d.trash, ...records.map((item) => createTrashRecord(item.itemType, item.record, item.record.id, item.title, item.subtitle))],
-    });
+    const withTrashRecords = (d: AppData, records: { itemType: Parameters<typeof createTrashRecord>[0]; record: { id: string }; title: string; subtitle?: string }[]): AppData => {
+      const deletedAt = new Date().toISOString();
+      return {
+        ...d,
+        trash: [...d.trash, ...records.map((item) => createTrashRecord(item.itemType, item.record, item.record.id, item.title, item.subtitle, deletedAt))],
+      };
+    };
     const restoreTrashRecord = (d: AppData, item: AppData['trash'][number]): AppData => {
       const record = item.data;
       switch (item.itemType) {
@@ -316,7 +320,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             trash: d.trash.filter((x) => x.id !== item.id),
           };
         }
-        case 'daily_expense_sheet': return d.dailyExpenseSheets.some((x) => x.id === item.originalId) ? d : { ...d, dailyExpenseSheets: [...d.dailyExpenseSheets, record as AppData['dailyExpenseSheets'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
+        case 'daily_expense_sheet': return restoreDailySheet(d, item).data;
         case 'daily_expense': return d.dailyExpenseEntries.some((x) => x.id === item.originalId) ? d : { ...d, dailyExpenseEntries: [...d.dailyExpenseEntries, record as AppData['dailyExpenseEntries'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'cycle_group': {
           if (d.cycleGroups?.some((x) => x.id === item.originalId)) return d;
@@ -1049,6 +1053,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (item.itemType === 'cycle_bill') {
           const blocked = cycleBillRestoreBlocker(current, item);
           if (blocked) return blocked;
+        }
+        if (item.itemType === 'daily_expense_sheet') {
+          return mutate((d) => restoreTrashRecord(d, item), dailySheetRestoreMessage(restoreDailySheet(current, item)), true);
         }
         return mutate((d) => restoreTrashRecord(d, item), 'Item restored from Trash', true);
       },
