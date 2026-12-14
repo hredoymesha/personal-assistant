@@ -210,6 +210,12 @@ export function computeDueDateStr(monthKey: string, dueDay: number): DateStr {
   return `${monthKey}-${d}` as DateStr;
 }
 
+/** This month's due date when it is already behind today, so a bill added now starts overdue. */
+export function dueDatePassedThisMonth(dueDay: number, today: DateStr): DateStr | null {
+  const due = computeDueDateStr(today.slice(0, 7), dueDay);
+  return due < today ? due : null;
+}
+
 /** Own-property validation for currency codes */
 export function validateCurrency(currency: unknown, custom: readonly string[] = []): Result<string> {
   if (typeof currency !== 'string' || !currency) {

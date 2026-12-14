@@ -111,7 +111,7 @@ interface Ctx {
   updateCycleGroup: (id: string, patch: { name?: string; sortOrder?: number }) => Promise<string | null>;
   deleteCycleGroup: (id: string) => Promise<string | null>;
   reorderCycleGroups: (orderedIds: string[]) => Promise<string | null>;
-  addCycleBill: (b: Omit<CycleBill, 'id' | 'createdAt' | 'completedInstallments'>) => Promise<string | null>;
+  addCycleBill: (b: Omit<CycleBill, 'id' | 'createdAt' | 'completedInstallments'>, options?: { paidThisMonth?: boolean }) => Promise<string | null>;
   updateCycleBill: (id: string, patch: Partial<CycleBill>) => Promise<string | null>;
   setCycleBillOverride: (billId: string, monthKey: string, patch: Pick<CycleBillOverride, 'expectedAmountMinor' | 'groupId' | 'group'>) => Promise<string | null>;
   deleteCycleBillOverride: (billId: string, monthKey: string) => Promise<string | null>;
@@ -701,16 +701,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         }, 'Groups reordered', true);
       },
-      addCycleBill: async (b) => {
+      addCycleBill: async (b, options) => {
+        const now = new Date();
         const rec: CycleBill = {
           ...b,
           id: newId('bill'),
           paidBy: b.paidBy ?? 'self',
           completedInstallments: 0,
-          createdAt: new Date().toISOString(),
+          createdAt: now.toISOString(),
         };
         const v = validateCycleBill(rec);
         if (!v.ok) return v.error;
+
+        // Paid before it was added: record this month's payment so the bill does not start overdue.
+        let firstPayment: CyclePayment | null = null;
+        if (options?.paidThisMonth) {
+          const monthKey = toDateStr(now).slice(0, 7);
+          if (dataRef.current.cycleMonths?.some((m) => m.monthKey === monthKey && m.isClosed)) {
+            return 'Month is closed. Closed months are read-only to preserve financial records.';
+          }
+          firstPayment = {
+            id: newId('cpay'),
+            userId: rec.userId,
+            billId: rec.id,
+            monthKey,
+            amountMinor: rec.expectedAmountMinor,
+            currency: rec.currency,
+            paidAt: now.toISOString(),
+            createdAt: now.toISOString(),
+          };
+          const paymentValidation = validateCyclePayment(firstPayment);
+          if (!paymentValidation.ok) return paymentValidation.error;
+          if (rec.installmentCount) rec.completedInstallments = 1;
+        }
 
         let newDebt: Debt | null = null;
         if (rec.paidBy && rec.paidBy !== 'self') {
@@ -731,8 +754,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return mutate((d) => ({
           ...d,
           cycleBills: [...(d.cycleBills ?? []), rec],
+          cyclePayments: firstPayment ? [...(d.cyclePayments ?? []), firstPayment] : d.cyclePayments,
           debts: newDebt ? [...d.debts, newDebt] : d.debts,
-        }), 'Bill added', true);
+        }), firstPayment ? 'Bill added and marked paid for this month' : 'Bill added', true);
       },
       updateCycleBill: async (id, patch) => {
         const currentBill = dataRef.current.cycleBills?.find((b) => b.id === id);

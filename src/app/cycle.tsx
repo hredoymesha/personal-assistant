@@ -10,6 +10,7 @@ import {
   BillFilterType,
   computeMonthSummary,
   computeGroupedMonthSheet,
+  dueDatePassedThisMonth,
   filterBillStates,
   formatMonthKey,
   getUniformCurrency,
@@ -186,6 +187,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   const [paidBy, setPaidBy] = useState<BillPaidBy>('self');
   const [payerName, setPayerName] = useState('');
   const [repayDueDate, setRepayDueDate] = useState('');
+  const [paidThisMonth, setPaidThisMonth] = useState<'' | 'paid' | 'unpaid'>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingTemplate, setLoadingTemplate] = useState(false);
@@ -267,6 +269,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     setPaidBy('self');
     setPayerName('');
     setRepayDueDate('');
+    setPaidThisMonth('');
     setFormError(null);
   }
 
@@ -311,6 +314,12 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       return;
     }
 
+    const passedDue = !editingBill && paidBy === 'self' ? dueDatePassedThisMonth(dueDay, today) : null;
+    if (passedDue && !paidThisMonth) {
+      setFormError(`This month's bill was due ${passedDue}. Choose whether it is already paid.`);
+      return;
+    }
+
     const matchedGroup = customGroups.find((g) => g.id === groupId);
     setSaving(true);
     const err = editingBill
@@ -344,7 +353,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         paidBy,
         payerName: paidBy !== 'self' && payerName.trim() ? payerName.trim() : null,
         repayDueDate: repayBy || null,
-      });
+      }, { paidThisMonth: Boolean(passedDue) && paidThisMonth === 'paid' });
     setSaving(false);
 
     if (err) {
@@ -418,6 +427,10 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       </View>
     </Card>
   ) : null;
+  const typedDueDay = parseInt(dueDayStr, 10);
+  const firstDueDatePassed = !editingBill && paidBy === 'self' && typedDueDay >= 1 && typedDueDay <= 31
+    ? dueDatePassedThisMonth(typedDueDay, today)
+    : null;
   const billForm = openNew ? (
     <Card>
       <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>{editingBill ? 'Edit Recurring Bill' : 'Add Recurring Bill'}</Text>
@@ -492,6 +505,16 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
             placeholder="YYYY-MM-DD"
           />
         </View>
+      ) : null}
+
+      {firstDueDatePassed ? (
+        <Chips<'' | 'paid' | 'unpaid'>
+          label={`This month's bill was due ${firstDueDatePassed}. Is it already paid?`}
+          options={['paid', 'unpaid']}
+          labels={{ paid: 'Yes, already paid', unpaid: 'No, still to pay' }}
+          value={paidThisMonth}
+          onChange={setPaidThisMonth}
+        />
       ) : null}
 
       {formError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{formError}</Text> : null}
