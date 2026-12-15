@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { computeBillMonthState, type CycleBill, type CyclePayment } from '../src/domain/cycle';
+import { computeBillMonthState, computeBillStateWithCarry, computeMonthSummary, isPastLastInstallment, type CycleBill, type CyclePayment } from '../src/domain/cycle';
 import { moveCyclePaymentToTrash, otherPaymentInMonth, restoreCyclePayment } from '../src/domain/cycleBillTrash';
 import type { AppData } from '../src/domain/types';
 
@@ -79,5 +79,82 @@ describe('the stored count changes once per month', () => {
   test('recording a payment counts the month only once', () => {
     const source = readFileSync(join(__dirname, '../src/state/AppProvider.tsx'), 'utf8');
     expect(source).toContain('b.installmentCount && !otherPaymentInMonth(curr, rec)');
+  });
+});
+
+describe('the total asked never goes past the agreed installments', () => {
+  const state = (monthKey: string, payments: CyclePayment[], bill: CycleBill = loan) => computeBillStateWithCarry(bill, monthKey, payments, `${monthKey}-15`);
+  const asked = (months: string[], payments: CyclePayment[], bill: CycleBill = loan) => months.map((m) => state(m, payments, bill).totalDueMinor);
+  const months = ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'];
+
+  test('all three paid together in the last month', () => {
+    const payments = [pay('2027-02', 300000)];
+    expect(asked(months, payments)).toEqual([100000, 200000, 300000, 0, 0, 0]);
+    expect(state('2027-02', payments).status).toBe('paid');
+    expect(state('2027-03', payments).status).toBe('completed');
+  });
+
+  test('nothing paid: the debt stops growing after the last installment', () => {
+    expect(asked(months, [])).toEqual([100000, 200000, 300000, 300000, 300000, 300000]);
+    expect(state('2027-05', []).status).toBe('upcoming');
+    expect(state('2027-05', []).expectedAmountMinor).toBe(0);
+  });
+
+  test('one month missed and paid late after the last installment', () => {
+    const payments = [pay('2027-01', 100000), pay('2027-02', 100000), pay('2027-03', 40000), pay('2027-04', 60000)];
+    expect(asked(months, payments)).toEqual([100000, 200000, 200000, 100000, 60000, 0]);
+    expect(state('2027-03', payments).remainingMinor).toBe(60000);
+    expect(state('2027-04', payments).status).toBe('paid');
+    expect(state('2027-05', payments).status).toBe('completed');
+  });
+
+  test('undoing a payment brings the balance back', () => {
+    const [jan, feb] = [pay('2027-01', 200000), pay('2027-02', 100000)];
+    expect(state('2027-04', [jan, feb]).status).toBe('completed');
+    expect(state('2027-04', [jan]).remainingMinor).toBe(100000);
+  });
+
+  test('a payment recorded past the last installment keeps its figures', () => {
+    const payments = [pay('2027-02', 300000), pay('2027-03', 100000)];
+    const mar = state('2027-03', payments);
+    expect([mar.expectedAmountMinor, mar.paidSelfMinor, mar.remainingMinor, mar.status]).toEqual([100000, 100000, 0, 'paid']);
+    expect(state('2027-04', payments).status).toBe('completed');
+  });
+
+  test('a paused bill with money owed can be resumed after the last installment', () => {
+    expect(state('2027-04', [], { ...loan, isPaused: true }).status).toBe('paused');
+    expect(state('2027-04', []).remainingMinor).toBe(300000);
+  });
+
+  test('a bill someone else pays ends with the last installment', () => {
+    const bill: CycleBill = { ...loan, paidBy: 'person', payerName: 'Rahim' };
+    expect(state('2027-02', [], bill).paidExternalMinor).toBe(100000);
+    expect(state('2027-03', [], bill).status).toBe('completed');
+  });
+
+  test('a changed month counts at its own amount', () => {
+    const override = { id: 'o1', userId: 'default_user', billId: loan.id, monthKey: '2027-01', expectedAmountMinor: 50000, createdAt: '2026-12-01T00:00:00.000Z' };
+    expect(computeBillStateWithCarry(loan, '2027-04', [], '2027-04-15', [override]).remainingMinor).toBe(250000);
+  });
+
+  test('one installment, a long plan and a plan across years', () => {
+    expect(asked(months.slice(0, 3), [], { ...loan, installmentCount: 1 })).toEqual([100000, 100000, 100000]);
+    expect(state('2028-11', [], { ...loan, installmentCount: 24 }).remainingMinor).toBe(2400000);
+    expect(state('2029-03', [], { ...loan, installmentCount: 24 }).remainingMinor).toBe(2400000);
+    expect(state('2027-01', [], { ...loan, installmentCount: 200000 }).expectedAmountMinor).toBe(100000);
+  });
+
+  test('a bill without an installment count still runs every month', () => {
+    expect(asked(months, [], { ...loan, installmentCount: null })).toEqual([100000, 200000, 300000, 400000, 500000, 600000]);
+  });
+
+  test('the last installment month is not past the plan, the next one is', () => {
+    expect(months.map((m) => isPastLastInstallment(loan, m))).toEqual([false, false, false, true, true, true]);
+    expect(isPastLastInstallment({ ...loan, installmentCount: null }, '2030-01')).toBe(false);
+  });
+
+  test('the month summary uses the same figures', () => {
+    const summary = computeMonthSummary('2027-04', 'default_user', [loan], [pay('2027-02', 300000)], [], [], null, '2027-04-15');
+    expect([summary.totalDueBillsMinor, summary.activeBillsCount]).toEqual([0, 0]);
   });
 });

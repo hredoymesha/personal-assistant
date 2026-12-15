@@ -32,7 +32,7 @@ Search finds tasks as you type. Finished tasks can be reopened. Deleted tasks go
 
 ## Cycle
 
-**Bills**: monthly bills such as rent, electricity or internet. Pay all of a bill or part of it; whatever is left carries into next month. **Change this month** sets a different amount or category for one month only. **Add starter categories** gives you a list of common bill groups to start from, which you can rename and reorder.
+**Bills**: monthly bills such as rent, electricity or internet. Pay all of a bill or part of it; whatever is left carries into next month. **Change this month** sets a different amount or category for one month only. A bill with an **installment count** asks for one installment a month from the month you add it; after the last one it only asks for what is still unpaid. **Add starter categories** gives you a list of common bill groups to start from, which you can rename and reorder.
 
 **Income**: what came in this month.
 

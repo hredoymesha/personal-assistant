@@ -14,6 +14,7 @@ import {
   filterBillStates,
   formatMonthKey,
   getUniformCurrency,
+  isPastLastInstallment,
   DEFAULT_CYCLE_GROUP_NAMES,
 } from '../domain/cycle';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, Screen, SectionTitle, useRevealInScreen } from '../ui/components';
@@ -382,7 +383,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     if (parsed > remainingMinor) {
       setPayError(remainingMinor === 0
         ? 'Nothing is left to pay on this bill this month.'
-        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due. If the bill really was higher this month, use "Change this month" first.`);
+        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due.${isPastLastInstallment(bill, monthKey) ? '' : ' If the bill really was higher this month, use "Change this month" first.'}`);
       return;
     }
 
@@ -405,7 +406,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     }
   }
 
-  const overridePanel = overrideBill ? (
+  const overridePanel = overrideBill && !isPastLastInstallment(overrideBill, monthKey) ? (
     <Card style={{ borderColor: c.primary, borderWidth: 1, marginTop: 12 }}>
       <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>
         Change this bill for {monthKey}
@@ -923,13 +924,15 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   onPress={() => openBillEditor(bill)}
                                 />
 
-                                <Button
-                                  kind="secondary"
-                                  label="Change this month"
-                                  accessibilityLabel={`Change ${bill.name} for this month`}
-                                  size="compact"
-                                  onPress={() => openOverride(bill)}
-                                />
+                                {!isPastLastInstallment(bill, monthKey) ? (
+                                  <Button
+                                    kind="secondary"
+                                    label="Change this month"
+                                    accessibilityLabel={`Change ${bill.name} for this month`}
+                                    size="compact"
+                                    onPress={() => openOverride(bill)}
+                                  />
+                                ) : null}
 
                                 <Button
                                   kind="secondary"

@@ -198,11 +198,23 @@ export function getPreviousMonthKey(monthKey: string): string {
   return formatMonthKey(y, m);
 }
 
+/** Whole months from one month key to another. */
+function monthsBetween(from: string, to: string): number {
+  const [fromYear, fromMonth] = from.split('-').map(Number);
+  const [toYear, toMonth] = to.split('-').map(Number);
+  return (toYear - fromYear) * 12 + (toMonth - fromMonth);
+}
+
 /** Month the bill was added, on the phone's own calendar; createdAt is stored in UTC. */
 export function billStartMonth(bill: Pick<CycleBill, 'createdAt'>): string {
   const added = new Date(bill.createdAt);
   if (!bill.createdAt.includes('T') || Number.isNaN(added.getTime())) return bill.createdAt.slice(0, 7);
   return toDateStr(added).slice(0, 7);
+}
+
+/** True once every installment month has gone by; one falls due each month from the month the bill was added. */
+export function isPastLastInstallment(bill: Pick<CycleBill, 'createdAt' | 'installmentCount'>, monthKey: string): boolean {
+  return Boolean(bill.installmentCount && bill.createdAt && monthsBetween(billStartMonth(bill), monthKey) >= bill.installmentCount);
 }
 
 /** Pure helper to compute actual due date string for a given month and dueDay */
@@ -450,12 +462,17 @@ export function computeBillMonthState(
     };
   }
 
-  // An installment is a month that got a payment, however many payments it took. Months up to the
-  // last paid one keep their real figures; bills with no payment records use the stored count.
-  const paidMonths = [...new Set(payments.filter((p) => p.billId === bill.id).map((p) => p.monthKey))].sort();
-  const installmentsDone = paidMonths.length || bill.completedInstallments;
-  const installmentsFinished = Boolean(bill.installmentCount && installmentsDone >= bill.installmentCount && monthKey > (paidMonths[paidMonths.length - 1] ?? ''));
-  if (installmentsFinished && !previousMonthState?.remainingMinor) {
+  const carryInMinor = previousMonthState ? previousMonthState.remainingMinor : 0;
+  const billPayments = payments.filter((p) => p.billId === bill.id);
+  const billPaymentsThisMonth = billPayments.filter((p) => p.monthKey === monthKey);
+  const recordedPaidMinor = sumMinor(billPaymentsThisMonth.map((p) => p.amountMinor));
+
+  // After the last installment only the unpaid balance carries on. A bill with no payment records
+  // can still be finished by its stored count.
+  const installmentsOver = isPastLastInstallment(bill, monthKey) ||
+    Boolean(bill.installmentCount && billPayments.length === 0 && bill.completedInstallments >= bill.installmentCount);
+  // A paused bill may still owe money, so it stays paused and can be resumed.
+  if (installmentsOver && !carryInMinor && !recordedPaidMinor && !bill.isPaused) {
     return {
       bill,
       monthKey,
@@ -492,16 +509,12 @@ export function computeBillMonthState(
     };
   }
 
-  // Carry in is unpaid balance from previous month
-  const carryInMinor = previousMonthState ? previousMonthState.remainingMinor : 0;
-  const expectedAmountMinor = bill.isPaused || installmentsFinished ? 0 : bill.expectedAmountMinor;
+  let expectedAmountMinor = bill.isPaused ? 0 : bill.expectedAmountMinor;
+  // Money paid beyond the balance after the last installment stays in that month's figures.
+  if (installmentsOver && !bill.isPaused) expectedAmountMinor = Math.max(0, recordedPaidMinor - carryInMinor);
   const totalDueMinor = sumMinor([expectedAmountMinor, carryInMinor]);
 
   const isExternalPaid = Boolean(bill.paidBy && bill.paidBy !== 'self');
-
-  // Payments made for this bill in this month
-  const billPaymentsThisMonth = payments.filter((p) => p.billId === bill.id && p.monthKey === monthKey);
-  const recordedPaidMinor = sumMinor(billPaymentsThisMonth.map((p) => p.amountMinor));
 
   let paidSelfMinor = 0;
   let paidExternalMinor = 0;
