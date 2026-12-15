@@ -206,7 +206,7 @@ export default function Mess() {
             ))}
             {app.data.syncedContacts.length === 0 ? <Text style={{ color: c.sub, marginBottom: 8 }}>Sync contacts in Settings, or add a name manually.</Text> : null}
             {memberError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{memberError}</Text> : null}
-            {sameNameAs && group ? (
+            {sameNameAs ? (
               <Button kind="secondary" label={`Add as ${nextFreeMemberName(app.data.messMembers, group.id, memberName)}`} onPress={() => { void createMember(true); }} style={{ marginBottom: 8 }} />
             ) : null}
             <Button label="Add member" onPress={() => { void createMember(); }} />
