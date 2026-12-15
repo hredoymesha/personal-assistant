@@ -29,7 +29,7 @@ function totals<T extends { amountMinor: number; currency: string }>(label: stri
 }
 
 const STATUS_LABELS: Record<BillStatus, string> = {
-  upcoming: 'Upcoming', due: 'Due soon', paid: 'Paid', overdue: 'Overdue', paused: 'Paused', completed: 'Completed',
+  upcoming: 'Upcoming', due: 'Due soon', paid: 'Paid', overdue: 'Overdue', paused: 'Paused', skipped: 'Skipped', completed: 'Completed',
 };
 
 function paidByLabel(bill: CycleBill): string {

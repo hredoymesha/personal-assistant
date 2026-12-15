@@ -14,6 +14,7 @@ import {
   billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
   moveCyclePaymentToTrash, otherPaymentInMonth, restoreCycleBill, restoreCyclePayment,
 } from '../domain/cycleBillTrash';
+import { closedMonthFrom, pauseBill, pauseStartMonth, resumeBill, skipBlocker, skipMonth, unskipMonth } from '../domain/cycleBillPause';
 import { isSampleReceipt, sampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
 import { cleanOrphanedRestoreStaging } from '../services/restoreRollback';
@@ -113,6 +114,10 @@ interface Ctx {
   reorderCycleGroups: (orderedIds: string[]) => Promise<string | null>;
   addCycleBill: (b: Omit<CycleBill, 'id' | 'createdAt' | 'completedInstallments'>, options?: { paidThisMonth?: boolean }) => Promise<string | null>;
   updateCycleBill: (id: string, patch: Partial<CycleBill>) => Promise<string | null>;
+  skipCycleBillMonth: (billId: string, monthKey: string) => Promise<string | null>;
+  unskipCycleBillMonth: (billId: string, monthKey: string) => Promise<string | null>;
+  pauseCycleBill: (billId: string, monthKey: string) => Promise<string | null>;
+  resumeCycleBill: (billId: string, monthKey: string) => Promise<string | null>;
   setCycleBillOverride: (billId: string, monthKey: string, patch: Pick<CycleBillOverride, 'expectedAmountMinor' | 'groupId' | 'group'>) => Promise<string | null>;
   deleteCycleBillOverride: (billId: string, monthKey: string) => Promise<string | null>;
   deleteCycleBill: (id: string, deleteLinkedDebt?: boolean) => Promise<string | null>;
@@ -284,6 +289,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const validateDailyExpenseEntry = (v: unknown, options: DailyExpenseValidationOptions) => checkDailyExpenseEntry(v, { ...options, customCurrencies: custom() });
     const upd = <K extends 'tasks' | 'expenses' | 'goals' | 'debts'>(k: K, id: string, f: (x: AppData[K][number]) => AppData[K][number]) =>
       (d: AppData): AppData => ({ ...d, [k]: (d[k] as { id: string }[]).map((x) => (x.id === id ? f(x as AppData[K][number]) : x)) });
+    /** Skip, pause and their opposites; a closed month in reach stops the change. */
+    const changeBillMonths = async (
+      billId: string, monthKey: string, onlyThisMonth: boolean,
+      change: (bill: CycleBill, d: AppData) => { bill: CycleBill; message: string } | string,
+    ): Promise<string | null> => {
+      const d = dataRef.current;
+      const bill = d.cycleBills?.find((b) => b.id === billId);
+      if (!bill) return 'Bill not found';
+      const closed = closedMonthFrom(d, bill, monthKey);
+      const result = closed && (!onlyThisMonth || closed === monthKey)
+        ? `${closed} is closed. Reopen it before changing ${bill.name}.`
+        : change(bill, d);
+      if (typeof result === 'string') { setToast({ message: result }); return result; }
+      return mutate((curr) => ({
+        ...curr,
+        cycleBills: (curr.cycleBills ?? []).map((b) => (b.id === billId ? result.bill : b)),
+      }), result.message, true);
+    };
     const withTrash = (d: AppData, itemType: Parameters<typeof createTrashRecord>[0], record: { id: string }, title: string, subtitle?: string): AppData => ({
       ...d,
       trash: [...d.trash, createTrashRecord(itemType, record, record.id, title, subtitle)],
@@ -796,6 +819,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? sync.bill : b)),
         }), sync.note ? `Bill updated. ${sync.note}` : 'Bill updated', true);
       },
+      skipCycleBillMonth: (billId, monthKey) => changeBillMonths(billId, monthKey, true, (bill, d) => (
+        skipBlocker(d, bill, monthKey) ?? { bill: skipMonth(bill, monthKey), message: `${bill.name} skipped for ${monthKey}` }
+      )),
+      unskipCycleBillMonth: (billId, monthKey) => changeBillMonths(billId, monthKey, true, (bill) => (
+        { bill: unskipMonth(bill, monthKey), message: `${bill.name} is due again in ${monthKey}` }
+      )),
+      pauseCycleBill: (billId, monthKey) => {
+        const bill = dataRef.current.cycleBills?.find((b) => b.id === billId);
+        const from = bill ? pauseStartMonth(bill, dataRef.current.cyclePayments ?? [], monthKey) : monthKey;
+        return changeBillMonths(billId, from, false, (b, d) => ({ bill: pauseBill(b, d.cyclePayments ?? [], from), message: `${b.name} paused from ${from}` }));
+      },
+      resumeCycleBill: (billId, monthKey) => changeBillMonths(billId, monthKey, false, (bill) => (
+        { bill: resumeBill(bill, monthKey), message: `${bill.name} runs again from ${monthKey}` }
+      )),
       setCycleBillOverride: async (billId, monthKey, patch) => {
         const bill = dataRef.current.cycleBills?.find((item) => item.id === billId);
         if (!bill) return 'Bill not found';

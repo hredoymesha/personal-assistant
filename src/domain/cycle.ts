@@ -15,7 +15,7 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (error: string): Result<never> => ({ ok: false, error });
 
 export type BillType = 'fixed' | 'variable';
-export type BillStatus = 'upcoming' | 'due' | 'paid' | 'overdue' | 'paused' | 'completed';
+export type BillStatus = 'upcoming' | 'due' | 'paid' | 'overdue' | 'paused' | 'skipped' | 'completed';
 export type BillPaidBy = 'self' | 'person' | 'lender' | 'credit';
 export type RepayStatus = 'unpaid' | 'partial' | 'repaid';
 
@@ -70,6 +70,10 @@ export interface CycleBill {
   payee: string;
   isVariable: boolean;
   isPaused: boolean;
+  /** First month the pause covers. */
+  pausedFrom?: string | null;
+  /** Months that cost nothing: skipped one by one, or passed while paused. */
+  skippedMonths?: string[];
   autopay: boolean;
   installmentCount?: number | null;
   completedInstallments: number;
@@ -185,6 +189,12 @@ export function formatMonthKey(year: number, month: number): string {
   return `${year}-${m}`;
 }
 
+/** Pure helper to get next month key */
+export function getNextMonthKey(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  return m === 12 ? formatMonthKey(y + 1, 1) : formatMonthKey(y, m + 1);
+}
+
 /** Pure helper to get previous month key */
 export function getPreviousMonthKey(monthKey: string): string {
   const [yearStr, monthStr] = monthKey.split('-');
@@ -212,9 +222,33 @@ export function billStartMonth(bill: Pick<CycleBill, 'createdAt'>): string {
   return toDateStr(added).slice(0, 7);
 }
 
-/** True once every installment month has gone by; one falls due each month from the month the bill was added. */
-export function isPastLastInstallment(bill: Pick<CycleBill, 'createdAt' | 'installmentCount'>, monthKey: string): boolean {
-  return Boolean(bill.installmentCount && bill.createdAt && monthsBetween(billStartMonth(bill), monthKey) >= bill.installmentCount);
+type BillMonthsOff = Pick<CycleBill, 'isPaused' | 'pausedFrom' | 'skippedMonths'>;
+
+/** True when the bill costs nothing new this month: skipped, or paused by then. */
+export function isMonthOff(bill: BillMonthsOff, monthKey: string): boolean {
+  return Boolean(bill.skippedMonths?.includes(monthKey)) || isMonthPaused(bill, monthKey);
+}
+
+export function isMonthPaused(bill: BillMonthsOff, monthKey: string): boolean {
+  return bill.isPaused && monthKey >= (bill.pausedFrom ?? '');
+}
+
+/** Months off from start up to, not including, monthKey. */
+function monthsOffBefore(bill: BillMonthsOff, start: string, monthKey: string): number {
+  const pausedFrom = bill.isPaused ? bill.pausedFrom ?? '' : monthKey;
+  const firstPaused = pausedFrom > start ? pausedFrom : start;
+  const skipped = new Set(bill.skippedMonths?.filter((key) => key >= start && key < monthKey && key < firstPaused));
+  return skipped.size + Math.max(0, monthsBetween(firstPaused, monthKey));
+}
+
+/**
+ * True once every installment month has gone by; one falls due each month from the month the bill
+ * was added. A skipped or paused month moves the plan one month on.
+ */
+export function isPastLastInstallment(bill: Pick<CycleBill, 'createdAt' | 'installmentCount'> & BillMonthsOff, monthKey: string): boolean {
+  if (!bill.installmentCount || !bill.createdAt) return false;
+  const start = billStartMonth(bill);
+  return monthsBetween(start, monthKey) - monthsOffBefore(bill, start, monthKey) >= bill.installmentCount;
 }
 
 /** Pure helper to compute actual due date string for a given month and dueDay */
@@ -285,6 +319,13 @@ export function validateCycleBill(v: unknown, custom: readonly string[] = []): R
     return fail('Bill due day must be between 1 and 31');
   }
   if (typeof b.isPaused !== 'boolean') return fail('isPaused must be boolean');
+  const isMonthKey = (key: unknown) => typeof key === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(key);
+  if (b.pausedFrom !== undefined && b.pausedFrom !== null && !isMonthKey(b.pausedFrom)) {
+    return fail('pausedFrom must be YYYY-MM or null');
+  }
+  if (b.skippedMonths !== undefined && !(Array.isArray(b.skippedMonths) && b.skippedMonths.every(isMonthKey))) {
+    return fail('skippedMonths must be a list of YYYY-MM');
+  }
   if (typeof b.completedInstallments !== 'number' || !Number.isSafeInteger(b.completedInstallments) || b.completedInstallments < 0) {
     return fail('completedInstallments must be non-negative integer');
   }
@@ -471,8 +512,7 @@ export function computeBillMonthState(
   // can still be finished by its stored count.
   const installmentsOver = isPastLastInstallment(bill, monthKey) ||
     Boolean(bill.installmentCount && billPayments.length === 0 && bill.completedInstallments >= bill.installmentCount);
-  // A paused bill may still owe money, so it stays paused and can be resumed.
-  if (installmentsOver && !carryInMinor && !recordedPaidMinor && !bill.isPaused) {
+  if (installmentsOver && !carryInMinor && !recordedPaidMinor) {
     return {
       bill,
       monthKey,
@@ -509,9 +549,9 @@ export function computeBillMonthState(
     };
   }
 
-  let expectedAmountMinor = bill.isPaused ? 0 : bill.expectedAmountMinor;
-  // Money paid beyond the balance after the last installment stays in that month's figures.
-  if (installmentsOver && !bill.isPaused) expectedAmountMinor = Math.max(0, recordedPaidMinor - carryInMinor);
+  // A month that charges nothing new still keeps any money paid in it beyond the balance.
+  const monthOff = isMonthOff(bill, monthKey);
+  const expectedAmountMinor = monthOff || installmentsOver ? Math.max(0, recordedPaidMinor - carryInMinor) : bill.expectedAmountMinor;
   const totalDueMinor = sumMinor([expectedAmountMinor, carryInMinor]);
 
   const isExternalPaid = Boolean(bill.paidBy && bill.paidBy !== 'self');
@@ -520,11 +560,7 @@ export function computeBillMonthState(
   let paidExternalMinor = 0;
   let totalPaidMinor = 0;
 
-  if (bill.isPaused) {
-    paidSelfMinor = 0;
-    paidExternalMinor = 0;
-    totalPaidMinor = 0;
-  } else if (isExternalPaid) {
+  if (isExternalPaid) {
     paidSelfMinor = recordedPaidMinor;
     paidExternalMinor = Math.max(0, totalDueMinor - recordedPaidMinor);
     totalPaidMinor = sumMinor([paidSelfMinor, paidExternalMinor]);
@@ -534,10 +570,13 @@ export function computeBillMonthState(
     totalPaidMinor = recordedPaidMinor;
   }
 
-  const remainingMinor = bill.isPaused || isExternalPaid ? 0 : Math.max(0, totalDueMinor - totalPaidMinor);
+  const remainingMinor = isExternalPaid ? 0 : Math.max(0, totalDueMinor - totalPaidMinor);
 
   let status: BillStatus;
-  if (bill.isPaused) {
+  if (monthOff && !recordedPaidMinor && !remainingMinor) {
+    status = isMonthPaused(bill, monthKey) ? 'paused' : 'skipped';
+  } else if (isMonthPaused(bill, monthKey) && remainingMinor) {
+    // Older unpaid months stay owed, without reminders while the bill is paused.
     status = 'paused';
   } else if (remainingMinor === 0 || isExternalPaid) {
     status = 'paid';

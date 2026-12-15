@@ -11,6 +11,7 @@ import {
   validateCycleMonthLockEvent,
   backfillBillGroupIds,
 } from './cycle';
+import { fillPauseStart } from './cycleBillPause';
 import type {
   AppData, Debt, Expense, Goal, MessAllocationMode, MessExpense, MessGroup, MessMeal,
   MessMember, Priority, Recurrence, Settings, SyncedContact, Task, Wallet, WalletEntry,
@@ -411,7 +412,7 @@ export function validateAppData(v: unknown): Result<AppData> {
     trash: trash.value,
     receiptAttachments: receiptAttachments.value,
     cycleGroups: cycleGroups.value,
-    cycleBills: backfillBillGroupIds(cycleBills.value, cycleGroups.value),
+    cycleBills: fillPauseStart(backfillBillGroupIds(cycleBills.value, cycleGroups.value), cyclePayments.value),
     cycleBillOverrides: cycleBillOverrides.value,
     cycleMonthLockEvents: cycleMonthLockEvents.value,
     cycleIncomes: cycleIncomes.value,

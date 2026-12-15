@@ -14,6 +14,8 @@ import {
   filterBillStates,
   formatMonthKey,
   getUniformCurrency,
+  isMonthOff,
+  isMonthPaused,
   isPastLastInstallment,
   DEFAULT_CYCLE_GROUP_NAMES,
 } from '../domain/cycle';
@@ -145,6 +147,10 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     today,
     addCycleBill,
     updateCycleBill,
+    skipCycleBillMonth,
+    unskipCycleBillMonth,
+    pauseCycleBill,
+    resumeCycleBill,
     deleteCycleBill,
     setCycleBillOverride,
     deleteCycleBillOverride,
@@ -232,6 +238,9 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       data.cycleBillOverrides ?? []
     );
   }, [monthKey, userId, data.cycleBills, data.cycleGroups, data.cyclePayments, data.cycleMonths, data.cycleBillOverrides, today]);
+
+  /** A skipped or paused month, or one after the last installment, has no amount of its own to change. */
+  const canChangeMonth = (bill: CycleBill) => !isMonthOff(bill, monthKey) && !isPastLastInstallment(bill, monthKey);
 
   function openOverride(bill: CycleBill) {
     const existing = (data.cycleBillOverrides ?? []).find((item) => item.billId === bill.id && item.monthKey === monthKey);
@@ -383,7 +392,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     if (parsed > remainingMinor) {
       setPayError(remainingMinor === 0
         ? 'Nothing is left to pay on this bill this month.'
-        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due.${isPastLastInstallment(bill, monthKey) ? '' : ' If the bill really was higher this month, use "Change this month" first.'}`);
+        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due.${canChangeMonth(bill) ? ' If the bill really was higher this month, use "Change this month" first.' : ''}`);
       return;
     }
 
@@ -406,7 +415,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     }
   }
 
-  const overridePanel = overrideBill && !isPastLastInstallment(overrideBill, monthKey) ? (
+  const overridePanel = overrideBill && canChangeMonth(overrideBill) ? (
     <Card style={{ borderColor: c.primary, borderWidth: 1, marginTop: 12 }}>
       <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>
         Change this bill for {monthKey}
@@ -840,7 +849,9 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                         const { bill, status, totalDueMinor, totalPaidMinor, remainingMinor, carryInMinor, computedDueDate } = st;
                         const isOverdue = status === 'overdue';
                         const isPaid = status === 'paid';
-                        const isPaused = status === 'paused';
+                        const paused = isMonthPaused(bill, monthKey);
+                        const skipped = !paused && isMonthOff(bill, monthKey);
+                        const pastPlan = isPastLastInstallment(bill, monthKey);
                         const isExternal = Boolean(bill.paidBy && bill.paidBy !== 'self');
                         const linkedDebt = bill.linkedDebtId ? data.debts.find((debt) => debt.id === bill.linkedDebtId) : undefined;
 
@@ -867,7 +878,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   {formatMoney(totalDueMinor, bill.currency)}
                                 </Text>
                                 <Text style={{
-                                  color: isPaid ? c.primary : isOverdue ? c.danger : isPaused ? c.sub : c.primary,
+                                  color: isPaid ? c.primary : isOverdue ? c.danger : status === 'paused' || status === 'skipped' ? c.sub : c.primary,
                                   fontSize: 12,
                                   fontWeight: '600',
                                 }}>
@@ -901,9 +912,21 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                               </View>
                             ) : null}
 
+                            {bill.isPaused && bill.pausedFrom && status !== 'completed' ? (
+                              <Text style={[typography.caption, { color: c.sub }]}>
+                                Paused from {bill.pausedFrom}. New months cost nothing until you resume.
+                              </Text>
+                            ) : null}
+
+                            {skipped && carryInMinor > 0 ? (
+                              <Text style={[typography.caption, { color: c.sub }]}>
+                                This month is skipped. Only the older unpaid money is due.
+                              </Text>
+                            ) : null}
+
                             {!isClosed && status !== 'completed' ? (
                               <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                                {!isPaid ? (
+                                {remainingMinor > 0 ? (
                                   <Button
                                     kind="primary"
                                     label="Pay - full or partial"
@@ -924,7 +947,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   onPress={() => openBillEditor(bill)}
                                 />
 
-                                {!isPastLastInstallment(bill, monthKey) ? (
+                                {canChangeMonth(bill) ? (
                                   <Button
                                     kind="secondary"
                                     label="Change this month"
@@ -934,13 +957,41 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   />
                                 ) : null}
 
-                                <Button
-                                  kind="secondary"
-                                  label={isPaused ? 'Resume' : 'Skip / Pause'}
-                                  accessibilityLabel={`${isPaused ? 'Resume' : 'Skip or pause'} ${bill.name}`}
-                                  size="compact"
-                                  onPress={() => updateCycleBill(bill.id, { isPaused: !isPaused })}
-                                />
+                                {skipped ? (
+                                  <Button
+                                    kind="secondary"
+                                    label="Undo skip"
+                                    accessibilityLabel={`Undo skip for ${bill.name}`}
+                                    size="compact"
+                                    onPress={() => unskipCycleBillMonth(bill.id, monthKey)}
+                                  />
+                                ) : !paused && !pastPlan && (isExternal || !totalPaidMinor) ? (
+                                  <Button
+                                    kind="secondary"
+                                    label="Skip this month"
+                                    accessibilityLabel={`Skip ${bill.name} this month`}
+                                    size="compact"
+                                    onPress={() => skipCycleBillMonth(bill.id, monthKey)}
+                                  />
+                                ) : null}
+
+                                {paused ? (
+                                  <Button
+                                    kind="secondary"
+                                    label="Resume"
+                                    accessibilityLabel={`Resume ${bill.name}`}
+                                    size="compact"
+                                    onPress={() => resumeCycleBill(bill.id, monthKey)}
+                                  />
+                                ) : !bill.isPaused && !pastPlan ? (
+                                  <Button
+                                    kind="secondary"
+                                    label="Pause"
+                                    accessibilityLabel={`Pause ${bill.name}`}
+                                    size="compact"
+                                    onPress={() => pauseCycleBill(bill.id, monthKey)}
+                                  />
+                                ) : null}
 
                                 {bill.linkedDebtId ? (
                                   <Button

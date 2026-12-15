@@ -1,5 +1,6 @@
 import type { AppData, TrashRecord } from './types';
-import type { CycleBill, CycleBillOverride, CyclePayment } from './cycle';
+import { computeBillStateWithCarry, type CycleBill, type CycleBillOverride, type CyclePayment } from './cycle';
+import { unskipMonth } from './cycleBillPause';
 import { formatMoney } from './money';
 import { createTrashRecord } from './trash';
 
@@ -130,10 +131,14 @@ export function restoreCyclePayment(d: AppData, item: TrashRecord): AppData {
   if (d.cyclePayments?.some((p) => p.id === payment.id)) return d;
   return {
     ...d,
-    // Counts the installment again, the same way recording the payment did.
-    cycleBills: (d.cycleBills ?? []).map((b) => (
-      b.id === payment.billId && b.installmentCount && !otherPaymentInMonth(d, payment) ? { ...b, completedInstallments: b.completedInstallments + 1 } : b
-    )),
+    cycleBills: (d.cycleBills ?? []).map((b) => {
+      if (b.id !== payment.billId) return b;
+      // The month was skipped after this payment went to Trash, so it is charged again.
+      const owed = computeBillStateWithCarry(b, payment.monthKey, d.cyclePayments ?? [], undefined, d.cycleBillOverrides).remainingMinor;
+      const bill = payment.amountMinor > owed ? unskipMonth(b, payment.monthKey) : b;
+      // Counts the installment again, the same way recording the payment did.
+      return bill.installmentCount && !otherPaymentInMonth(d, payment) ? { ...bill, completedInstallments: bill.completedInstallments + 1 } : bill;
+    }),
     cyclePayments: [...(d.cyclePayments ?? []), payment],
     trash: d.trash.filter((x) => x.id !== item.id),
   };
