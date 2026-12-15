@@ -7,6 +7,17 @@ export function toDateStr(d: Date): DateStr {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** "YYYY-MM-DD HH:MM" on the phone's clock. */
+export function toLocalStamp(d: Date): string {
+  return `${toDateStr(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** A stored UTC timestamp shown on the phone's clock. */
+export function localStampOf(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.replace('T', ' ').slice(0, 16) : toLocalStamp(d);
+}
+
 export function isValidDateStr(s: unknown): s is DateStr {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const [y, m, d] = s.split('-').map(Number);

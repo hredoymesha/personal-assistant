@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
-import { isValidDateStr } from '../domain/dates';
+import { isValidDateStr, localStampOf } from '../domain/dates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { useApp } from '../state/AppProvider';
 import {
@@ -1346,7 +1346,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
                     {event.action === 'closed' ? 'Locked' : 'Reopened'} on this device
                   </Text>
                   <Text style={[typography.caption, { color: c.sub }]}>
-                    {event.createdAt.replace('T', ' ').slice(0, 16)}
+                    {localStampOf(event.createdAt)}
                     {event.reason ? ` · ${event.reason}` : ''}
                   </Text>
                 </View>

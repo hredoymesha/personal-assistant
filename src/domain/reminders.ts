@@ -1,5 +1,5 @@
 import { billStartMonth, computeGroupedMonthSheet } from './cycle';
-import { addDays, addMonths, isValidDateStr, toDateStr, type DateStr } from './dates';
+import { addDays, addMonths, isValidDateStr, toDateStr, toLocalStamp, type DateStr } from './dates';
 import { formatMoney } from './money';
 import { activeTasks } from './summaries';
 import type { AppData, ReminderSettings, Task } from './types';
@@ -73,22 +73,17 @@ export function allReminders(data: AppData, today: DateStr): Reminder[] {
   return out.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || a.key.localeCompare(b.key));
 }
 
-function localStamp(now: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${toDateStr(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-}
-
 /** Reminders to hand to the phone's alarm system: only those still in the future. */
 export function remindersToSchedule(data: AppData, now: Date): Reminder[] {
   if (!reminderSettings(data).enabled) return [];
-  const stamp = localStamp(now);
+  const stamp = toLocalStamp(now);
   return allReminders(data, toDateStr(now)).filter((r) => `${r.date} ${r.time}` > stamp).slice(0, MAX_SCHEDULED);
 }
 
 /** Reminders whose time has come and whose item is not yet overdue, for showing inside the app. */
 export function remindersShowingNow(data: AppData, now: Date): Reminder[] {
   if (!reminderSettings(data).enabled) return [];
-  const stamp = localStamp(now);
+  const stamp = toLocalStamp(now);
   const today = toDateStr(now);
   return allReminders(data, today)
     .filter((r) => `${r.date} ${r.time}` <= stamp)
