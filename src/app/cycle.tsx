@@ -310,6 +310,12 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       return;
     }
 
+    const payer = paidBy !== 'self' ? payerName.trim() : '';
+    if (paidBy !== 'self' && !payer) {
+      setFormError('Enter the name of who pays this bill. The debt is saved under that name.');
+      return;
+    }
+
     const repayBy = paidBy !== 'self' ? repayDueDate.trim() : '';
     if (repayBy && !isValidDateStr(repayBy)) {
       setFormError('Enter the repayment due date as YYYY-MM-DD, for example 2026-12-31.');
@@ -336,7 +342,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         autopay,
         installmentCount: instCount,
         paidBy,
-        payerName: paidBy !== 'self' && payerName.trim() ? payerName.trim() : null,
+        payerName: payer || null,
         repayDueDate: repayBy || null,
       })
       : await addCycleBill({
@@ -353,7 +359,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         autopay,
         installmentCount: instCount,
         paidBy,
-        payerName: paidBy !== 'self' && payerName.trim() ? payerName.trim() : null,
+        payerName: payer || null,
         repayDueDate: repayBy || null,
       }, { paidThisMonth: Boolean(passedDue) && paidThisMonth === 'paid' });
     setSaving(false);
