@@ -1,13 +1,15 @@
-import { addDays, addMonths } from './dates';
-import type { Task } from './types';
+import { addDays, addMonths, dayOf, withDay } from './dates';
+import type { Recurrence, Task } from './types';
+
+type Repeating = Pick<Task, 'dueDate' | 'recurrence' | 'repeatDay'>;
 
 /** Next due date for a recurring task, or null when it does not recur. */
-export function nextDueDate(task: Pick<Task, 'dueDate' | 'recurrence'>): string | null {
+export function nextDueDate(task: Repeating): string | null {
   if (!task.dueDate) return null;
   switch (task.recurrence) {
     case 'daily': return addDays(task.dueDate, 1);
     case 'weekly': return addDays(task.dueDate, 7);
-    case 'monthly': return addMonths(task.dueDate, 1);
+    case 'monthly': return withDay(addMonths(task.dueDate, 1), task.repeatDay ?? dayOf(task.dueDate));
     default: return null;
   }
 }
@@ -16,8 +18,33 @@ export function nextDueDate(task: Pick<Task, 'dueDate' | 'recurrence'>): string 
  * Next due date once the task is done today. An overdue task skips the dates already missed,
  * so completing it never leaves it overdue.
  */
-export function nextDueAfter(task: Pick<Task, 'dueDate' | 'recurrence'>, today: string): string | null {
-  let next = nextDueDate(task);
-  for (let i = 0; next !== null && next <= today && i < 10_000; i++) next = nextDueDate({ ...task, dueDate: next });
+export function nextDueAfter(task: Repeating, today: string): string | null {
+  const repeatDay = task.repeatDay ?? (task.dueDate ? dayOf(task.dueDate) : null);
+  let next = nextDueDate({ ...task, repeatDay });
+  for (let i = 0; next !== null && next <= today && i < 10_000; i++) next = nextDueDate({ ...task, dueDate: next, repeatDay });
   return next;
+}
+
+/** Day to remember for a task; a later day is kept only when this month is too short for it. */
+export function repeatDayFor(dueDate: string | null, recurrence: Recurrence, chosen?: number | null): number | null {
+  if (recurrence !== 'monthly' || !dueDate) return null;
+  return chosen && withDay(dueDate, chosen) === dueDate ? chosen : dayOf(dueDate);
+}
+
+/** An older monthly task on the 28th to 30th may have been moved there by a short month. */
+export function repeatDayUnsure(task: Repeating): boolean {
+  return task.recurrence === 'monthly' && task.dueDate !== null && task.repeatDay == null && dayOf(task.dueDate) >= 28 && dayOf(task.dueDate) <= 30;
+}
+
+/** The days a monthly task due on this date could stand for: its own day up to the 31st. */
+export function repeatDayOptions(dueDate: string): number[] {
+  return [28, 29, 30, 31].filter((day) => day >= dayOf(dueDate));
+}
+
+/** Moves a repeating task to its next date, remembering the day a monthly one was set for. */
+export function movedTo(task: Repeating, next: string): Pick<Task, 'dueDate' | 'repeatDay'> {
+  if (task.recurrence !== 'monthly' || !task.dueDate) return { dueDate: next };
+  // Still unanswered, so keep asking, unless a short month would lose the day it has now.
+  if (repeatDayUnsure(task) && dayOf(next) === dayOf(task.dueDate)) return { dueDate: next };
+  return { dueDate: next, repeatDay: task.repeatDay ?? dayOf(task.dueDate) };
 }

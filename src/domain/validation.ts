@@ -60,6 +60,7 @@ export function validateTask(v: unknown): Result<Task> {
   if (!PRIORITIES.includes(v.priority as Priority)) return fail('Task priority is invalid');
   if (!str(v.category, 40)) return fail('Task category is invalid');
   if (!RECURRENCES.includes(v.recurrence as Recurrence)) return fail('Task recurrence is invalid');
+  if (v.repeatDay !== undefined && v.repeatDay !== null && !(Number.isInteger(v.repeatDay) && (v.repeatDay as number) >= 1 && (v.repeatDay as number) <= 31)) return fail('Task repeat day is invalid');
   if (typeof v.done !== 'boolean' || typeof v.sample !== 'boolean') return fail('Task flags are invalid');
   if (v.deletedAt !== null && typeof v.deletedAt !== 'string') return fail('Task deletedAt is invalid');
   if (v.originalText !== null && !str(v.originalText, 2000)) return fail('Task originalText is invalid');

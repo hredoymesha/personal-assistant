@@ -32,6 +32,8 @@ export interface Task {
   priority: Priority;
   category: string;
   recurrence: Recurrence;
+  /** Day a monthly task was set for, so a short month does not move it for good. Missing on older tasks. */
+  repeatDay?: number | null;
   done: boolean;
   /** Set when the task is deleted; kept so deletion can be undone. */
   deletedAt: string | null;

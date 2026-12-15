@@ -38,6 +38,16 @@ export function addMonths(s: DateStr, n: number): DateStr {
   return toDateStr(target);
 }
 
+export function dayOf(s: DateStr): number {
+  return Number(s.slice(8, 10));
+}
+
+/** The given day in the same month, or the month's last day when it is shorter. */
+export function withDay(s: DateStr, day: number): DateStr {
+  const [y, m] = s.split('-').map(Number);
+  return toDateStr(new Date(y, m - 1, Math.min(day, new Date(y, m, 0).getDate())));
+}
+
 export function isValidTimeStr(s: unknown): s is string {
   return typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 }

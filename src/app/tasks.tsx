@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../ui/Text';
-import { addDays, isValidDateStr, parseTimeInput } from '../domain/dates';
+import { addDays, dayOf, isValidDateStr, parseTimeInput, withDay } from '../domain/dates';
 import { countOf } from '../domain/plural';
 import { firstPage, limitFor, pageOf, showMore, withKey } from '../domain/paging';
+import { repeatDayOptions, repeatDayUnsure } from '../domain/recurrence';
 import { activeTasks, isOverdueTask } from '../domain/summaries';
 import type { Priority, Recurrence, Task } from '../domain/types';
 import { TASK_CATEGORIES } from '../domain/types';
@@ -15,6 +16,23 @@ const PRIORITIES: readonly Priority[] = ['low', 'medium', 'high'];
 const RECURRENCES: readonly Recurrence[] = ['none', 'daily', 'weekly', 'monthly'];
 const PRIORITY_LABELS: Record<Priority, string> = { low: 'Low', medium: 'Medium', high: 'High' };
 const RECURRENCE_LABELS: Record<Recurrence, string> = { none: 'None', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
+
+function repeatText(t: Task): string {
+  if (t.recurrence === 'none') return '';
+  if (t.recurrence !== 'monthly' || !t.dueDate || repeatDayUnsure(t)) return ` · repeats ${t.recurrence}`;
+  return ` · repeats monthly on day ${t.repeatDay ?? dayOf(t.dueDate)}`;
+}
+
+const DAY_LABELS: Record<string, string> = { 28: 'Day 28', 29: 'Day 29', 30: 'Day 30', 31: 'Day 31' };
+
+function RepeatDayQuestion({ dueDate, onAnswer }: { dueDate: string; onAnswer: (day: number) => void }) {
+  return (
+    <View style={{ marginTop: 8, marginBottom: -space.lg }}>
+      <Chips label="Which day should this repeat on? Shorter months use their last day." options={repeatDayOptions(dueDate).map(String)}
+        labels={DAY_LABELS} value="" onChange={(day) => onAnswer(Number(day))} />
+    </View>
+  );
+}
 
 export default function Tasks() {
   const { status, data, today, addTask, updateTask, toggleTask, deleteTask } = useApp();
@@ -28,6 +46,7 @@ export default function Tasks() {
   const [priority, setPriority] = useState<Priority>('medium');
   const [category, setCategory] = useState<string>('Personal');
   const [recurrence, setRecurrence] = useState<Recurrence>('none');
+  const [repeatDay, setRepeatDay] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -43,8 +62,20 @@ export default function Tasks() {
   function open(t?: Task) {
     setEditing(t ? t.id : 'new');
     setTitle(t?.title ?? ''); setNotes(t?.notes ?? ''); setDueDate(t?.dueDate ?? ''); setDueTime(t?.dueTime ?? '');
-    setPriority(t?.priority ?? 'medium'); setCategory(t?.category ?? 'Personal'); setRecurrence(t?.recurrence ?? 'none'); setError(null);
+    setPriority(t?.priority ?? 'medium'); setCategory(t?.category ?? 'Personal'); setRecurrence(t?.recurrence ?? 'none'); setRepeatDay(t?.repeatDay ?? null); setError(null);
   }
+
+  const original = data.tasks.find((t) => t.id === editing);
+
+  function changeDueDate(value: string) {
+    setDueDate(value);
+    setRepeatDay(original?.dueDate === value ? original.repeatDay ?? null : null);
+  }
+
+  // The last day of a short month can stand for a later day in the others.
+  const monthEndDays = recurrence === 'monthly' && isValidDateStr(dueDate) && dayOf(dueDate) < 31 && withDay(dueDate, 31) === dueDate
+    ? repeatDayOptions(dueDate) : [];
+  const unanswered = original !== undefined && original.dueDate === dueDate && repeatDayUnsure(original);
 
   async function save() {
     if (savingRef.current) return;
@@ -54,7 +85,7 @@ export default function Tasks() {
     if (dueTime.trim() && !time) return setError('Time must look like 4:15 pm or 16:15.');
     if (time && !dueDate) return setError('Add a date to use a time.');
     if (recurrence !== 'none' && !dueDate) return setError('Repeating tasks need a due date.');
-    const fields = { title: title.trim(), notes: notes.trim(), dueDate: dueDate || null, dueTime: time, priority, category, recurrence };
+    const fields = { title: title.trim(), notes: notes.trim(), dueDate: dueDate || null, dueTime: time, priority, category, recurrence, ...(repeatDay ? { repeatDay } : {}) };
     if (editing === 'new') {
       savingRef.current = true;
       setSaving(true);
@@ -104,16 +135,20 @@ export default function Tasks() {
         <Card>
           <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} />
           <Field label="Notes - optional" value={notes} onChangeText={setNotes} multiline maxLength={2000} />
-          <Field label="Due date - YYYY-MM-DD, optional" value={dueDate} onChangeText={setDueDate} keyboardType="numbers-and-punctuation" maxLength={10} />
+          <Field label="Due date - YYYY-MM-DD, optional" value={dueDate} onChangeText={changeDueDate} keyboardType="numbers-and-punctuation" maxLength={10} />
           <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-            <Button kind="secondary" label="Today" onPress={() => setDueDate(today)} />
-            <Button kind="secondary" label="Tomorrow" onPress={() => setDueDate(addDays(today, 1))} />
-            <Button kind="secondary" label="None" onPress={() => { setDueDate(''); setDueTime(''); }} />
+            <Button kind="secondary" label="Today" onPress={() => changeDueDate(today)} />
+            <Button kind="secondary" label="Tomorrow" onPress={() => changeDueDate(addDays(today, 1))} />
+            <Button kind="secondary" label="None" onPress={() => { changeDueDate(''); setDueTime(''); }} />
           </View>
           <Field label="Time, optional (for example 4:15 pm or 16:15)" value={dueTime} onChangeText={setDueTime} keyboardType="default" maxLength={8} />
           <Chips label="Priority" options={PRIORITIES} labels={PRIORITY_LABELS} value={priority} onChange={setPriority} />
           <Chips label="Category" options={TASK_CATEGORIES} value={category as (typeof TASK_CATEGORIES)[number]} onChange={setCategory} />
           <Chips label="Repeat" options={RECURRENCES} labels={RECURRENCE_LABELS} value={recurrence} onChange={setRecurrence} />
+          {monthEndDays.length ? (
+            <Chips label="Repeat on day - shorter months use their last day" options={monthEndDays.map(String)} labels={DAY_LABELS}
+              value={String(repeatDay ?? (unanswered ? '' : dayOf(dueDate)))} onChange={(day) => setRepeatDay(Number(day))} />
+          ) : null}
         </Card>
       ) : (
         <>
@@ -127,16 +162,21 @@ export default function Tasks() {
                 onPress={() => toggleTask(t.id)} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[typography.body, { fontSize: 26, lineHeight: 32, color: t.done ? c.success : c.sub }]}>{t.done ? '☑' : '☐'}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${t.title}`} onPress={() => open(t)} style={{ flex: 1, minHeight: MIN_TOUCH, justifyContent: 'center' }}>
-                <Text style={[typography.cardTitle, { color: c.text, textDecorationLine: t.done ? 'line-through' : 'none' }]}>{t.title}</Text>
-                <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>
-                  {PRIORITY_LABELS[t.priority]} · {t.category}{t.recurrence !== 'none' ? ` · repeats ${t.recurrence}` : ''}
-                </Text>
-                {/* On its own line, so a narrow screen never splits the date in two. */}
-                {t.dueDate ? (
-                  <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>Due {t.dueDate}{t.dueTime ? ` at ${t.dueTime}` : ''}</Text>
+              <View style={{ flex: 1 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${t.title}`} onPress={() => open(t)} style={{ minHeight: MIN_TOUCH, justifyContent: 'center' }}>
+                  <Text style={[typography.cardTitle, { color: c.text, textDecorationLine: t.done ? 'line-through' : 'none' }]}>{t.title}</Text>
+                  <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>
+                    {PRIORITY_LABELS[t.priority]} · {t.category}{repeatText(t)}
+                  </Text>
+                  {/* On its own line, so a narrow screen never splits the date in two. */}
+                  {t.dueDate ? (
+                    <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>Due {t.dueDate}{t.dueTime ? ` at ${t.dueTime}` : ''}</Text>
+                  ) : null}
+                </Pressable>
+                {t.dueDate && !t.done && repeatDayUnsure(t) ? (
+                  <RepeatDayQuestion dueDate={t.dueDate} onAnswer={(day) => updateTask(t.id, { dueDate: withDay(t.dueDate!, day), repeatDay: day })} />
                 ) : null}
-              </Pressable>
+              </View>
               <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={() => deleteTask(t.id)} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[typography.body, { fontSize: 20, lineHeight: 24, color: c.danger }]}>🗑</Text>
               </Pressable>

@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Platform } from 'react-native';
 import { toDateStr } from '../domain/dates';
 import { newId } from '../domain/ids';
-import { nextDueAfter } from '../domain/recurrence';
+import { movedTo, nextDueAfter, repeatDayFor } from '../domain/recurrence';
 import { currenciesInUse } from '../domain/currencyUse';
 import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } from '../domain/money';
 import { applyDebtPayment } from '../domain/debts';
@@ -49,7 +49,7 @@ import { applyUndo, createUndo } from './undo';
 import { walletIsReferenced } from '../domain/wallets';
 import { validateDailyExpenseEntry as checkDailyExpenseEntry, validateDailyExpenseField, validateDailyExpenseSheet as checkDailyExpenseSheet, type DailyExpenseValidationOptions } from '../domain/expenseSheet';
 
-export type NewTask = Pick<Task, 'title' | 'notes' | 'dueDate' | 'dueTime' | 'priority' | 'category' | 'recurrence'> & { originalText?: string | null };
+export type NewTask = Pick<Task, 'title' | 'notes' | 'dueDate' | 'dueTime' | 'priority' | 'category' | 'recurrence' | 'repeatDay'> & { originalText?: string | null };
 export type NewExpense = Pick<Expense, 'amountMinor' | 'currency' | 'category' | 'note' | 'date'> & { originalText?: string | null; walletId?: string | null };
 export type NewDailyExpenseField = Omit<DailyExpenseField, 'id'>;
 export type NewDailyExpenseSheet = Omit<DailyExpenseSheet, 'id' | 'createdAt'>;
@@ -349,7 +349,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       status, loadError, saveError, data, today, toast,
       dismissToast: () => setToast(null),
       addTask: async (t) => {
-        const rec: Task = { ...t, originalText: t.originalText ?? null, id: newId('task'), done: false, deletedAt: null, sample: false, createdAt: new Date().toISOString() };
+        const rec: Task = { ...t, repeatDay: repeatDayFor(t.dueDate, t.recurrence, t.repeatDay), originalText: t.originalText ?? null, id: newId('task'), done: false, deletedAt: null, sample: false, createdAt: new Date().toISOString() };
         const v = validateTask(rec);
         if (!v.ok) return v.error;
         return mutate((d) => ({ ...d, tasks: [...d.tasks, rec] }), 'Task added', true);
@@ -358,6 +358,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const current = dataRef.current.tasks.find((t) => t.id === id);
         if (!current) return 'Task not found';
         const updated: Task = { ...current, ...patch };
+        if (patch.repeatDay !== undefined || updated.dueDate !== current.dueDate || updated.recurrence !== current.recurrence) {
+          updated.repeatDay = repeatDayFor(updated.dueDate, updated.recurrence, patch.repeatDay);
+        }
         const v = validateTask(updated);
         if (!v.ok) return v.error;
         return mutate(upd('tasks', id, () => updated), undefined, true);
@@ -366,7 +369,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const t = dataRef.current.tasks.find((x) => x.id === id);
         if (!t) return;
         const next = !t.done ? nextDueAfter(t, toDateStr(new Date())) : null;
-        if (next) mutate(upd('tasks', id, (x) => ({ ...x, dueDate: next })), `Repeats. Next due ${next}`);
+        if (next) mutate(upd('tasks', id, (x) => ({ ...x, ...movedTo(x, next) })), `Repeats. Next due ${next}`);
         else mutate(upd('tasks', id, (x) => ({ ...x, done: !x.done })), t.done ? 'Marked not done' : 'Task completed');
       },
       deleteTask: (id) => mutate((d) => {
