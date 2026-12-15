@@ -198,6 +198,13 @@ export function getPreviousMonthKey(monthKey: string): string {
   return formatMonthKey(y, m);
 }
 
+/** Month the bill was added, on the phone's own calendar; createdAt is stored in UTC. */
+export function billStartMonth(bill: Pick<CycleBill, 'createdAt'>): string {
+  const added = new Date(bill.createdAt);
+  if (!bill.createdAt.includes('T') || Number.isNaN(added.getTime())) return bill.createdAt.slice(0, 7);
+  return toDateStr(added).slice(0, 7);
+}
+
 /** Pure helper to compute actual due date string for a given month and dueDay */
 export function computeDueDateStr(monthKey: string, dueDay: number): DateStr {
   const [yearStr, monthStr] = monthKey.split('-');
@@ -425,7 +432,7 @@ export function computeBillMonthState(
   const computedDueDate = computeDueDateStr(monthKey, bill.dueDay);
 
   // If bill was created in a future month relative to monthKey, it was not yet active
-  if (bill.createdAt && monthKey < bill.createdAt.slice(0, 7)) {
+  if (bill.createdAt && monthKey < billStartMonth(bill)) {
     return {
       bill,
       monthKey,
@@ -564,7 +571,7 @@ export function computeBillStateWithCarry(
   today: DateStr = toDateStr(new Date()),
   overrides: CycleBillOverride[] = [],
 ): BillMonthState {
-  const firstMonth = bill.createdAt ? bill.createdAt.slice(0, 7) : monthKey;
+  const firstMonth = bill.createdAt ? billStartMonth(bill) : monthKey;
   const earlier: string[] = [];
   for (let key = getPreviousMonthKey(monthKey); key >= firstMonth && earlier.length < 600; key = getPreviousMonthKey(key)) earlier.unshift(key);
   const billPayments = payments.filter((p) => p.billId === bill.id);

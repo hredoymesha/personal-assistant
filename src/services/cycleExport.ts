@@ -1,4 +1,4 @@
-import { computeGroupedMonthSheet, type BillStatus, type CycleBill } from '../domain/cycle';
+import { billStartMonth, computeGroupedMonthSheet, type BillStatus, type CycleBill } from '../domain/cycle';
 import { toDateStr, type DateStr } from '../domain/dates';
 import { csvCell as csvText, type ReceiptRow } from '../domain/expenseSheet';
 import { sumMinor, toDecimalString, totalsByCurrency } from '../domain/money';
@@ -48,7 +48,7 @@ export interface CycleMonthReport { tables: ReportTable[]; receipts: ReceiptRow[
 export function cycleMonthReport(data: AppData, monthKey: string, today: DateStr): CycleMonthReport {
   const sheet = computeGroupedMonthSheet(monthKey, USER_ID, data.cycleBills ?? [], data.cycleGroups ?? [], data.cyclePayments ?? [], data.cycleMonths ?? [], today, data.cycleBillOverrides ?? []);
   const states = sheet.groups.flatMap((group) => group.billStates.map((state) => ({ group: group.groupName, state })))
-    .filter(({ state }) => !(state.bill.createdAt && monthKey < state.bill.createdAt.slice(0, 7)))
+    .filter(({ state }) => !(state.bill.createdAt && monthKey < billStartMonth(state.bill)))
     .sort((a, b) => a.state.computedDueDate.localeCompare(b.state.computedDueDate) || a.state.bill.name.localeCompare(b.state.bill.name));
   const billNames = new Map((data.cycleBills ?? []).map((bill) => [bill.id, bill.name]));
   const payments = (data.cyclePayments ?? [])
