@@ -21,7 +21,7 @@ import {
   DEFAULT_CYCLE_GROUP_NAMES,
 } from '../domain/cycle';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, Screen, SectionTitle, useRevealInScreen } from '../ui/components';
-import { ReceiptAttachments } from '../ui/ReceiptAttachments';
+import { ReceiptAttachments, ReceiptButton } from '../ui/ReceiptAttachments';
 import { notify } from '../ui/notify';
 import { exportCycleMonth } from '../services/cycleExport';
 import { remindersUseSystemNotifications } from '../services/reminders';
@@ -942,6 +942,9 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                     closeMore(bill.id);
                                   }}
                                 />
+                              ) : null}
+                              {!isClosed && totalPaidMinor > 0 && remainingMinor <= 0 ? (
+                                <ReceiptButton recordType="cycle_bill" recordId={bill.id} name={bill.name} />
                               ) : null}
                               {canEdit && skipped ? (
                                 <Button

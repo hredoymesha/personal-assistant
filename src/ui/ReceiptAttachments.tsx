@@ -14,16 +14,11 @@ import { type as typography, useTheme } from './theme';
 
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 
-/** `part` shows only the saved files or only the attach buttons, for screens that keep them apart. */
-export function ReceiptAttachments({ recordType, recordId, part }: { recordType: ReceiptRecordType; recordId: string; part?: 'files' | 'attach' }) {
-  const { c } = useTheme();
-  const { data, addReceipt, deleteReceipt } = useApp();
+type ReceiptRecord = { recordType: ReceiptRecordType; recordId: string };
+
+function useAttachReceipt({ recordType, recordId }: ReceiptRecord) {
+  const { addReceipt } = useApp();
   const [busy, setBusy] = useState<'file' | 'camera' | null>(null);
-  const [viewing, setViewing] = useState<ReceiptAttachment | null>(null);
-  const { width, fontScale } = useWindowDimensions();
-  // On small screens or with large text the file name was cut to a few letters, so it gets its own line.
-  const stacked = width / fontScale < 380;
-  const receipts = data.receiptAttachments.filter((receipt) => receipt.recordType === recordType && receipt.recordId === recordId);
 
   async function attach(from: 'file' | 'camera') {
     if (busy) return;
@@ -48,6 +43,35 @@ export function ReceiptAttachments({ recordType, recordId, part }: { recordType:
       setBusy(null);
     }
   }
+
+  return { busy, attach };
+}
+
+/** One button for a row of actions: the camera on the phone, a file on the web. */
+export function ReceiptButton({ recordType, recordId, name }: ReceiptRecord & { name: string }) {
+  const { busy, attach } = useAttachReceipt({ recordType, recordId });
+  return (
+    <Button
+      kind="secondary"
+      label="Receipt"
+      accessibilityLabel={Platform.OS === 'web' ? `Attach a receipt to ${name}` : `Take a receipt photo for ${name}`}
+      size="compact"
+      disabled={busy !== null}
+      onPress={() => void attach(Platform.OS === 'web' ? 'file' : 'camera')}
+    />
+  );
+}
+
+/** `part` shows only the saved files or only the attach buttons, for screens that keep them apart. */
+export function ReceiptAttachments({ recordType, recordId, part }: ReceiptRecord & { part?: 'files' | 'attach' }) {
+  const { c } = useTheme();
+  const { data, deleteReceipt } = useApp();
+  const { busy, attach } = useAttachReceipt({ recordType, recordId });
+  const [viewing, setViewing] = useState<ReceiptAttachment | null>(null);
+  const { width, fontScale } = useWindowDimensions();
+  // On small screens or with large text the file name was cut to a few letters, so it gets its own line.
+  const stacked = width / fontScale < 380;
+  const receipts = data.receiptAttachments.filter((receipt) => receipt.recordType === recordType && receipt.recordId === recordId);
 
   function open(receipt: ReceiptAttachment) {
     if (isPhotoReceipt(receipt)) { setViewing(receipt); return; }
