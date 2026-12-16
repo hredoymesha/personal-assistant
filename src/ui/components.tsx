@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,7 +17,7 @@ import {
 import { Text, TextInput } from './Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MIN_TOUCH, radius, radiusSm, space, type as typography, useTheme } from './theme';
-import { useApp } from '../state/AppProvider';
+import { TOAST_MS, useApp } from '../state/AppProvider';
 
 type Reveal = (target: React.ComponentRef<typeof View> | null) => void;
 const RevealContext = createContext<Reveal>(() => {});
@@ -439,24 +441,24 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   banner: { borderWidth: 1, borderRadius: 10, padding: space.lg, marginBottom: space.lg },
+  toastArea: { position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center' },
   toast: {
-    position: 'absolute',
-    left: space.lg,
-    right: space.lg,
-    bottom: 84,
-    borderRadius: 10,
-    padding: space.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    maxWidth: 640,
-    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
     elevation: 6,
   },
-  toastBtn: { minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  toastRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingStart: 12 },
+  toastIcon: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  toastUndo: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 },
+  toastBtn: { minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+  toastTime: { height: 3, transformOrigin: 'left' },
 });
 
 /** Two-step destructive action: first press arms it (label changes), second press performs it; disarms after 5s. */
@@ -499,26 +501,61 @@ export function ConfirmButton({
   );
 }
 
+/** Empties as the time to press Undo runs out. Decoration only, so screen readers skip it. */
+function ToastTimeLeft({ color }: { color: string }) {
+  const [left] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    const run = Animated.timing(left, { toValue: 0, duration: TOAST_MS, easing: Easing.linear, useNativeDriver: Platform.OS !== 'web' });
+    run.start();
+    return () => run.stop();
+  }, [left]);
+  return (
+    <Animated.View
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      style={[s.toastTime, { backgroundColor: color, transform: [{ scaleX: left }] }]}
+    />
+  );
+}
+
 /** Rendered once in the root layout (not per screen) so the live region is announced only once. */
 export function ToastHost() {
-  const { c } = useTheme();
+  const { c, isDark } = useTheme();
   const { toast, dismissToast } = useApp();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // Counts messages, so the same text shown twice still starts a full bar.
+  const [shown, setShown] = useState({ toast, count: 0 });
+  if (shown.toast !== toast) setShown({ toast, count: shown.count + 1 });
   if (!toast) return null;
   // Sit just above the tab bar, which grows by the bottom inset on phones with on-screen navigation.
   const tabBar = (width < 420 ? 66 : 62) + insets.bottom;
+  // Every saved change can be undone; a message without Undo says something went wrong.
+  const failed = !toast.undo;
+  const tone = failed ? c.danger : c.success;
   return (
-    <View style={[s.toast, { backgroundColor: c.text, bottom: tabBar + space.sm }]} accessibilityLiveRegion="polite">
-      <Text style={{ color: c.bg, flex: 1, fontSize: 15, lineHeight: 20 }}>{toast.message}</Text>
-      {toast.undo ? (
-        <Pressable accessibilityRole="button" onPress={toast.undo} style={s.toastBtn}>
-          <Text style={{ color: c.bg, fontWeight: '700', textDecorationLine: 'underline', fontSize: 14 }}>Undo</Text>
-        </Pressable>
-      ) : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={dismissToast} style={s.toastBtn}>
-        <Text style={{ color: c.bg, fontSize: 16 }}>✕</Text>
-      </Pressable>
+    <View pointerEvents="box-none" style={[s.toastArea, { bottom: tabBar + space.sm }]}>
+      <View
+        style={[s.toast, { backgroundColor: isDark ? c.chip : c.card, borderColor: isDark ? '#64748B' : '#CBD5E1' }]}
+        accessibilityLiveRegion="polite">
+        <View style={s.toastRow}>
+          <View aria-hidden importantForAccessibility="no-hide-descendants" style={[s.toastIcon, { borderColor: tone }]}>
+            <Text maxFontSizeMultiplier={1} style={{ color: tone, fontWeight: '700', fontSize: 13, lineHeight: 18 }}>{failed ? '!' : '✓'}</Text>
+          </View>
+          <Text style={{ color: c.text, flex: 1, fontSize: 15, lineHeight: 20, paddingVertical: 4 }}>{toast.message}</Text>
+          {toast.undo ? (
+            <Pressable accessibilityRole="button" onPress={toast.undo} style={({ pressed }) => [s.toastBtn, { opacity: pressed ? 0.7 : 1 }]}>
+              <View style={[s.toastUndo, { backgroundColor: c.primary }]}>
+                <Text style={{ color: c.onPrimary, fontWeight: '700', fontSize: 14, lineHeight: 20 }}>Undo</Text>
+              </View>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={dismissToast} style={({ pressed }) => [s.toastBtn, { opacity: pressed ? 0.7 : 1 }]}>
+            <Text style={{ color: c.text, fontSize: 14 }}>✕</Text>
+          </Pressable>
+        </View>
+        <ToastTimeLeft key={shown.count} color={failed ? c.danger : c.primary} />
+      </View>
     </View>
   );
 }

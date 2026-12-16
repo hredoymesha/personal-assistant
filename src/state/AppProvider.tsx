@@ -56,6 +56,8 @@ export type NewDailyExpenseField = Omit<DailyExpenseField, 'id'>;
 export type NewDailyExpenseSheet = Omit<DailyExpenseSheet, 'id' | 'createdAt'>;
 export type NewDailyExpenseEntry = Omit<DailyExpenseEntry, 'id'>;
 
+/** How long a message stays, and so how long Undo is offered. */
+export const TOAST_MS = 8000;
 interface Toast { message: string; undo?: () => void }
 
 interface Ctx {
@@ -272,7 +274,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 8000);
+    const t = setTimeout(() => setToast(null), TOAST_MS);
     return () => clearTimeout(t);
   }, [toast]);
 
