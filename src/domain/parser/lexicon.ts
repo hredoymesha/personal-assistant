@@ -1,7 +1,7 @@
 /**
  * Word lists for the local rule-based command parser (English, Bangla script, Banglish).
  * Matching is case-insensitive and Unicode-aware. Bangla terms may carry suffixes
- * (খরচটা, খরচের), Latin terms may not. This is a fixed vocabulary, not a language model.
+ * (খরচটা, খরচের), Latin terms may not.
  */
 export const LETTER = '\\p{L}\\p{M}\\p{N}';
 const BANGLA = /[ঀ-৿]/;
@@ -64,6 +64,40 @@ export const CURRENCY_WORDS: Record<string, string[]> = {
   CAD: ['cad'],
 };
 export const CURRENCY_SYMBOLS: Record<string, string> = { '৳': 'BDT', $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR' };
+
+/** Words that multiply the number in front of them: ২ হাজার, 5 sho, 1.5 lakh. */
+export const SCALE_WORDS: [number, string[]][] = [
+  [100, ['hundred', 'sho', 'shoto', 'শ', 'শো', 'শত']],
+  [1000, ['thousand', 'k', 'hajar', 'hazar', 'ajar', 'হাজার', 'আজার', 'হাযার']],
+  [100000, ['lakh', 'lakhs', 'lac', 'লাখ', 'লক্ষ']],
+  [10000000, ['crore', 'koti', 'কোটি']],
+];
+/** সাড়ে ৩ হাজার is 3500. */
+export const HALF_WORDS: [number, string[]][] = [[0.5, ['সাড়ে', 'sare', 'saare']], [-0.25, ['পৌনে', 'poune']], [0.25, ['সোয়া', 'soya']]];
+/** Often typed for সাড়ে, but also "my share" and "on fertiliser". */
+export const MAYBE_HALF_WORDS = ['share', 'সারে'];
+export const SUBUNIT_WORDS = ['paisa', 'poisa', 'poisha', 'cents', 'cent', 'পয়সা'];
+export const EACH_WORDS = ['each', 'apiece', 'protita', 'protiti', 'proti', 'প্রতিটা', 'প্রতিটি', 'প্রতি'];
+
+/** A number followed by one of these is a quantity, not money. */
+export const UNIT_WORDS = [
+  'ta', 'ti', 'kg', 'kgs', 'kilo', 'kilos', 'gram', 'grams', 'gm', 'liter', 'liters', 'litre', 'litres', 'ml', 'km', 'gb', 'mb',
+  'jon', 'people', 'persons', 'person', 'friends', 'pc', 'pcs', 'piece', 'pieces', 'dozen', 'hali', 'packet', 'packets', 'cup', 'cups', 'plate', 'plates',
+  'bottle', 'bottles', 'bag', 'bags', 'box', 'boxes', 'ticket', 'tickets', 'pair', 'pairs', 'times', 'bar', 'percent',
+  'days', 'day', 'din', 'week', 'weeks', 'months', 'month', 'mas', 'year', 'years', 'hours', 'hour', 'minutes', 'minute', 'min', 'tarikh', 'am', 'pm',
+  'টা', 'টি', 'কেজি', 'কিলো', 'গ্রাম', 'লিটার', 'জন', 'পিস', 'ডজন', 'হালি', 'প্যাকেট', 'কাপ', 'প্লেট', 'বোতল', 'ব্যাগ', 'টিকিট', 'জোড়া', 'বার',
+  'দিন', 'সপ্তাহ', 'মাস', 'বছর', 'ঘণ্টা', 'ঘন্টা', 'মিনিট', 'তারিখ',
+];
+export const MONTH_WORDS = [
+  'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
+  'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+  'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর',
+];
+/** A number after one of these is a label: room 12, road 27. */
+export const PLACE_WORDS = ['number', 'room', 'road', 'house', 'flat', 'sector', 'block', 'table', 'level', 'floor', 'class', 'নম্বর', 'নাম্বার', 'রোড', 'বাসা', 'রুম', 'সেক্টর'];
+export const JOIN_WORDS = ['and', 'or', 'to', 'then', 'plus', 'ar', 'aar', 'r', 'ebong', 'theke', 'ba', 'tarpor', 'আর', 'এবং', 'ও', 'থেকে', 'বা', 'তারপর'];
+/** Said when correcting the previous words: "500 taka, sorry 600". */
+export const ASIDE_WORDS = ['no', 'na', 'oh', 'sorry', 'wait', 'actually', 'i mean', 'rather', 'mane', 'vul', 'bhul', 'thuri', 'না', 'সরি', 'মানে', 'ভুল', 'থুড়ি'];
 
 export const DATE_WORDS = {
   today: ['today', 'tonight', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],

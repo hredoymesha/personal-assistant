@@ -1,0 +1,220 @@
+import {
+  ASIDE_WORDS, CURRENCY_SYMBOLS, CURRENCY_WORDS, EACH_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
+  JOIN_WORDS, LETTER, MAYBE_HALF_WORDS, MONTH_WORDS, PLACE_WORDS, SCALE_WORDS, SUBUNIT_WORDS, UNIT_WORDS, alt, escapeRe,
+} from './lexicon';
+import type { Scan } from './scan';
+
+export interface AmountChoice { amountText: string; currency: string | null }
+export interface AmountOut extends AmountChoice {
+  question?: string;
+  /** Amounts worth offering as buttons, most likely first. */
+  choices: AmountChoice[];
+}
+
+const L = LETTER;
+/** 250 | 1,250.50 | 1,50,000 */
+const NUM = '(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,2}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
+const NUM_END = `(?![${L}:]|[.,]\\d)`;
+const MAX_CHOICES = 4;
+const toNumber = (s: string) => Number(s.replace(/,/g, ''));
+/** Two decimals at most, without float noise: 1.2 lakh is exactly 120000. */
+const toText = (n: number) => String(Math.round(n * 100) / 100);
+
+// ---------- currency next to a number ----------
+const CUR_BY_WORD = new Map<string, string>();
+for (const [code, ws] of Object.entries(CURRENCY_WORDS)) for (const w of ws) CUR_BY_WORD.set(w.normalize('NFC').toLowerCase(), code);
+const CUR_WORDS = [...CUR_BY_WORD.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|');
+const SYMS = Object.keys(CURRENCY_SYMBOLS).map(escapeRe).join('');
+const AMOUNT_RE = new RegExp(
+  `(?<![${L}.,])(-\\s*)?(${NUM})\\s*(?:(${CUR_WORDS})(?![${L}])|([${SYMS}]))` + // 250 taka | 250৳
+  `|([${SYMS}])\\s*(-\\s*)?(${NUM})(?![${L}.,])` + // ৳250
+  `|(?<![${L}])(${CUR_WORDS})\\s+(-\\s*)?(${NUM})(?![${L}.,])`, // tk 250
+  'giu',
+);
+const SPACED_RE = new RegExp(`(?<![${L}.,])\\d{1,2}(?: \\d{3})+(?=\\s*(?:(?:${CUR_WORDS})(?![${L}])|[${SYMS}]))`, 'iu');
+
+// Custom currencies are only matched as written codes ("5 kwd", "KWD 5"), never guessed.
+function customAmountRe(codes: readonly string[]): RegExp | null {
+  if (!codes.length) return null;
+  const body = codes.map(escapeRe).join('|');
+  return new RegExp(
+    `(?<![${L}.,])(-\\s*)?(${NUM})\\s*(${body})(?![${L}])` +
+    `|(?<![${L}])(${body})\\s+(-\\s*)?(${NUM})(?![${L}.,])`,
+    'giu',
+  );
+}
+
+// ---------- 2 thousand 500, ২ হাজার, 5 taka 50 poisha ----------
+const SCALE_BY_WORD = new Map<string, number>();
+for (const [value, ws] of SCALE_WORDS) for (const w of ws) SCALE_BY_WORD.set(w.normalize('NFC').toLowerCase(), value);
+const scaleOf = (w: string) => SCALE_BY_WORD.get(w.normalize('NFC').toLowerCase())!;
+const SCALE_BODY = [...SCALE_BY_WORD.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|');
+const CASE_END = '(?:ের|র|ে)?';
+const PART = `${NUM}\\s*(?:${SCALE_BODY})${CASE_END}(?![${L}])`;
+const MAYBE_HALF_RE = new RegExp(`${alt(MAYBE_HALF_WORDS)}\\s*$`, 'iu');
+const HALVES = Object.fromEntries(HALF_WORDS.flatMap(([v, ws]) => ws.map((w) => [w.normalize('NFC'), v])));
+const HALF_BODY = Object.keys(HALVES).map(escapeRe).join('|');
+const SCALED_RE = new RegExp(
+  `(?<![${L}.,])(?:(${HALF_BODY})\\s+)?(${PART}(?:\\s+(?:and\\s+)?${PART})*)(?:\\s+(?:and\\s+)?(${NUM})${NUM_END})?`, 'giu',
+);
+const HALF_LEFT_RE = new RegExp(`(?<![${L}])(${HALF_BODY})\\s+[¤\\d]`, 'iu');
+const RANGE_RE = new RegExp(`(?<![${L}.,])(\\d+(?:\\.\\d+)?)(\\s*[-–]\\s*|\\s+(?:to|or|theke|ba|থেকে|বা)\\s+)(?=(\\d+(?:\\.\\d+)?)\\s*(${SCALE_BODY})(?![${L}]))`, 'giu');
+/** "1 lakh" left over after the digits were read: part of the amount is still in words. */
+const WORD_SCALE_RE = new RegExp(
+  `(?<![${L}])(?:এক|দুই|দু|তিন|চার|পাঁচ|পাচ|ছয়|ছ|সাত|আট|নয়|ek|dui|tin|char|pach|panch|choy|sat|at|noy)?(?:${[...SCALE_BY_WORD.keys()].filter((w) => w !== 'k').map(escapeRe).join('|')})${CASE_END}(?![${L}])`.normalize('NFC'), 'iu',
+);
+const SUBUNIT = alt(SUBUNIT_WORDS).replace(`(?<![${L}])`, '');
+const ENDS_AMOUNT = new RegExp(`^\\s*(?:$|[,${SYMS}]|(?:${CUR_WORDS})(?![${L}])|${alt(EXPENSE_WORDS, true)})`, 'iu');
+
+function joinSubunits(s: string): string {
+  return s
+    .replace(new RegExp(`(?<![${L}.,])(\\d+)\\s*(${CUR_WORDS})\\s+(\\d{1,2})\\s*${SUBUNIT}`, 'giu'), (_m, whole, cur, part) => `${whole}.${part.padStart(2, '0')} ${cur}`)
+    .replace(new RegExp(`(?<![${L}.,])(\\d{1,2})\\s*${SUBUNIT}`, 'giu'), (_m, part) => `0.${part.padStart(2, '0')}`);
+}
+
+function readScaled(half: string | undefined, body: string): number | null {
+  const parts = [...body.matchAll(new RegExp(`(${NUM})\\s*(${SCALE_BODY})`, 'giu'))];
+  let total = 0, last = Infinity;
+  for (const [i, m] of parts.entries()) {
+    const scale = scaleOf(m[2]);
+    const n = toNumber(m[1]) + (i === 0 && half ? HALVES[half.toLowerCase()] : 0);
+    if (n >= (scale === 100 ? 100 : 1000) || n * scale >= last) return null;
+    if (parts.length > 1 && !Number.isInteger(n)) return null;
+    total += n * scale;
+    last = scale;
+  }
+  return total;
+}
+
+/** Writes "2 thousand 500" as 2500. `maybe` holds a reading that fits but is not certain. */
+function expandScales(s: string): { text: string; maybe: string[] } {
+  const maybe: string[] = [];
+  const even = s.replace(RANGE_RE, (m, a, sep, b, scale) => (
+    Number(a) < Number(b) ? toText(Number(a) * scaleOf(scale)) + sep : m
+  ));
+  const text = even.replace(SCALED_RE, (m, half, body, tail, at: number) => {
+    const total = readScaled(half, body);
+    if (total === null) return m;
+    if (MAYBE_HALF_RE.test(even.slice(0, at))) maybe.push(toText(total + readScaled(undefined, body.replace(/^[\d.,]+/, '1'))! / 2));
+    if (!tail) return toText(total);
+    const n = toNumber(tail), rest = even.slice(at + m.length);
+    const smallest = Math.min(...[...body.matchAll(new RegExp(SCALE_BODY, 'giu'))].map((x) => scaleOf(x[0])));
+    if (half || n >= smallest || !Number.isInteger(total)) return `${toText(total)} ${tail}`;
+    if (ENDS_AMOUNT.test(rest)) return toText(total + n);
+    maybe.push(toText(total + n));
+    return `${toText(total)} ${tail}`;
+  });
+  return { text, maybe };
+}
+
+// ---------- numbers that stand alone ----------
+const MARK = '¤';
+const UNIT = alt(UNIT_WORDS).replace(`(?<![${L}])`, '');
+const NUMBER_RE = new RegExp(`(?<![${L}.,:])((?<!\\d)(?<!\\d\\s)-\\s*)?(${NUM})(?:${NUM_END}|(?=${UNIT}))`, 'giu');
+const word = (ws: string[], prefix = false) => new RegExp(`^${alt(ws, prefix)}$`, 'iu');
+const UNIT_RE = new RegExp(`^(?:%|${alt(UNIT_WORDS, true)})`, 'iu');
+const RANGE_JOIN_RE = new RegExp(`([\\d${MARK}])\\s*(?:to|or|theke|ba|থেকে|বা)\\s*(?=[\\d${MARK}])`, 'giu');
+const MONTH_RE = word(MONTH_WORDS, true), PLACE_RE = word(PLACE_WORDS, true), JOIN_RE = word(JOIN_WORDS), ASIDE_RE = word(ASIDE_WORDS);
+const PAID_RE = word(EXPENSE_WORDS.filter((w) => w !== 'bought'), true), CATEGORY_RE = word(Object.values(EXPENSE_CATEGORY_WORDS).flat());
+const VERB_RE = word([...EXPENSE_WORDS, ...FILLER_WORDS], true);
+
+type Role = 'measure' | 'count' | 'amount';
+interface Spare { raw: string; text: string; role: Role; at: number }
+
+/**
+ * What a number without a currency is doing in the sentence. "2 kg" and "room 12" are measures,
+ * "2 shirts" is a count, and "bus 20 and ..." or "sorry 600" may be money.
+ */
+function roleOf(value: number, prev: string, next: string): Role {
+  if (UNIT_RE.test(next) || PLACE_RE.test(prev) || (value <= 31 && (MONTH_RE.test(next) || MONTH_RE.test(prev)))) return 'measure';
+  if (!next || /^[,/–-]/.test(next) || next.startsWith(MARK) || /^\d/.test(next) || JOIN_RE.test(next) || ASIDE_RE.test(next) || ASIDE_RE.test(prev)) return 'amount';
+  if (value > 12 && (PAID_RE.test(prev) || CATEGORY_RE.test(next))) return 'amount'; // "paid 500 rent, 20 taka bus"
+  if (!prev || VERB_RE.test(prev) || (EDGE_STOPWORDS.has(prev.toLowerCase()) && !JOIN_RE.test(prev))) return 'count';
+  if (prev === MARK || prev === ',' || JOIN_RE.test(prev)) return value > 12 ? 'amount' : 'count';
+  return 'amount';
+}
+
+function spareNumbers(s: string): Spare[] {
+  return [...s.matchAll(NUMBER_RE)].flatMap((m) => {
+    const before = s.slice(0, m.index), after = s.slice(m.index + m[0].length).trimStart();
+    if (/^0\d{6,}$/.test(m[2])) return []; // a phone number
+    if (/^\d{1,2}$/.test(m[2]) && (/^\/\d{1,2}(?:\/\d{2,4})?(?!\d)/.test(after) || /(?<!\d)\d{1,2}\/$/.test(before))) return []; // 12/10
+    const prev = before.trimEnd().match(/[^\s,]+$|,$/)?.[0] ?? '';
+    const next = after.match(/^(?:[,/–-]|[^\s,]+)/)?.[0] ?? '';
+    const text = (m[1] ? '-' : '') + m[2].replace(/,/g, '');
+    return [{ raw: m[0].trim(), text, role: roleOf(toNumber(m[2]), prev, next), at: m.index }];
+  });
+}
+
+const ASIDE_NUMBER_RE = new RegExp(`(?:${alt(ASIDE_WORDS)}[\\s,]*)+(?:(?:it|was|is|make)\\s+)*(?=-?${NUM}|${MARK})`, 'giu');
+const PART_OF_RE = new RegExp(
+  `(?:(?<![${L}])(?:half|ordhek|অর্ধেক)|%)\\s+(?:of\\s+)?(?:the\\s+)?${MARK}|${MARK}\\s+(?:er\\s+)?(?:ordhek|অর্ধেক)`.normalize('NFC'), 'iu',
+);
+const PRICE_EACH_RE = new RegExp(`${alt(EACH_WORDS)}|${MARK}\\s*(?:per|kore|করে)(?![${L}])`, 'iu');
+
+export function extractAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
+  const spaced = st.rest.match(SPACED_RE)?.[0];
+  const { text, maybe } = expandScales(joinSubunits(st.rest));
+  const written: (AmountChoice & { raw: string })[] = [];
+  const keep = (raw: string, neg: string | undefined, num: string, currency: string | null) => {
+    written.push({ raw: raw.trim(), amountText: (neg ? '-' : '') + num.replace(/,/g, ''), currency });
+    return ` ${MARK} `;
+  };
+  let rest = text.replace(AMOUNT_RE, (m, n1, v1, w1, s1, s2, n2, v2, w2, n3, v3) => keep(
+    m, n1 ?? n2 ?? n3, v1 ?? v2 ?? v3,
+    CUR_BY_WORD.get((w1 ?? w2 ?? '').normalize('NFC').toLowerCase()) ?? CURRENCY_SYMBOLS[s1 ?? s2 ?? ''] ?? null,
+  ));
+  const customRe = customAmountRe(customCurrencies);
+  if (customRe) rest = rest.replace(customRe, (m, n1, v1, c1, c2, n2, v2) => keep(m, n1 ?? n2, v1 ?? v2, (c1 ?? c2).toUpperCase()));
+
+  const spare = spareNumbers(rest);
+  const shared = new Set(written.map((w) => w.currency)).size === 1 ? written[0].currency : null;
+  const plain = spare.filter((n) => (written.length ? n.role === 'amount' : n.role !== 'measure'));
+  const marks = [...rest.matchAll(new RegExp(MARK, 'g'))].map((m) => m.index);
+  const all = [
+    ...written.map((w, i) => ({ ...w, at: marks[i] })),
+    ...plain.map((n) => ({ raw: n.raw, amountText: n.text, currency: shared, at: n.at })),
+  ].sort((a, b) => a.at - b.at);
+  const offer = (texts: string[]): AmountChoice[] => {
+    const known = all.map(({ amountText, currency }) => ({ amountText, currency }));
+    const list = [...texts.map((amountText) => ({ amountText, currency: shared })), ...known];
+    return list.filter((x, i) => list.findIndex((y) => y.amountText === x.amountText && y.currency === x.currency) === i).slice(0, MAX_CHOICES);
+  };
+
+  const corrected = new RegExp(alt(ASIDE_WORDS), 'iu').test(rest);
+  st.rest = plain.reduce((s, n) => s.replace(new RegExp(`(?<![${L}.,])${escapeRe(n.raw)}${NUM_END}`, 'u'), ' '), rest.replace(ASIDE_NUMBER_RE, ' ').replace(RANGE_JOIN_RE, '$1 ')).replaceAll(MARK, ' ');
+
+  if (!all.length) return { amountText: '', currency: null, question: 'No amount was found.', choices: [] };
+  const left = rest.match(WORD_SCALE_RE)?.[0] ?? rest.match(HALF_LEFT_RE)?.[1];
+  if (left) return { amountText: '', currency: shared, question: `Part of the amount is in words ("${left}"). Enter it in digits.`, choices: [] };
+  if (all.length > 1) {
+    const choices = offer([...maybe, ...(spaced ? [spaced.replace(/ /g, '')] : [])]);
+    const found = all.map((x) => x.raw).join(', ');
+    return {
+      amountText: '', currency: shared, choices: corrected ? choices.reverse() : choices,
+      question: written.length
+        ? `More than one amount was found (${found}). Pick the one to save.`
+        : `More than one number was found (${found}). Pick the amount to save.`,
+    };
+  }
+
+  const only = all[0];
+  if (maybe.length) return { amountText: '', currency: only.currency, question: 'The amount can be read two ways. Pick the right one.', choices: offer(maybe).reverse() };
+  const line = written.length ? rest : rest.replace(only.raw, MARK);
+  const between = written.length ? null : line.match(new RegExp(`${MARK}\\s+([^\\s,\\d]+)\\s+(${CUR_WORDS})(?![${L}])`, 'iu'));
+  if (between) { // "2 hajr taka" must not become 2
+    return { amountText: '', currency: CUR_BY_WORD.get(between[2].normalize('NFC').toLowerCase()) ?? null, question: `"${only.raw} ${between[1]}" is not clear. Enter the amount in digits.`, choices: [] };
+  }
+  if (PART_OF_RE.test(line)) {
+    return { amountText: '', currency: only.currency, question: `This is only part of ${only.raw}. Enter the amount you spent.`, choices: [] };
+  }
+  if (PRICE_EACH_RE.test(line)) {
+    const counts = spare.filter((n) => n.text !== only.amountText && /^\d{1,3}$/.test(n.text) && Number(n.text) > 1);
+    const total = counts.length === 1 ? [toText(Number(only.amountText) * Number(counts[0].text))] : [];
+    return { amountText: '', currency: only.currency, question: `${only.raw} looks like the price of one. Pick or enter the total.`, choices: offer(total) };
+  }
+  return {
+    amountText: only.amountText, currency: only.currency, choices: [],
+    question: written.length ? undefined : 'No currency was written next to the amount. Choose one.',
+  };
+}

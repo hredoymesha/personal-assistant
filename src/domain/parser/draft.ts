@@ -36,7 +36,7 @@ export function checkDraft(d: CommandDraft, today: string, customCurrencies: rea
   // An unresolved ambiguity on an OPTIONAL field must still surface; otherwise it would be dropped silently.
   // (The UI clears a field's question once the user edits that field.)
   if (d.date === null && d.questions.date) issues.date = d.questions.date;
-  if (d.time === null && d.questions.time) issues.time = d.questions.time;
+  if (d.kind !== 'expense' && d.time === null && d.questions.time) issues.time = d.questions.time;
   if (d.date !== null && !isValidDateStr(d.date)) issues.date = 'Use a real date like 2026-10-31.';
   if (d.time !== null && !isValidTimeStr(d.time)) issues.time = 'Use 24-hour time like 17:30.';
   if (d.time !== null && d.date === null) issues.time = 'A time needs a date.';

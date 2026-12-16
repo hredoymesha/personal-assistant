@@ -1,9 +1,12 @@
 import { addDays, isValidDateStr } from '../dates';
 import { normalizeDigits } from '../money';
+import { extractAmount, type AmountChoice, type AmountOut } from './amount';
+import { kindDoubt } from './doubt';
 import {
-  CURRENCY_SYMBOLS, CURRENCY_WORDS, DATE_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS,
-  LETTER, PERIOD_WORDS, REMINDER_WORDS, TASK_WORDS, WEEKDAYS, alt, escapeRe, rx, rxAll, type Period,
+  DATE_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS,
+  LETTER, PERIOD_WORDS, REMINDER_WORDS, TASK_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
 } from './lexicon';
+import { take, takeAll, type Scan } from './scan';
 
 export type CommandKind = 'expense' | 'task' | 'reminder';
 export type DraftField = 'kind' | 'title' | 'amount' | 'currency' | 'date' | 'time' | 'category';
@@ -12,9 +15,11 @@ export type DraftField = 'kind' | 'title' | 'amount' | 'currency' | 'date' | 'ti
 export interface CommandDraft {
   original: string;
   kind: CommandKind | null;
+  /** One candidate with no `kind` means "it reads like this, but check with the user". */
   candidates: CommandKind[];
   title: string;
   amountText: string;
+  amountChoices: AmountChoice[];
   currency: string | null;
   date: string | null;
   time: string | null;
@@ -31,7 +36,6 @@ export const MAX_COMMAND_LENGTH = 500;
 export const SUPPORTED_HELP = 'Try "I spent 120 taka on transport yesterday", "Remind me to pay the bill tomorrow" or "Add a task to buy groceries".';
 
 const L = LETTER;
-const NUM = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
 
 function normalizeInput(s: string): string {
   return normalizeDigits(s.normalize('NFC'))
@@ -41,19 +45,6 @@ function normalizeInput(s: string): string {
     .replace(/\.(?=\s|$)/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-interface St { rest: string }
-function take(st: St, re: RegExp): RegExpMatchArray | null {
-  const m = st.rest.match(re);
-  if (!m || m.index === undefined) return null;
-  st.rest = st.rest.slice(0, m.index) + ' ' + st.rest.slice(m.index + m[0].length);
-  return m;
-}
-function takeAll(st: St, re: RegExp): RegExpMatchArray[] {
-  const ms = [...st.rest.matchAll(re)];
-  if (ms.length) st.rest = st.rest.replace(re, ' ');
-  return ms;
 }
 
 // ---------- time ----------
@@ -68,12 +59,25 @@ function periodHour(h: number, p: Period): number | null {
 }
 const hhmm = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 const PERIOD_ALT = Object.values(PERIOD_WORDS).flat();
+const PERIOD_BODY = alt(PERIOD_ALT).replace(`(?<![${L}])`, '');
+const CLOCK = '\\d{1,2}(?:[:.][0-5]\\d)?';
+/** "half past 8 pm", "7 ta 15 te", "রাত বারোটায়": reading only the hour would set the wrong time. */
+const SPLIT_TIME_RE = new RegExp(
+  `(?<![${L}])(?:at\\s+)?(?:half\\s+past|quarter\\s+(?:past|to))\\s+${CLOCK}(?:\\s*(?:am|pm))?(?![${L}])` +
+  `|(?<![${L}])(?:${PERIOD_BODY}\\s*)?(?:সাড়ে|পৌনে|সোয়া|sare|saare|poune|soya)\\s+${CLOCK}\\s*(?:টায়|টার|টা|tay|ta)(?![${L}])`.normalize('NFC') +
+  `|(?<![${L}])(?:${PERIOD_BODY}\\s*)?${CLOCK}\\s*(?:টায়|টা|tay|ta)\\s+\\d{1,2}\\s*(?:মিনিটে|মিনিট|minute|min|te|e)(?![${L}])`.normalize('NFC') +
+  `|(?<![${L}])${PERIOD_BODY}\\s+[\\p{L}\\p{M}]+(?:টায়|tay)(?![${L}])`.normalize('NFC'),
+  'iu',
+);
+const MIDNIGHT_RE = new RegExp(`${alt(PERIOD_WORDS.night)}\\s*(?:12|baro|বারো)`, 'iu');
 const periodOf = (w: string): Period =>
   (Object.entries(PERIOD_WORDS).find(([, ws]) => ws.some((x) => x.normalize('NFC').toLowerCase() === w.normalize('NFC').toLowerCase()))![0]) as Period;
 
-function extractTime(st: St): { time: string | null; question?: string } {
+function extractTime(st: Scan, isExpense: boolean): { time: string | null; question?: string } {
   const found: (string | { q: string })[] = [];
   const at = `(?:(?<![${L}])at\\s+)?`;
+  const split = take(st, SPLIT_TIME_RE);
+  if (split) found.push({ q: `"${split[0].trim()}" - write the time in digits, like 20:30 or 8:30 pm.` });
   for (const m of takeAll(st, new RegExp(`${at}(?<![${L}\\d:.])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*(am|pm)(?![${L}])`, 'giu'))) {
     const h = Number(m[1]), mm = Number(m[2] ?? 0);
     if (h < 1 || h > 12) found.push({ q: `"${m[0].trim()}" is not a valid 12-hour time.` });
@@ -86,8 +90,8 @@ function extractTime(st: St): { time: string | null; question?: string } {
   for (const m of takeAll(st, new RegExp(`(?<![${L}])at\\s+([01]?\\d|2[0-3])\\.([0-5]\\d)(?![\\d:.])`, 'giu'))) {
     found.push(hhmm(Number(m[1]), Number(m[2])));
   }
-  const pre = alt(PERIOD_ALT);
-  for (const m of takeAll(st, new RegExp(`(?:(${pre.slice(pre.indexOf('(?:'))})\\s*)?(?<![\\d:.,])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*(?:টায়|টার|টা|tay|tae|ta)(?![${L}])`, 'giu'))) {
+  const part = `(?:(${PERIOD_BODY})\\s*)${isExpense ? '' : '?'}`; // "2 ta shirt" in an expense is a count
+  for (const m of takeAll(st, new RegExp(`${part}(?<![\\d:.,])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*(?:টায়|টার|টা|tay|tae|ta)(?![${L}])`, 'giu'))) {
     const h = Number(m[2]), mm = Number(m[3] ?? 0);
     if (!m[1]) { found.push({ q: `"${m[0].trim()}" needs a time of day, such as সকাল / বিকাল / রাত or am/pm, so I don't guess.` }); continue; }
     const hh = periodHour(h, periodOf(m[1]));
@@ -108,7 +112,7 @@ function extractTime(st: St): { time: string | null; question?: string } {
 // ---------- dates ----------
 interface DateOut { date: string | null; bareKal: boolean; question?: string; assumption?: string }
 
-function extractDate(st: St, today: string): DateOut {
+function extractDate(st: Scan, today: string, isExpense: boolean): DateOut {
   const dates = new Set<string>();
   const notes: string[] = [];
   let bareKal = false, unclear: string | null = null;
@@ -129,8 +133,14 @@ function extractDate(st: St, today: string): DateOut {
   const [y, mo, d] = today.split('-').map(Number);
   const todayWd = new Date(y, mo - 1, d).getDay();
   WEEKDAYS.forEach((names, wd) => {
-    const re = new RegExp(`(?:(?<![${L}])(?:on|next|this|coming)\\s+)?${alt(names, true)}[${L}]*`, 'iu');
-    if (take(st, re)) {
+    const re = new RegExp(`(?:(?<![${L}])(${isExpense ? 'last|goto|গত|' : ''}on|next|this|coming)\\s+)?${alt(names, true)}[${L}]*`, 'iu');
+    const m = take(st, re);
+    if (m && isExpense && !/^(next|coming)/i.test(m[0])) {
+      const ago = (todayWd - wd + 7) % 7;
+      if (!ago) { unclear = `"${names[0]}" can mean today or a week ago - pick the date.`; return; }
+      add(addDays(today, -ago));
+      notes.push(`"${names[0]}" was read as the last one before today - ${addDays(today, -ago)}.`);
+    } else if (m) {
       const delta = (wd - todayWd + 7) % 7 || 7;
       const target = addDays(today, delta);
       add(target);
@@ -144,57 +154,6 @@ function extractDate(st: St, today: string): DateOut {
   if (dates.size + (bareKal ? 1 : 0) > 1) return { date: null, bareKal: false, question: 'More than one date was mentioned. Pick one.' };
   if (dates.size === 1) return { date: [...dates][0], bareKal: false, assumption: notes[0] };
   return { date: null, bareKal };
-}
-
-// ---------- amount ----------
-const CUR_BY_WORD = new Map<string, string>();
-for (const [code, ws] of Object.entries(CURRENCY_WORDS)) for (const w of ws) CUR_BY_WORD.set(w.normalize('NFC').toLowerCase(), code);
-const CUR_BY_SYMBOL = new Map<string, string>(Object.entries(CURRENCY_SYMBOLS));
-const WORDS_BODY = [...CUR_BY_WORD.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|');
-const SYMS = Object.keys(CURRENCY_SYMBOLS).map(escapeRe).join('');
-const AMOUNT_RE = new RegExp(
-  `(?<![${L}.,])(-\\s*)?${NUM}\\s*(?:(${WORDS_BODY})(?![${L}])|([${SYMS}]))` + // 250 taka | 250৳
-  `|([${SYMS}])\\s*(-\\s*)?${NUM}(?![${L}.,])` + // ৳250
-  `|(?<![${L}])(${WORDS_BODY})\\s+(-\\s*)?${NUM}(?![${L}.,])`, // tk 250
-  'giu',
-);
-const PLAIN_RE = new RegExp(`(?<![${L}.,:-])(-\\s*)?${NUM}(?![${L}.,:]|\\d)`, 'giu');
-
-// Custom currencies are only matched as written codes ("5 kwd", "KWD 5"), never guessed.
-function customAmountRe(codes: readonly string[]): RegExp | null {
-  if (!codes.length) return null;
-  const body = codes.map(escapeRe).join('|');
-  return new RegExp(
-    `(?<![${L}.,])(-\\s*)?${NUM}\\s*(${body})(?![${L}])` +
-    `|(?<![${L}])(${body})\\s+(-\\s*)?${NUM}(?![${L}.,])`,
-    'giu',
-  );
-}
-
-interface AmountOut { amountText: string; currency: string | null; question?: string }
-
-function extractAmount(st: St, customCurrencies: readonly string[]): AmountOut {
-  const ms = takeAll(st, AMOUNT_RE);
-  const customRe = customAmountRe(customCurrencies);
-  const cms = customRe ? takeAll(st, customRe) : [];
-  if (ms.length + cms.length > 1) {
-    return { amountText: '', currency: null, question: `More than one amount was found (${[...ms, ...cms].map((m) => m[0].trim()).join(', ')}). Enter the one to save.` };
-  }
-  if (cms.length === 1) {
-    const m = cms[0];
-    return { amountText: ((m[1] ?? m[5]) ? '-' : '') + (m[2] ?? m[6]).replace(/,/g, ''), currency: (m[3] ?? m[4]).toUpperCase() };
-  }
-  if (ms.length === 1) {
-    const m = ms[0];
-    const neg = m[1] ?? m[6] ?? m[9];
-    const num = (m[2] ?? m[7] ?? m[10]).replace(/,/g, '');
-    const cur = CUR_BY_WORD.get((m[3] ?? m[8] ?? '').normalize('NFC').toLowerCase()) ?? CUR_BY_SYMBOL.get(m[4] ?? m[5] ?? '') ?? null;
-    return { amountText: (neg ? '-' : '') + num, currency: cur };
-  }
-  const plain = takeAll(st, PLAIN_RE);
-  if (plain.length > 1) return { amountText: '', currency: null, question: `More than one number was found (${plain.map((m) => m[0].trim()).join(', ')}). Enter the amount to save.` };
-  if (plain.length === 1) return { amountText: (plain[0][1] ? '-' : '') + plain[0][2].replace(/,/g, ''), currency: null, question: 'No currency was written next to the amount. Choose one.' };
-  return { amountText: '', currency: null, question: 'No amount was found.' };
 }
 
 // ---------- title / category ----------
@@ -245,11 +204,11 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
   } else if (candidates.length === 1) kind = candidates[0];
   else questions.kind = 'This mentions both an expense and a task/reminder. What should I create?';
 
-  const st: St = { rest: text };
-  const timeOut = extractTime(st);
-  const dateOut = extractDate(st, today);
+  const st: Scan = { rest: text };
+  const timeOut = extractTime(st, kind === 'expense');
+  const dateOut = extractDate(st, today, kind === 'expense');
   const wantsAmount = kind === 'expense' || kind === null;
-  const amt: AmountOut = wantsAmount ? extractAmount(st, customCurrencies) : { amountText: '', currency: null };
+  const amt: AmountOut = wantsAmount ? extractAmount(st, customCurrencies) : { amountText: '', currency: null, choices: [] };
 
   takeAll(st, rxAll(REMINDER_WORDS, true));
   takeAll(st, rxAll(EXPENSE_WORDS, true));
@@ -268,9 +227,19 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
   }
   if (dateOut.question) questions.date = dateOut.question;
   if (timeOut.question) questions.time = timeOut.question;
+  if (kind !== 'expense' && date === today && (timeOut.time === '00:00' || MIDNIGHT_RE.test(text))) {
+    date = null;
+    questions.date = 'Midnight belongs to the next day. Pick the date.';
+  }
   if (amt.question) { questions[amt.currency === null && amt.amountText ? 'currency' : 'amount'] = amt.question; }
   const cat = kind === 'expense' || kind === null ? categoryFrom(title) : { category: null as string | null };
   if (cat.question) questions.category = cat.question;
+  const doubt = isRem && isExp ? null : kindDoubt(input, text, kind, amt);
+  if (doubt) {
+    candidates = [kind ?? 'expense'];
+    kind = null;
+    questions.kind = doubt;
+  }
   if (!title) questions.title = kind === 'expense' ? undefined : 'What is the task or reminder about?';
   if (!date && !questions.date) questions.date = kind === 'reminder' ? 'When should I remind you?' : kind === 'task' ? undefined : 'What date? I only fill it in when it is stated.';
 
@@ -278,7 +247,7 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
     ok: true,
     draft: {
       original: input, kind, candidates, title,
-      amountText: amt.amountText, currency: amt.currency, date, time: timeOut.time,
+      amountText: amt.amountText, amountChoices: amt.choices, currency: amt.currency, date, time: timeOut.time,
       category: cat.category, priority: 'medium', assumptions, questions,
     },
   };
