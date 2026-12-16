@@ -8,7 +8,7 @@ import { checkDraft } from '../domain/parser/draft';
 import { parseCommand, SUPPORTED_HELP, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
-import { Banner, Button, Card, Chips, Field, SectionTitle } from './components';
+import { Banner, Button, Card, Chips, Field } from './components';
 import { CurrencyPicker } from './CurrencyPicker';
 import { type as typography, useTheme } from './theme';
 
@@ -81,14 +81,16 @@ export function CommandEntry() {
 
   return (
     <>
-      <SectionTitle>Quick command</SectionTitle>
       <Card>
-        <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-          Type a short sentence in English, বাংলা or Banglish, for example &quot;I spent 120 taka on transport&quot;. It is read on this device, and nothing is saved until you confirm.
+        <Text accessibilityRole="header" style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>Quick command</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Field inline label="Type or paste a command" value={text} onChangeText={(t) => { setText(t); if (rejected) setRejected(null); }}
+            multiline maxLength={500} placeholder="Type a command" />
+          <Button label="Review" disabled={!text.trim()} onPress={review} />
+        </View>
+        <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>
+          English, বাংলা or Banglish, for example &quot;I spent 120 taka on transport&quot;. It is read on this device, and nothing is saved until you confirm.
         </Text>
-        <Field label="Type or paste a command" value={text} onChangeText={(t) => { setText(t); if (rejected) setRejected(null); }}
-          multiline maxLength={500} placeholder="e.g. I spent 120 taka on transport yesterday" />
-        <Button label="Review" disabled={!text.trim()} onPress={review} />
         {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes(SUPPORTED_HELP) ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
       </Card>
 

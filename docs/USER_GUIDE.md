@@ -4,13 +4,13 @@ A quick tour of the five tabs. If you just want to look around, tap **Load sampl
 
 ## Home
 
-Today's tasks, what's due this week, this month's spending and bill totals, and short summaries of savings, debts and wallets.
+Today's tasks and the next 7 days, then this month's income and bills. Below that, Spending, Wallets, Debts, Savings and Task activity each take one line with the main figure. Tap a line to see the details.
 
 The **＋ Task** and **＋ Expense** buttons jump straight to a new entry.
 
-The quick command box takes a sentence like "I spent 120 taka on transport yesterday" or "kal 200 taka bazar" and turns it into a draft. Nothing is saved until you check the draft and tap Save. If the sentence leaves something out, such as the currency or which day "kal" means, it asks instead of guessing.
+The quick command box takes a sentence like "I spent 120 taka on transport yesterday" or "kal 200 taka bazar" and turns it into a draft. Nothing is saved until you check the draft and tap Confirm. If the sentence leaves something out, such as the currency or which day "kal" means, it asks instead of guessing.
 
-**Emergency SOS** opens your phone's dialer with your emergency number (999 unless you pick another in Settings), or sends your location to a person you choose from the share menu, such as family. Emergency services do not receive your location from the app. The app reads your location only when you tap that button and never tracks it in the background.
+**Call 999** at the top, or **Emergency SOS** at the end of the page, opens your phone's dialer with your emergency number (999 unless you pick another in Settings), or sends your location to a person you choose from the share menu, such as family. Emergency services do not receive your location from the app. The app reads your location only when you tap that button and never tracks it in the background.
 
 ## Tasks
 

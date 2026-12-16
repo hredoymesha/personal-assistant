@@ -167,6 +167,29 @@ export function ExpandableSection({
   );
 }
 
+/** One line of a list card: a title and its main figure, with the details shown on tap. */
+export function FoldRow({ title, value, children, last }: { title: string; value?: string; children: React.ReactNode; last?: boolean }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={last ? undefined : { borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={value ? `${title}, ${value}` : title}
+        aria-expanded={open}
+        onPress={() => setOpen((shown) => !shown)}
+        style={({ pressed }) => [s.foldRow, { opacity: pressed ? 0.7 : 1 }]}>
+        <Text style={[typography.cardTitle, { color: c.text, flexShrink: 1 }]}>{title}</Text>
+        <View style={s.foldValue}>
+          {value ? <Text style={[typography.secondary, { color: c.sub, flexShrink: 1, textAlign: 'right' }]}>{value}</Text> : null}
+          <Text style={{ color: c.primary, fontSize: 13 }}>{open ? '▲' : '▼'}</Text>
+        </View>
+      </Pressable>
+      {open ? <View style={{ gap: 6, paddingBottom: space.md }}>{children}</View> : null}
+    </View>
+  );
+}
+
 export function StatTile({
   label,
   value,
@@ -236,12 +259,13 @@ export function Button({
   );
 }
 
-export function Field({ label, error, ...p }: TextInputProps & { label: string; error?: string | null }) {
+export function Field({ label, error, inline, ...p }: TextInputProps & { label: string; error?: string | null; inline?: boolean }) {
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ marginBottom: space.md }}>
-      <Text style={[typography.secondary, { color: c.sub, marginBottom: 8, fontWeight: '500' }]}>{label}</Text>
+    <View style={inline ? { flex: 1 } : { marginBottom: space.md }}>
+      {inline ? null : <Text style={[typography.secondary, { color: c.sub, marginBottom: 8, fontWeight: '500' }]}>{label}</Text>}
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={c.sub}
@@ -260,7 +284,7 @@ export function Field({ label, error, ...p }: TextInputProps & { label: string; 
             backgroundColor: c.bg,
             borderColor: error ? c.danger : focused ? c.primary : c.border,
           },
-          p.multiline && { minHeight: 88, textAlignVertical: 'top' },
+          p.multiline && { minHeight: inline ? 24 + 48 * fontScale : 88, textAlignVertical: 'top' },
         ]}
         {...p}
       />
@@ -399,6 +423,8 @@ const s = StyleSheet.create({
     marginTop: space.xl,
     marginBottom: space.md,
   },
+  foldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, minHeight: MIN_TOUCH, paddingVertical: space.sm },
+  foldValue: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 1, gap: 10 },
   statTile: {
     flexGrow: 1,
     flexBasis: 132,

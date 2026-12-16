@@ -4,7 +4,7 @@ import * as Linking from 'expo-linking';
 import { Alert, Platform, Share, View } from 'react-native';
 import { Text } from './Text';
 import { confirmAction, notify } from './notify';
-import { Button, Card, Chips, ExpandableSection, Field } from './components';
+import { Button, Card, Chips, Field, FoldRow } from './components';
 import { type as typography, useTheme } from './theme';
 import { EMERGENCY_PRESETS, emergencyNumber, isValidEmergencyNumber } from '../domain/emergency';
 import { useApp } from '../state/AppProvider';
@@ -69,11 +69,11 @@ export function EmergencySOSButton() {
   );
 }
 
-export function EmergencySOSPanel() {
+export function EmergencySOSRow() {
   return (
-    <ExpandableSection title="Emergency SOS">
+    <FoldRow title="Emergency SOS">
       <EmergencySOSContent />
-    </ExpandableSection>
+    </FoldRow>
   );
 }
 
@@ -81,7 +81,7 @@ function EmergencySOSContent() {
   const number = emergencyNumber(useApp().data.settings);
   const { c } = useTheme();
   return (
-    <Card style={{ borderColor: c.danger, gap: 12 }}>
+    <View style={{ gap: 12 }}>
       <Text style={[typography.secondary, { color: c.sub }]}>
         Call {number} to reach emergency services. &quot;Send my location to someone&quot; opens the share menu so you can send a map link to a person you choose, for example family. {number} does not receive it, and the app does not save it.
       </Text>
@@ -89,7 +89,7 @@ function EmergencySOSContent() {
         <Button kind="danger" label={`Call ${number}`} onPress={() => { void callEmergencyServices(number); }} />
         <Button kind="secondary" label="Send my location to someone" onPress={() => { void shareCurrentLocation(); }} />
       </View>
-    </Card>
+    </View>
   );
 }
 
