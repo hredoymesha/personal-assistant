@@ -220,6 +220,7 @@ export function Button({
   style,
   size = 'default',
   accessibilityLabel,
+  expanded,
 }: {
   label: string;
   onPress: () => void;
@@ -228,6 +229,8 @@ export function Button({
   style?: ViewStyle;
   size?: 'default' | 'compact';
   accessibilityLabel?: string;
+  /** Set on a button that shows or hides something below it. */
+  expanded?: boolean;
 }) {
   const { c } = useTheme();
   const { width } = useWindowDimensions();
@@ -240,6 +243,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={onPress}
       hitSlop={4}

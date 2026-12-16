@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Platform, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
 import { isValidDateStr, localStampOf } from '../domain/dates';
 import { formatMoney, parseMoney } from '../domain/money';
@@ -25,7 +25,7 @@ import { ReceiptAttachments } from '../ui/ReceiptAttachments';
 import { notify } from '../ui/notify';
 import { exportCycleMonth } from '../services/cycleExport';
 import { remindersUseSystemNotifications } from '../services/reminders';
-import { type as typography, useTheme } from '../ui/theme';
+import { MIN_TOUCH, type as typography, useTheme } from '../ui/theme';
 import DailyExpenseSheet from '../ui/DailyExpenseSheet';
 import { countOf } from '../domain/plural';
 import { repayStatusOf } from '../domain/cycleBillDebt';
@@ -178,6 +178,10 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   // Collapsed state per group
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const toggleGroup = (key: string) => setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const [openBills, setOpenBills] = useState<Record<string, boolean>>({});
+  // A panel opens under the bill's buttons, so More closes to keep it in view.
+  const closeMore = (billId: string) => setOpenBills((prev) => ({ ...prev, [billId]: false }));
 
   // Group creation & management states
   const [newGroupName, setNewGroupName] = useState('');
@@ -393,7 +397,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     if (parsed > remainingMinor) {
       setPayError(remainingMinor === 0
         ? 'Nothing is left to pay on this bill this month.'
-        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due.${canChangeMonth(bill) ? ' If the bill really was higher this month, use "Change this month" first.' : ''}`);
+        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due.${canChangeMonth(bill) ? ' If the bill really was higher this month, tap More and use "Change this month" first.' : ''}`);
       return;
     }
 
@@ -821,31 +825,27 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
             return (
               <Card key={groupKey} style={{ gap: 10 }}>
-                <View style={{ flexDirection: compact ? 'column' : 'row', gap: compact ? 8 : 12, justifyContent: 'space-between', alignItems: compact ? 'stretch' : 'center' }}>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Pressable
+                  accessibilityRole="button"
+                  aria-expanded={!isCollapsed}
+                  onPress={() => toggleGroup(groupKey)}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH, opacity: pressed ? 0.7 : 1 })}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 6, flexWrap: 'wrap' }}>
                       <Text style={[typography.cardTitle, { color: c.text }]}>{group.groupName}</Text>
-                      <Text style={[typography.caption, { color: c.sub, lineHeight: 19 }]}>
-                        {group.billStates.length} bill{group.billStates.length === 1 ? '' : 's'}
-                      </Text>
+                      <Text style={[typography.caption, { color: c.sub, lineHeight: 19 }]}>{countOf(group.billStates.length, 'bill')}</Text>
                     </View>
-                    <View style={{ gap: 2, marginTop: 4 }}>
+                    <Text style={[typography.caption, { color: c.sub }]}>
+                      Due {displayMoney(group.totalDueMinor, groupCurrency)} · Paid {displayMoney(group.totalPaidMinor, groupCurrency)} · Remaining {displayMoney(group.totalRemainingMinor, groupCurrency)}
+                    </Text>
+                    {group.totalPaidExternalMinor > 0 ? (
                       <Text style={[typography.caption, { color: c.sub }]}>
-                        Due {displayMoney(group.totalDueMinor, groupCurrency)} · Paid {displayMoney(group.totalPaidMinor, groupCurrency)}
+                        You {displayMoney(group.totalPaidSelfMinor, groupCurrency)} · Others {displayMoney(group.totalPaidExternalMinor, groupCurrency)}
                       </Text>
-                      <Text style={[typography.caption, { color: c.sub }]}>
-                        You {displayMoney(group.totalPaidSelfMinor, groupCurrency)} · Others {displayMoney(group.totalPaidExternalMinor, groupCurrency)} · Remaining {displayMoney(group.totalRemainingMinor, groupCurrency)}
-                      </Text>
-                    </View>
+                    ) : null}
                   </View>
-                  <Button
-                    kind="secondary"
-                    label={isCollapsed ? '▼ Expand' : '▲ Collapse'}
-                    size="compact"
-                    onPress={() => toggleGroup(groupKey)}
-                    style={compact ? { alignSelf: 'flex-start' } : undefined}
-                  />
-                </View>
+                  <Text aria-hidden style={{ color: c.primary, fontSize: 13 }}>{isCollapsed ? '▼' : '▲'}</Text>
+                </Pressable>
 
                 {!isCollapsed ? (
                   visibleBills.length === 0 ? (
@@ -853,7 +853,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                       No bills match filter &quot;{filter}&quot; in this group.
                     </Text>
                   ) : (
-                    <View style={{ gap: 8, marginTop: 4 }}>
+                    <View>
                       {visibleBills.map((st) => {
                         const { bill, status, totalDueMinor, totalPaidMinor, remainingMinor, carryInMinor, computedDueDate } = st;
                         const isOverdue = status === 'overdue';
@@ -863,31 +863,26 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                         const pastPlan = isPastLastInstallment(bill, monthKey);
                         const isExternal = Boolean(bill.paidBy && bill.paidBy !== 'self');
                         const linkedDebt = bill.linkedDebtId ? data.debts.find((debt) => debt.id === bill.linkedDebtId) : undefined;
+                        const canEdit = !isClosed && status !== 'completed';
+                        const showMore = Boolean(openBills[bill.id]);
 
                         return (
                           <View
                             key={bill.id}
-                            style={{
-                              backgroundColor: c.card,
-                              borderColor: c.border,
-                              borderWidth: 1,
-                              borderRadius: 8,
-                              padding: 10,
-                              gap: 6,
-                            }}>
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                            style={{ borderTopColor: c.border, borderTopWidth: 1, paddingVertical: 12, gap: 6 }}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                               <View style={{ flex: 1 }}>
                                 <Text style={[typography.cardTitle, { color: c.text }]}>{bill.name}</Text>
                                 <Text style={[typography.caption, { color: c.sub }]}>
-                                  Due {computedDueDate} - day {bill.dueDay} · {bill.payee || 'No payee'}
+                                  Due {computedDueDate} · {bill.payee || 'No payee'}
                                 </Text>
                               </View>
                               <View style={{ alignItems: 'flex-end' }}>
-                                <Text style={[typography.secondary, { color: isPaid ? c.primary : isOverdue ? c.danger : c.text, fontWeight: '700' }]}>
+                                <Text style={[typography.secondary, { color: isOverdue ? c.danger : c.text, fontWeight: '700' }]}>
                                   {formatMoney(totalDueMinor, bill.currency)}
                                 </Text>
                                 <Text style={{
-                                  color: isPaid ? c.primary : isOverdue ? c.danger : status === 'paused' || status === 'skipped' ? c.sub : c.primary,
+                                  color: isPaid ? c.success : isOverdue ? c.danger : status === 'paused' || status === 'skipped' ? c.sub : c.primary,
                                   fontSize: 12,
                                   fontWeight: '600',
                                 }}>
@@ -896,27 +891,29 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                               </View>
                             </View>
 
-                            <Text style={[typography.caption, { color: c.sub }]}>
-                              Expected {formatMoney(st.expectedAmountMinor, bill.currency)} · Paid {formatMoney(totalPaidMinor, bill.currency)} · Remaining {formatMoney(remainingMinor, bill.currency)}
-                            </Text>
+                            {totalPaidMinor > 0 && remainingMinor > 0 ? (
+                              <Text style={[typography.caption, { color: c.sub }]}>
+                                Paid {formatMoney(totalPaidMinor, bill.currency)} · Remaining {formatMoney(remainingMinor, bill.currency)}
+                              </Text>
+                            ) : null}
 
                             {isExternal ? (
-                              <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 8, gap: 2 }}>
-                                <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>
-                                  External payment · paid by {bill.payerName || bill.paidBy} · repay: {linkedDebt ? repayStatusOf(linkedDebt) : bill.repayStatus ?? 'unpaid'}
+                              <View style={{ backgroundColor: c.chip, padding: 8, borderRadius: 8, gap: 2 }}>
+                                <Text style={[typography.caption, { color: c.sub }]}>
+                                  Paid by {bill.payerName || bill.paidBy} · repay: {linkedDebt ? repayStatusOf(linkedDebt) : bill.repayStatus ?? 'unpaid'}
                                 </Text>
                                 <Text style={[typography.caption, { color: linkedDebt ? c.sub : c.danger }]}>
                                   {linkedDebt
-                                    ? `Linked debt: ${formatMoney(linkedDebt.paidMinor, linkedDebt.currency)} repaid of ${formatMoney(linkedDebt.amountMinor, linkedDebt.currency)}, in the Debts list.`
+                                    ? `${formatMoney(linkedDebt.paidMinor, linkedDebt.currency)} repaid of ${formatMoney(linkedDebt.amountMinor, linkedDebt.currency)}, in the Debts list`
                                     : 'No linked debt in the Debts list. Edit the bill and save it to add one.'}
                                 </Text>
                               </View>
                             ) : null}
 
                             {carryInMinor > 0 ? (
-                              <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 8 }}>
+                              <View style={{ backgroundColor: c.chip, padding: 8, borderRadius: 8 }}>
                                 <Text style={[typography.caption, { color: c.sub }]}>
-                                  Carry-in liability: {formatMoney(carryInMinor, bill.currency)} unpaid from earlier months
+                                  Includes {formatMoney(carryInMinor, bill.currency)} unpaid from earlier months
                                 </Text>
                               </View>
                             ) : null}
@@ -933,99 +930,122 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                               </Text>
                             ) : null}
 
-                            {!isClosed && status !== 'completed' ? (
-                              <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                                {remainingMinor > 0 ? (
-                                  <Button
-                                    kind="primary"
-                                    label="Pay - full or partial"
-                                    accessibilityLabel={`Pay ${bill.name}`}
-                                    size="compact"
-                                    onPress={() => {
-                                      setPayAmountStr(formatMoney(remainingMinor, bill.currency).replace(/[^0-9.]/g, ''));
-                                      setPayModalBill(bill);
-                                    }}
-                                  />
-                                ) : null}
-
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                              {canEdit && remainingMinor > 0 ? (
+                                <Button
+                                  label="Pay"
+                                  accessibilityLabel={`Pay ${bill.name}`}
+                                  size="compact"
+                                  onPress={() => {
+                                    setPayAmountStr(formatMoney(remainingMinor, bill.currency).replace(/[^0-9.]/g, ''));
+                                    setPayModalBill(bill);
+                                    closeMore(bill.id);
+                                  }}
+                                />
+                              ) : null}
+                              {canEdit && skipped ? (
+                                <Button
+                                  kind={remainingMinor > 0 ? 'secondary' : 'primary'}
+                                  label="Undo skip"
+                                  accessibilityLabel={`Undo skip for ${bill.name}`}
+                                  size="compact"
+                                  onPress={() => unskipCycleBillMonth(bill.id, monthKey)}
+                                />
+                              ) : null}
+                              {canEdit && paused ? (
+                                <Button
+                                  kind={remainingMinor > 0 ? 'secondary' : 'primary'}
+                                  label="Resume"
+                                  accessibilityLabel={`Resume ${bill.name}`}
+                                  size="compact"
+                                  onPress={() => resumeCycleBill(bill.id, monthKey)}
+                                />
+                              ) : null}
+                              {canEdit ? (
                                 <Button
                                   kind="secondary"
-                                  label="Edit bill"
+                                  label="Edit"
                                   accessibilityLabel={`Edit bill ${bill.name}`}
                                   size="compact"
-                                  onPress={() => openBillEditor(bill)}
+                                  onPress={() => { closeMore(bill.id); openBillEditor(bill); }}
                                 />
+                              ) : null}
+                              <Button
+                                kind="secondary"
+                                label={showMore ? 'More ▲' : 'More ▼'}
+                                accessibilityLabel={`More for ${bill.name}`}
+                                expanded={showMore}
+                                size="compact"
+                                onPress={() => setOpenBills((prev) => ({ ...prev, [bill.id]: !showMore }))}
+                              />
+                            </View>
 
-                                {canChangeMonth(bill) ? (
-                                  <Button
-                                    kind="secondary"
-                                    label="Change this month"
-                                    accessibilityLabel={`Change ${bill.name} for this month`}
-                                    size="compact"
-                                    onPress={() => openOverride(bill)}
-                                  />
+                            {showMore ? (
+                              <View style={{ backgroundColor: c.bg, borderColor: c.border, borderWidth: 1, borderRadius: 10, padding: 12, gap: 8 }}>
+                                <Text style={[typography.caption, { color: c.sub }]}>
+                                  Expected {formatMoney(st.expectedAmountMinor, bill.currency)} · Paid {formatMoney(totalPaidMinor, bill.currency)} · Remaining {formatMoney(remainingMinor, bill.currency)}
+                                </Text>
+                                <Text style={[typography.caption, { color: c.sub }]}>Repeats on day {bill.dueDay}</Text>
+                                {canEdit ? (
+                                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                                    {canChangeMonth(bill) ? (
+                                      <Button
+                                        kind="secondary"
+                                        label="Change this month"
+                                        accessibilityLabel={`Change ${bill.name} for this month`}
+                                        size="compact"
+                                        onPress={() => { closeMore(bill.id); openOverride(bill); }}
+                                      />
+                                    ) : null}
+                                    {!skipped && !paused && !pastPlan && (isExternal || !totalPaidMinor) ? (
+                                      <Button
+                                        kind="secondary"
+                                        label="Skip this month"
+                                        accessibilityLabel={`Skip ${bill.name} this month`}
+                                        size="compact"
+                                        onPress={() => skipCycleBillMonth(bill.id, monthKey)}
+                                      />
+                                    ) : null}
+                                    {!paused && !bill.isPaused && !pastPlan ? (
+                                      <Button
+                                        kind="secondary"
+                                        label="Pause"
+                                        accessibilityLabel={`Pause ${bill.name}`}
+                                        size="compact"
+                                        onPress={() => pauseCycleBill(bill.id, monthKey)}
+                                      />
+                                    ) : null}
+                                  </View>
                                 ) : null}
-
-                                {skipped ? (
-                                  <Button
-                                    kind="secondary"
-                                    label="Undo skip"
-                                    accessibilityLabel={`Undo skip for ${bill.name}`}
-                                    size="compact"
-                                    onPress={() => unskipCycleBillMonth(bill.id, monthKey)}
-                                  />
-                                ) : !paused && !pastPlan && (isExternal || !totalPaidMinor) ? (
-                                  <Button
-                                    kind="secondary"
-                                    label="Skip this month"
-                                    accessibilityLabel={`Skip ${bill.name} this month`}
-                                    size="compact"
-                                    onPress={() => skipCycleBillMonth(bill.id, monthKey)}
-                                  />
+                                <ReceiptAttachments recordType="cycle_bill" recordId={bill.id} part="attach" />
+                                {canEdit ? (
+                                  <View style={{ flexDirection: 'row', borderTopColor: c.border, borderTopWidth: 1, paddingTop: 10 }}>
+                                    {bill.linkedDebtId ? (
+                                      <Button
+                                        kind="danger"
+                                        label="Delete..."
+                                        accessibilityLabel={`Delete bill ${bill.name}`}
+                                        size="compact"
+                                        onPress={() => { closeMore(bill.id); setDebtDeleteBill(bill); }}
+                                      />
+                                    ) : (
+                                      <ConfirmButton
+                                        label="Delete"
+                                        accessibilityLabel={`Delete bill ${bill.name}`}
+                                        size="compact"
+                                        confirmLabel="Tap again to delete"
+                                        onConfirm={() => deleteCycleBill(bill.id)}
+                                      />
+                                    )}
+                                  </View>
                                 ) : null}
-
-                                {paused ? (
-                                  <Button
-                                    kind="secondary"
-                                    label="Resume"
-                                    accessibilityLabel={`Resume ${bill.name}`}
-                                    size="compact"
-                                    onPress={() => resumeCycleBill(bill.id, monthKey)}
-                                  />
-                                ) : !bill.isPaused && !pastPlan ? (
-                                  <Button
-                                    kind="secondary"
-                                    label="Pause"
-                                    accessibilityLabel={`Pause ${bill.name}`}
-                                    size="compact"
-                                    onPress={() => pauseCycleBill(bill.id, monthKey)}
-                                  />
-                                ) : null}
-
-                                {bill.linkedDebtId ? (
-                                  <Button
-                                    kind="secondary"
-                                    label="Delete..."
-                                    accessibilityLabel={`Delete bill ${bill.name}`}
-                                    size="compact"
-                                    onPress={() => setDebtDeleteBill(bill)}
-                                  />
-                                ) : (
-                                  <ConfirmButton
-                                    label="Delete"
-                                    accessibilityLabel={`Delete bill ${bill.name}`}
-                                    size="compact"
-                                    confirmLabel="Tap again to delete"
-                                    onConfirm={() => deleteCycleBill(bill.id)}
-                                  />
-                                )}
                               </View>
                             ) : null}
+                            <ReceiptAttachments recordType="cycle_bill" recordId={bill.id} part="files" />
                             {editingBill?.id === bill.id ? billForm : null}
                             {payModalBill?.id === bill.id ? payPanel : null}
                             {overrideBill?.id === bill.id ? overridePanel : null}
                             {debtDeleteBill?.id === bill.id ? debtDeletePanel : null}
-                            <ReceiptAttachments recordType="cycle_bill" recordId={bill.id} />
                           </View>
                         );
                       })}

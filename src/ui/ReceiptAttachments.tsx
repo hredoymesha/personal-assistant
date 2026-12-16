@@ -14,7 +14,8 @@ import { type as typography, useTheme } from './theme';
 
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 
-export function ReceiptAttachments({ recordType, recordId }: { recordType: ReceiptRecordType; recordId: string }) {
+/** `part` shows only the saved files or only the attach buttons, for screens that keep them apart. */
+export function ReceiptAttachments({ recordType, recordId, part }: { recordType: ReceiptRecordType; recordId: string; part?: 'files' | 'attach' }) {
   const { c } = useTheme();
   const { data, addReceipt, deleteReceipt } = useApp();
   const [busy, setBusy] = useState<'file' | 'camera' | null>(null);
@@ -53,10 +54,12 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
     shareReceipt(receipt).catch((error: unknown) => notify('Could not share the receipt', error instanceof Error ? error.message : 'Try again.'));
   }
 
+  if (part === 'files' && !receipts.length) return null;
+
   // Kept small: it sits under every expense, wallet and debt, so a full card made lists very long.
   return (
     <View style={{ marginTop: 10, gap: 6 }}>
-      {receipts.map((receipt) => (
+      {part === 'attach' ? null : receipts.map((receipt) => (
         <View key={receipt.id} style={stacked ? { gap: 6 } : { flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text numberOfLines={1} style={[typography.secondary, { color: c.sub }, !stacked && { flex: 1 }]}>Receipt: {receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)} KB</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
@@ -65,7 +68,7 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
           </View>
         </View>
       ))}
-      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+      {part === 'files' ? null : <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         {Platform.OS === 'web' ? null : (
           <Button
             kind="secondary"
@@ -83,8 +86,8 @@ export function ReceiptAttachments({ recordType, recordId }: { recordType: Recei
           disabled={busy !== null}
           onPress={() => void attach('file')}
         />
-      </View>
-      <Text style={[typography.caption, { color: c.sub }]}>Photo or PDF, kept on this device. Big photos are made smaller.</Text>
+      </View>}
+      {part === 'files' ? null : <Text style={[typography.caption, { color: c.sub }]}>Photo or PDF, kept on this device. Big photos are made smaller.</Text>}
       {viewing ? <ReceiptViewer receipt={viewing} onClose={() => setViewing(null)} /> : null}
     </View>
   );
