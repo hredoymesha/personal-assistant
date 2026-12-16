@@ -1,4 +1,4 @@
-import { billStartMonth, computeBillMonthState, computeBillStateWithCarry, type CycleBill } from '../src/domain/cycle';
+import { billStartMonth, computeBillMonthState, computeBillStateWithCarry, computeGroupedMonthSheet, hasBillStarted, type CycleBill, type CycleGroup } from '../src/domain/cycle';
 
 // createdAt is UTC. A bill added at 2 AM on December 1 in Bangladesh is still November 30 in UTC,
 // and it used to count November as active and carry an unpaid November into December.
@@ -28,5 +28,24 @@ describe('the month a bill starts in', () => {
     const december = computeBillStateWithCarry(gas, '2026-12', [], '2026-12-01');
     expect(december.carryInMinor).toBe(0);
     expect(december.totalDueMinor).toBe(90000);
+  });
+});
+
+describe('months before a bill was added', () => {
+  const home: CycleGroup = { id: 'g_home', userId: 'default_user', name: 'Home', sortOrder: 0, createdAt: atLocal(10, 1, 9) };
+  const rent: CycleBill = { ...gas, id: 'bill_rent', name: 'Rent', groupId: home.id, createdAt: atLocal(11, 10, 9) };
+  const shown = (monthKey: string) => computeGroupedMonthSheet(monthKey, 'default_user', [gas, rent], [home], [], [], '2026-12-01')
+    .groups.map((group) => group.billStates.map((state) => state.bill.name));
+
+  test('the month sheet lists a bill from its first month on', () => {
+    expect(shown('2026-10')).toEqual([[], []]);
+    expect(shown('2026-11')).toEqual([['Rent'], []]);
+    expect(shown('2026-12')).toEqual([['Rent'], ['Gas']]);
+    expect(shown('2027-06')).toEqual([['Rent'], ['Gas']]);
+  });
+
+  test('hasBillStarted follows the first month', () => {
+    expect(hasBillStarted(gas, '2026-11')).toBe(false);
+    expect(hasBillStarted(gas, '2026-12')).toBe(true);
   });
 });

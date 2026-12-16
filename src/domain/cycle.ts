@@ -222,6 +222,11 @@ export function billStartMonth(bill: Pick<CycleBill, 'createdAt'>): string {
   return toDateStr(added).slice(0, 7);
 }
 
+/** False for months before the bill was added. */
+export function hasBillStarted(bill: Pick<CycleBill, 'createdAt'>, monthKey: string): boolean {
+  return !bill.createdAt || monthKey >= billStartMonth(bill);
+}
+
 type BillMonthsOff = Pick<CycleBill, 'isPaused' | 'pausedFrom' | 'skippedMonths'>;
 
 /** True when the bill costs nothing new this month: skipped, or paused by then. */
@@ -485,7 +490,7 @@ export function computeBillMonthState(
   const computedDueDate = computeDueDateStr(monthKey, bill.dueDay);
 
   // If bill was created in a future month relative to monthKey, it was not yet active
-  if (bill.createdAt && monthKey < billStartMonth(bill)) {
+  if (!hasBillStarted(bill, monthKey)) {
     return {
       bill,
       monthKey,
@@ -757,8 +762,9 @@ export function filterBillStates(states: BillMonthState[], filter: BillFilterTyp
 }
 
 /**
- * Bills for one month, grouped. Groups follow sortOrder, with "No group" last. The month total
- * is the sum of the group subtotals, so the two can't disagree.
+ * Bills for one month, grouped; a bill appears from the month it was added. Groups follow
+ * sortOrder, with "No group" last. The month total is the sum of the group subtotals, so the two
+ * can't disagree.
  */
 export function computeGroupedMonthSheet(
   monthKey: string,
@@ -770,7 +776,7 @@ export function computeGroupedMonthSheet(
   today: DateStr = toDateStr(new Date()),
   overrides: CycleBillOverride[] = [],
 ): GroupedMonthSheet {
-  const userBills = backfillBillGroupIds(bills.filter((b) => b.userId === userId), groups);
+  const userBills = backfillBillGroupIds(bills.filter((b) => b.userId === userId && hasBillStarted(b, monthKey)), groups);
   const userGroups = groups.filter((g) => g.userId === userId).slice().sort((a, b) => a.sortOrder - b.sortOrder);
   const userPayments = payments.filter((p) => p.userId === userId);
   const monthRecord = months.find((m) => m.userId === userId && m.monthKey === monthKey);

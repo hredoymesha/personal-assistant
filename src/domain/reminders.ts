@@ -1,4 +1,4 @@
-import { billStartMonth, computeGroupedMonthSheet } from './cycle';
+import { computeGroupedMonthSheet } from './cycle';
 import { addDays, addMonths, isValidDateStr, toDateStr, toLocalStamp, type DateStr } from './dates';
 import { formatMoney } from './money';
 import { activeTasks } from './summaries';
@@ -57,7 +57,6 @@ export function allReminders(data: AppData, today: DateStr): Reminder[] {
     const sheet = computeGroupedMonthSheet(monthKey, 'default_user', data.cycleBills ?? [], data.cycleGroups ?? [], data.cyclePayments ?? [], data.cycleMonths ?? [], today, data.cycleBillOverrides ?? []);
     for (const state of sheet.groups.flatMap((group) => group.billStates)) {
       const { bill } = state;
-      if (bill.createdAt && monthKey < billStartMonth(bill)) continue;
       if (state.status === 'paid' || state.status === 'paused' || state.remainingMinor <= 0 || state.computedDueDate < today) continue;
       const at = fireTime(settings, state.computedDueDate, null);
       out.push({

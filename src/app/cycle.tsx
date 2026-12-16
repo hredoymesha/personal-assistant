@@ -14,6 +14,7 @@ import {
   filterBillStates,
   formatMonthKey,
   getUniformCurrency,
+  hasBillStarted,
   isMonthOff,
   isMonthPaused,
   isPastLastInstallment,
@@ -239,8 +240,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     );
   }, [monthKey, userId, data.cycleBills, data.cycleGroups, data.cyclePayments, data.cycleMonths, data.cycleBillOverrides, today]);
 
-  /** A skipped or paused month, or one after the last installment, has no amount of its own to change. */
-  const canChangeMonth = (bill: CycleBill) => !isMonthOff(bill, monthKey) && !isPastLastInstallment(bill, monthKey);
+  /** A month before the bill, skipped, paused or after the last installment has no amount of its own to change. */
+  const canChangeMonth = (bill: CycleBill) => hasBillStarted(bill, monthKey) && !isMonthOff(bill, monthKey) && !isPastLastInstallment(bill, monthKey);
 
   function openOverride(bill: CycleBill) {
     const existing = (data.cycleBillOverrides ?? []).find((item) => item.billId === bill.id && item.monthKey === monthKey);
@@ -455,6 +456,10 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       {editingBill ? (
         <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
           Changes update the recurring bill. Use &quot;Change this month&quot; when only one month should be different.
+        </Text>
+      ) : monthKey < today.slice(0, 7) ? (
+        <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
+          A new bill starts in {today.slice(0, 7)}. It will not show in {monthKey}.
         </Text>
       ) : null}
       <Field label="Bill name" value={name} onChangeText={setName} placeholder="e.g. Electricity, Internet, Rent" />
@@ -797,7 +802,11 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       </View>
 
       {groupedSheet.groups.every((g) => g.billStates.length === 0) ? (
-        <EmptyState title="No bills found" hint="Add recurring bills to track your monthly commitments and carry-ins." />
+        bills.length ? (
+          <EmptyState title={`No bills in ${monthKey}`} hint="A bill shows from the month you add it." />
+        ) : (
+          <EmptyState title="No bills found" hint="Add recurring bills to track your monthly commitments and carry-ins." />
+        )
       ) : (
         <View style={{ gap: 12 }}>
           {groupedSheet.groups.map((group) => {
