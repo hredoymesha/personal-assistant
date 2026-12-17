@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Text } from './Text';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { checkDraft } from '../domain/parser/draft';
+import { readHeard } from '../domain/parser/heard';
 import { SUPPORTED_HELP, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
-import { parseCommands } from '../domain/parser/split';
+import { parseCommands, type SplitResult } from '../domain/parser/split';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Field } from './components';
 import { DraftList } from './DraftList';
 import { AmountButtons, DraftEditor, KIND_LABEL, TimeButtons, changeDraft, needsEditor, withAmount } from './DraftParts';
+import { SpeakButtons, canSpeak } from './SpeakButtons';
 import { type as typography, useTheme } from './theme';
 
 /**
- * Turns a typed sentence into a draft on this device. Parsing never saves anything: the user must
+ * Turns a typed or spoken sentence into a draft on this device. Parsing never saves anything: the user must
  * press Confirm on the review card, and Confirm is only enabled when `checkDraft` finds the draft valid.
  */
 export function CommandEntry() {
@@ -27,21 +29,29 @@ export function CommandEntry() {
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [speech] = useState(canSpeak);
   const busy = useRef(false); // blocks a double-tap from saving twice
   const reviews = useRef(0);
+  const parsed = useRef<CommandDraft | null>(null); // the draft as it was read, before any edit
 
   const check = draft ? checkDraft(draft, today, customCurrencies) : null;
   const dup = check?.action?.type === 'addExpense' ? findDuplicateExpense(data.expenses, check.action.value) : null;
 
-  function review() {
+  function hear(guesses: string[]) {
+    const heard = readHeard(guesses, today, customCurrencies);
+    setText(heard.text);
+    show(heard.result);
+  }
+
+  function show(r: SplitResult) {
     setSaveError(null);
-    const r = parseCommands(text, today, customCurrencies);
     setDraft(null);
     setSeveral(null);
     if (!r.ok) { setRejected(r.error); return; }
     setRejected(null);
     if (r.drafts.length > 1) { setSeveral({ key: ++reviews.current, drafts: r.drafts }); return; }
     const [only] = r.drafts;
+    parsed.current = only;
     setDraft(only);
     setEditing(needsEditor(only, today, customCurrencies));
   }
@@ -60,6 +70,10 @@ export function CommandEntry() {
   }
 
   function edit(patch: Partial<CommandDraft>, field?: DraftField) {
+    if (patch.kind === 'expense' && draft && !draft.kind && draft === parsed.current) {
+      const r = parseCommands(draft.original, today, customCurrencies, 'expense');
+      if (r.ok && r.drafts.length > 1) { setDraft(null); setSeveral({ key: ++reviews.current, drafts: r.drafts }); return; }
+    }
     setDraft((d) => d && changeDraft(d, patch, field));
   }
 
@@ -101,10 +115,12 @@ export function CommandEntry() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Field inline label="Type or paste a command" value={text} onChangeText={(t) => { setText(t); if (rejected) setRejected(null); }}
             multiline maxLength={500} placeholder="Type a command" />
-          <Button label="Review" disabled={!text.trim()} onPress={review} />
+          <Button label="Review" disabled={!text.trim()} onPress={() => show(parseCommands(text, today, customCurrencies))} />
         </View>
+        {speech ? <SpeakButtons onHeard={hear} /> : null}
         <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>
           English, বাংলা or Banglish, for example &quot;I spent 120 taka on transport&quot;. It is read on this device, and nothing is saved until you confirm.
+          {speech ? ` Speaking needs internet and uses your ${Platform.OS === 'web' ? 'browser' : 'phone'}'s speech service, usually Google.` : ''}
         </Text>
         {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes(SUPPORTED_HELP) ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
       </Card>
@@ -115,7 +131,7 @@ export function CommandEntry() {
         <Card style={{ borderColor: c.primary, borderWidth: 1.5 }}>
           <Text accessibilityRole="header" style={{ color: c.text, fontSize: 17, fontWeight: '800', marginBottom: 6 }}>Review before saving</Text>
           <View style={{ paddingVertical: 3 }}>
-            <Text style={{ color: c.sub, fontSize: 14 }}>You wrote</Text>
+            <Text style={{ color: c.sub, fontSize: 14 }}>Your words</Text>
             <Text selectable style={{ color: c.text, fontSize: 15, fontStyle: 'italic' }}>{`"${draft.original}"`}</Text>
           </View>
           {doubted ? (

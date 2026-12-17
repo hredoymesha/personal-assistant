@@ -163,7 +163,7 @@ const HOUSE_RENT = [
 export const NOUN_ENDING = '(?:(?:টা|টি|গুলো|গুলি)?(?:য়ের|ের|য়ে|ে|র|তে|য়|কে)?|ভাড়া|পত্র|দাবার)';
 export const EXPENSE_CATEGORY_WORDS: Record<string, string[]> = {
   Food: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'grocery', 'groceries', 'meal', 'tea', 'coffee', 'restaurant', 'khabar', 'nasta', 'খাবার', 'খাবারের', 'খাওয়া', 'নাস্তা', 'নাস্তার'],
-  Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়'],
+  Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়', 'রিক্সা', 'রিক্সায়'],
   Bills: ['bill', 'bills', 'electricity', 'gas', 'water', 'internet', 'wifi', 'rent', 'recharge', 'bidyut', 'biddut', ...HOUSE_RENT, 'বিল', 'বিদ্যুৎ', 'ইন্টারনেট'],
   Shopping: ['shopping', 'clothes', 'shirt', 'shoes', 'kenakata', 'কেনাকাটা', 'জামা'],
   Health: ['medicine', 'doctor', 'hospital', 'pharmacy', 'oshudh', 'ousudh', 'ওষুধ', 'ডাক্তার'],

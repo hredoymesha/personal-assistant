@@ -30,6 +30,7 @@ For Google Drive on Android, set `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` as an EA
 - Encrypted backup: create, share, verify, restore
 - Daily sheet: CSV, Excel and PDF export open in other apps; CSV and Excel import
 - Contacts permission and refresh
+- Quick command: Speak English and Speak বাংলা, microphone permission prompt
 - SOS: dialer opens (don't call), location permission prompt
 - Data is still there after closing the app and reopening it offline
 

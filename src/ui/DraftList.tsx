@@ -76,7 +76,7 @@ export function DraftList({ drafts, onDone, onCancel }: { drafts: CommandDraft[]
   return (
     <Card style={{ borderColor: c.primary, borderWidth: 1.5 }}>
       <Text accessibilityRole="header" style={{ color: c.text, fontSize: 17, fontWeight: '800', marginBottom: 6 }}>Review before saving</Text>
-      <Text style={{ color: c.sub, fontSize: 14 }}>You wrote</Text>
+      <Text style={{ color: c.sub, fontSize: 14 }}>Your words</Text>
       <Text selectable style={{ color: c.text, fontSize: 15, fontStyle: 'italic' }}>{`"${drafts[0].original}"`}</Text>
 
       {items.map(({ id, draft: d, editing }, i) => {

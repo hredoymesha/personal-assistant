@@ -12,7 +12,9 @@ The quick command box takes a sentence like "I spent 120 taka on transport yeste
 
 One sentence can hold several entries: "spent 40 taka on bus and 220 on lunch today, remind me to call mom tomorrow at 5 pm". Each one gets its own box, where you can edit it or remove it. Save stores them together, and Undo takes them all back.
 
-You can also speak the sentence with the microphone on your phone's keyboard. Switch the keyboard to the language you speak first, and stay online for Bangla. The keyboard app does the listening, so its own privacy terms apply. Voice typing sometimes writes "$" for taka or ৭ for ষাট, so the app shows both and you tap the one you meant.
+Expenses can go without "spent" when each one has a price: "bus 20 taka, lunch 150 taka".
+
+To speak instead of typing, tap **Speak English** or **Speak বাংলা**, say the sentence, and check the card that opens. The card opens about two seconds after your last word, or sooner if you tap Stop. On Android 13 and later you can pause for a moment in the middle of a sentence. The first time, the phone asks for the microphone. You need internet, because your phone's speech service, usually Google, turns the voice into text under its own privacy terms. The app doesn't keep the sound. Voice typing sometimes writes "$" for taka or ৭ for ষাট, or isn't sure of the amount. The app then shows the choices and you tap the one you meant. If the buttons are missing, your phone or browser has no speech service.
 
 **Call 999** at the top, or **Emergency SOS** at the end of the page, opens your phone's dialer with your emergency number (999 unless you pick another in Settings), or sends your location to a person you choose from the share menu, such as family. Emergency services do not receive your location from the app. The app reads your location only when you tap that button and never tracks it in the background.
 

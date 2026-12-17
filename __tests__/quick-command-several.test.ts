@@ -52,6 +52,26 @@ describe('several entries in one sentence', () => {
     expect(checkDraft(drafts[0], TODAY).action).toBeNull();
   });
 
+  it.each([
+    ['bus 20 taka, lunch 150 taka today', ['expense | Bus | BDT 20 | 2026-12-16', 'expense | Lunch | BDT 150 | 2026-12-16']],
+    ['আজ রিকশা ৬০ টাকা, নাস্তা ৮০ টাকা', ['expense | রিকশা | BDT 60 | 2026-12-16', 'expense | নাস্তা | BDT 80 | 2026-12-16']],
+    ['bus 20, lunch 150 taka', ['expense | Bus | BDT 20', 'expense | Lunch | BDT 150']],
+  ])('reads a price list without "spent": %s', (s, expected) => expect(brief(s)).toEqual(expected));
+
+  it.each([
+    'Rahim 500 taka, Karim 300 taka today', 'rent 12000 taka, salary 30000 taka today', 'got 500 taka from Rahim, lunch 200 taka today', 'loan 500 taka, lunch 200 taka today',
+    'tomorrow bus 20 taka, lunch 150 taka', 'call mom, bus 20 taka, lunch 150 taka', 'bus 5, seat 12', 'total 500 taka, bus 200 taka, lunch 300 taka', 'lunch 150 taka, sorry 160 taka',
+  ])('asks what an unclear list is: %s', (s) => {
+    const drafts = read(s);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0].kind).toBeNull();
+  });
+
+  it('splits an unclear list once the user says it is an expense', () => {
+    const r = parseCommands('মাছ ৬০০ টাকা, সবজি ২০০ টাকা', TODAY, [], 'expense');
+    expect(r.ok && r.drafts.map((d) => [d.title, d.amountText])).toEqual([['মাছ', '600'], ['সবজি', '200']]);
+  });
+
   it('asks about the open part only', () => {
     const [tea, bus] = read('আজ চা ৭ টাকা আর বাস ২০ টাকা খরচ');
     expect(tea.amountChoices.map((x) => x.amountText)).toEqual(['7', '60']);

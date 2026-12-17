@@ -647,7 +647,7 @@ export default function Settings() {
           <View style={{ gap: 12 }}>
             <View>
               <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Where your data lives</Text>
-              <Text style={[typography.body, { color: c.text }]}>Your data stays on this device. Personal Assistant has no accounts, no servers and no analytics. Nothing is uploaded unless you turn on Google Drive backup. That backup is encrypted and goes only to your own Google Drive, in the &quot;Personal Assistant Backups/&quot; folder.</Text>
+              <Text style={[typography.body, { color: c.text }]}>Your data stays on this device. Personal Assistant has no accounts, no servers and no analytics. Nothing is uploaded unless you speak a Quick command, which uses your phone or browser&apos;s speech service, or turn on Google Drive backup. That backup is encrypted and goes only to your own Google Drive, in the &quot;Personal Assistant Backups/&quot; folder.</Text>
             </View>
             <View>
               <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Phone storage</Text>
@@ -670,6 +670,7 @@ export default function Settings() {
                   <Text style={[typography.body, { color: c.text }]}>The app requires no account and uses no advertising or analytics SDK. No app server receives your records.</Text>
                   <Text style={[typography.body, { color: c.text }]}>Emergency SOS asks for your location only when you tap &quot;Send my location to someone&quot;, and only while the app is open. The location goes only to the person you pick in the share menu. It is not saved or uploaded. Calling the emergency number opens your phone app; Personal Assistant cannot confirm that the call got through.</Text>
                   <Text style={[typography.body, { color: c.text }]}>Phone contacts are read only after permission and a manual Refresh action. Cached contact fields remain local and may be included in backups.</Text>
+                  <Text style={[typography.body, { color: c.text }]}>The microphone is used only while you speak a Quick command. Your voice goes to the speech service of your phone or browser, usually Google&apos;s, which turns it into text under its own privacy policy. Personal Assistant does not record or keep the sound.</Text>
                   <Text style={[typography.body, { color: c.text }]}>Encrypted backups use AES-256-GCM and a passphrase-derived key. Plain-text exports are readable and include a warning. Google Drive backup stays off until you connect your own Google account.</Text>
                   <Text style={[typography.body, { color: c.text }]}>You can delete records, restore supported records from Trash, or erase app data. Downloaded or shared backups remain outside the app and must be deleted separately.</Text>
                 </View>

@@ -48,14 +48,17 @@ interface Entry { parts: Part[]; kind: CommandKind; source: Part; draft: Command
 
 const isExpense = (p: { own: CommandKind | null }) => p.own === 'expense';
 
-/** "bus 20 taka and lunch 150 taka" is two entries, "mom and dad" is one. When in doubt the sentence stays whole. */
-export function parseCommands(input: string, today: string, customCurrencies: readonly string[] = []): SplitResult {
+/**
+ * "bus 20 taka and lunch 150 taka" is two entries, "mom and dad" is one. When in doubt the sentence stays whole.
+ * `chosen` is the kind the user picked for a sentence that names none.
+ */
+export function parseCommands(input: string, today: string, customCurrencies: readonly string[] = [], chosen?: 'expense'): SplitResult {
   const whole = parseCommand(input, today, customCurrencies);
   if (!whole.ok) return whole;
-  return { ok: true, drafts: split(input, today, customCurrencies) ?? [whole.draft] };
+  return { ok: true, drafts: split(input, today, customCurrencies, chosen) ?? [whole.draft] };
 }
 
-function split(input: string, today: string, customCurrencies: readonly string[]): CommandDraft[] | null {
+function split(input: string, today: string, customCurrencies: readonly string[], chosen?: 'expense'): CommandDraft[] | null {
   const text = normalizeDigits(input.normalize('NFC'));
   const read = (s: string, kind: CommandKind, date: string | null = null) => {
     const r = readCommand(s, today, customCurrencies, { kind, date });
@@ -78,6 +81,14 @@ function split(input: string, today: string, customCurrencies: readonly string[]
     hard = !SOFT_CUT_RE.test(m[0]);
   }
 
+  // A price list like "bus 20 taka, lunch 150 taka" names no kind.
+  const unnamed = !parts.some((p) => p.own);
+  if (unnamed) {
+    const first = parts.find((p) => p.amount);
+    if (!first || OTHER_MONEY_RE.test(text)) return null;
+    if (!chosen && (!CURRENCY_RE.test(text) || parts.some((p) => p.title && !p.amount))) return null;
+    first.own = 'expense';
+  }
   const entries = group(parts, text);
   if (!entries || entries.length < 2) return null;
   const list: Entry[] = [];
@@ -90,11 +101,13 @@ function split(input: string, today: string, customCurrencies: readonly string[]
   if (spent.length > 1 && (SAME_MONEY_RE.test(text) || spent.some((e) => !e.draft.title))) return null;
   if (spent.some((e) => !e.parts.some((p) => p.amount))) return null;
   if (list.some((e) => e.kind !== 'expense' && !e.draft.title)) return null;
+  if (unnamed && !chosen && !list.some((e) => e.draft.category)) return null;
 
   shareDates(list, (e, date) => read(span(text, e.parts), e.kind, date));
   shareCurrency(spent);
   // Not spent, received, planned: the question is about the whole sentence.
   if (list.some((e) => e.draft.questions.kind)) return null;
+  if (unnamed && !chosen && list.some((e) => e.draft.date && e.draft.date > today)) return null;
   return list.map((e) => ({ ...e.draft, kind: e.kind, candidates: [e.kind], original: input }));
 }
 

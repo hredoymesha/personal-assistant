@@ -21,6 +21,7 @@ Google OAuth client IDs are public by design, but this repo still leaves them ou
 - Google Drive uses only the `drive.file` scope, so the app can see the files it created and nothing else in your Drive. Sign-in tokens are kept in the phone's secure storage, or in the browser tab's session storage on the web.
 - Automatic Drive backup is off by default and hasn't been tested on a phone yet.
 - Contacts and location are read only when you tap the button that needs them.
+- The microphone is on only while you speak a Quick command. The phone's or browser's speech service, usually Google, gets the sound; the app doesn't keep it.
 
 ## Dependencies
 

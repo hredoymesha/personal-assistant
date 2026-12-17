@@ -2,7 +2,7 @@
 
 An app for the day-to-day admin of a household or a shared mess: tasks, expenses, savings goals, debts, wallets, monthly bills and meal splits. It runs on Android and in the browser.
 
-Everything stays on the device. No account, no server, no ads, no analytics. You can type entries in English, বাংলা or Banglish ("120 taka transport kal") and check them before they're saved.
+Your records stay on the device. No account, no server, no ads, no analytics. You can type or speak entries in English, বাংলা or Banglish ("120 taka transport kal") and check them before they're saved.
 
 This is a testing preview of version 1.0.0. It isn't on Google Play yet.
 
@@ -48,6 +48,7 @@ Optional, and off until set up with your own Google Cloud project; see [docs/GOO
 - Backups are encrypted with AES-256-GCM using a key derived from your passphrase. A lost passphrase can't be recovered.
 - Plain JSON and CSV exports are readable by anyone who has the file.
 - Contacts and location are only read when you tap the button that needs them.
+- Speaking an entry sends your voice to the phone's or browser's speech service, usually Google. The app doesn't keep the sound.
 
 More in [public/privacy-policy.html](public/privacy-policy.html), [docs/ENCRYPTION.md](docs/ENCRYPTION.md) and [SECURITY.md](SECURITY.md).
 
