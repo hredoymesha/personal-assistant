@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, Linking, Platform, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { ExpoSpeechRecognitionModule as Speech, useSpeechRecognitionEvent, type AndroidIntentOptions, type ExpoSpeechRecognitionErrorCode } from 'expo-speech-recognition';
-import { joinParts } from '../domain/parser/heard';
 import { Text } from './Text';
 import { Banner, Button } from './components';
 import { useTheme } from './theme';
@@ -13,6 +12,7 @@ type Language = (typeof LANGUAGES)[number];
 const isWeb = Platform.OS === 'web';
 const where = isWeb ? 'browser' : 'phone';
 const NOTHING_HEARD = 'Nothing was heard. Tap and speak again.';
+const FAILED = 'Could not listen. Try again, or type instead.';
 const BLOCKED = `The microphone is off for this app. Allow it in your ${where}'s settings.`;
 const MESSAGES: Partial<Record<ExpoSpeechRecognitionErrorCode, string>> = {
   'not-allowed': BLOCKED,
@@ -22,11 +22,11 @@ const MESSAGES: Partial<Record<ExpoSpeechRecognitionErrorCode, string>> = {
   'language-not-supported': `Your ${where} could not listen in this language. Check the internet connection, or type instead.`,
   'service-not-allowed': `Your ${where} has no speech service switched on. You can type instead.`,
 };
-const PAUSE_MS = 2000;
+const PAUSE_MS = 2500;
 const LAST_WORD_MS = 800; // the service drops a word that is still on its way when it is told to stop
 const STOP_WAIT_MS = 5000;
 
-/** Android's service ends at the first pause in a sentence, unless it is told to send the words in parts. */
+/** A speech service ends at the first pause in a sentence. Newer Android can send the words in parts instead; elsewhere it is started again. */
 const KEEP_LISTENING: Partial<AndroidIntentOptions> | undefined = Platform.OS === 'android' && Platform.Version >= 33 ? {
   EXTRA_SEGMENTED_SESSION: 'android.speech.extras.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS',
   EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 5000,
@@ -47,7 +47,7 @@ async function canUseMicrophone(): Promise<boolean> {
 
 export const canSpeak = () => Speech.isRecognitionAvailable();
 
-export function SpeakButtons({ onHeard }: { onHeard: (guesses: string[]) => void }) {
+export function SpeakButtons({ onHeard }: { onHeard: (parts: string[][]) => void }) {
   const { c } = useTheme();
   const [language, setLanguage] = useState<Language | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -55,7 +55,9 @@ export function SpeakButtons({ onHeard }: { onHeard: (guesses: string[]) => void
   const [problem, setProblem] = useState<string | null>(null);
   const busy = useRef(false); // from the tap to the end, the permission question included
   const listening = useRef(false);
+  const closing = useRef(false);
   const parts = useRef<string[][]>([]);
+  const session = useRef(0); // how many parts were there when the service last started
   const error = useRef<ExpoSpeechRecognitionErrorCode | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -65,17 +67,36 @@ export function SpeakButtons({ onHeard }: { onHeard: (guesses: string[]) => void
     if (!heard[0]?.trim()) return;
     setPartial([...parts.current, heard].map(([best]) => best.trim()).join(' '));
     if (e.isFinal) parts.current.push(heard);
-    if (stopping) return;
+    if (closing.current) return;
     clearTimeout(timer.current);
-    if (e.isFinal) timer.current = setTimeout(() => Speech.abort(), PAUSE_MS);
+    if (e.isFinal) timer.current = setTimeout(close, PAUSE_MS);
   });
   useSpeechRecognitionEvent('error', (e) => { if (listening.current) error.current = e.error; });
   useSpeechRecognitionEvent('end', () => {
     if (!listening.current) return;
+    if (language && !KEEP_LISTENING && !closing.current && !error.current && parts.current.length > session.current && listen(language)) return;
     finish();
-    if (parts.current.length) onHeard(joinParts(parts.current));
-    else if (error.current !== 'aborted') setProblem(error.current ? MESSAGES[error.current] ?? 'Could not listen. Try again, or type instead.' : NOTHING_HEARD);
+    if (parts.current.length) onHeard(parts.current);
+    else if (error.current !== 'aborted') setProblem(error.current ? MESSAGES[error.current] ?? FAILED : NOTHING_HEARD);
   });
+
+  function listen({ code }: Language): boolean {
+    session.current = parts.current.length;
+    try {
+      Speech.start({
+        lang: code, interimResults: true, maxAlternatives: 5,
+        androidRecognitionServicePackage: googleService(), androidIntentOptions: KEEP_LISTENING,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function close() {
+    closing.current = true;
+    Speech.abort();
+  }
 
   function finish() {
     busy.current = false;
@@ -88,6 +109,7 @@ export function SpeakButtons({ onHeard }: { onHeard: (guesses: string[]) => void
   const cancel = useCallback(() => {
     if (!listening.current) return;
     parts.current = [];
+    closing.current = true;
     Speech.abort();
   }, []);
   useFocusEffect(useCallback(() => cancel, [cancel]));
@@ -101,6 +123,7 @@ export function SpeakButtons({ onHeard }: { onHeard: (guesses: string[]) => void
     busy.current = true;
     parts.current = [];
     error.current = null;
+    closing.current = false;
     setProblem(null);
     setPartial('');
     setLanguage(next);
@@ -108,18 +131,17 @@ export function SpeakButtons({ onHeard }: { onHeard: (guesses: string[]) => void
     try {
       if (!(await canUseMicrophone())) { finish(); setProblem(BLOCKED); return; }
       listening.current = true;
-      Speech.start({
-        lang: next.code, interimResults: true, maxAlternatives: 5,
-        androidRecognitionServicePackage: googleService(), androidIntentOptions: KEEP_LISTENING,
-      });
+      if (listen(next)) return;
     } catch {
-      finish();
-      setProblem('Could not listen. Try again, or type instead.');
+      // the same message as below
     }
+    finish();
+    setProblem(FAILED);
   }
 
   function stop() {
     setStopping(true);
+    closing.current = true;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       Speech.stop();

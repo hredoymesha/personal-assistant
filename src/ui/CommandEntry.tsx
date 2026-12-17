@@ -4,7 +4,7 @@ import { Text } from './Text';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { checkDraft } from '../domain/parser/draft';
-import { readHeard } from '../domain/parser/heard';
+import { readParts } from '../domain/parser/heard';
 import { SUPPORTED_HELP, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
 import { parseCommands, type SplitResult } from '../domain/parser/split';
 import { useApp } from '../state/AppProvider';
@@ -37,8 +37,8 @@ export function CommandEntry() {
   const check = draft ? checkDraft(draft, today, customCurrencies) : null;
   const dup = check?.action?.type === 'addExpense' ? findDuplicateExpense(data.expenses, check.action.value) : null;
 
-  function hear(guesses: string[]) {
-    const heard = readHeard(guesses, today, customCurrencies);
+  function hear(parts: string[][]) {
+    const heard = readParts(parts, today, customCurrencies);
     setText(heard.text);
     show(heard.result);
   }

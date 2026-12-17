@@ -11,7 +11,7 @@ const BANGLA: [number, string][] = [
   [41, 'একচল্লিশ'], [42, 'বিয়াল্লিশ'], [43, 'তেতাল্লিশ'], [44, 'চুয়াল্লিশ'], [45, 'পঁয়তাল্লিশ'], [46, 'ছেচল্লিশ'], [47, 'সাতচল্লিশ'], [48, 'আটচল্লিশ'], [49, 'উনপঞ্চাশ'], [50, 'পঞ্চাশ'],
   [51, 'একান্ন'], [52, 'বায়ান্ন বাহান্ন'], [53, 'তিপ্পান্ন'], [54, 'চুয়ান্ন'], [55, 'পঞ্চান্ন'], [56, 'ছাপ্পান্ন'], [57, 'সাতান্ন'], [58, 'আটান্ন'], [59, 'উনষাট'], [60, 'ষাট'],
   [61, 'একষট্টি'], [62, 'বাষট্টি'], [63, 'তেষট্টি'], [64, 'চৌষট্টি'], [65, 'পঁয়ষট্টি'], [66, 'ছেষট্টি'], [67, 'সাতষট্টি'], [68, 'আটষট্টি'], [69, 'উনসত্তর'], [70, 'সত্তর'],
-  [71, 'একাত্তর'], [72, 'বাহাত্তর'], [73, 'তিয়াত্তর'], [74, 'চুয়াত্তর'], [75, 'পঁচাত্তর'], [76, 'ছিয়াত্তর'], [77, 'সাতাত্তর'], [78, 'আটাত্তর'], [79, 'উনআশি'], [80, 'আশি'],
+  [71, 'একাত্তর'], [72, 'বাহাত্তর'], [73, 'তিয়াত্তর'], [74, 'চুয়াত্তর'], [75, 'পঁচাত্তর'], [76, 'ছিয়াত্তর'], [77, 'সাতাত্তর'], [78, 'আটাত্তর'], [79, 'উনআশি'], [80, 'আশি আসি'],
   [81, 'একাশি'], [82, 'বিরাশি'], [83, 'তিরাশি'], [84, 'চুরাশি'], [85, 'পঁচাশি'], [86, 'ছিয়াশি'], [87, 'সাতাশি'], [88, 'অষ্টাশি আটাশি'], [89, 'উননব্বই'], [90, 'নব্বই'],
   [91, 'একানব্বই'], [92, 'বিরানব্বই'], [93, 'তিরানব্বই'], [94, 'চুরানব্বই'], [95, 'পঁচানব্বই'], [96, 'ছিয়ানব্বই'], [97, 'সাতানব্বই'], [98, 'আটানব্বই'], [99, 'নিরানব্বই'],
 ];
@@ -36,7 +36,7 @@ export const VALUE = new Map<string, number>([
   ...entries(BANGLISH), ...entries(ENGLISH), ...entries(WITH_HALF),
 ]);
 /** Everyday words too, so they count as numbers only next to a currency or a word like হাজার. */
-const COMMON = new Set([...entries(BANGLISH).map(([w]) => w), ...entries(WITH_HALF).map(([w]) => w), key('বার'), key('ছ'), key('দু'), key('তের')]);
+const COMMON = new Set([...entries(BANGLISH).map(([w]) => w), ...entries(WITH_HALF).map(([w]) => w), key('বার'), key('ছ'), key('দু'), key('তের'), key('আসি')]);
 const ENGLISH_WORDS = new Set(entries(ENGLISH).map(([w]) => w));
 
 const body = (ws: Iterable<string>) => [...ws].sort((a, b) => b.length - a.length).map(escapeRe).join('|');
@@ -57,6 +57,9 @@ const SIGN_NEXT = /^\s*[৳$]\d/u;
 const LABEL_NEXT = new RegExp(`^\\s*(?:(?:${CURRENCY})\\s|[৳$])\\s*\\d+(?!\\d*\\s*(?:${body(SUBUNIT_WORDS.map(key))})(?![${L}]))`, 'iu');
 const JOINED = [...JOIN_WORDS, ...ASIDE_WORDS].map(key);
 const JOINED_NEXT = new RegExp(`^[\\s,]*(?:${body(JOINED)})[\\s,]+(?:\\d|${WORD_OR_SCALE})`, 'iu');
+
+/** "ঊন চল্লিশ" is 39, not 40. */
+const LOOSE_UN_RE = new RegExp(`(?<![${L}])[উঊ]নো?\\s+(?=(?:ত্রিশ|চল্লিশ|পঞ্চাশ|ষাট|সত্তর|আশি|নব্বই)(?![${L}]))`, 'gu');
 
 const EACH_RE = new RegExp(alt(EACH_WORDS), 'iu');
 /** সাড়ে তিনশো, ২ হাজার পাঁচশ: this run continues what stands before it. */
@@ -101,8 +104,9 @@ function readRun(run: string): string | null {
 export function numbersFromWords(input: string): NumberText {
   const words: string[] = [];
   let mixed: string | null = null;
-  const text = input.replace(RUN_RE, (whole, at: number) => {
-    const before = input.slice(0, at), rest = input.slice(at + whole.length);
+  const said = input.replace(LOOSE_UN_RE, 'উন');
+  const text = said.replace(RUN_RE, (whole, at: number) => {
+    const before = said.slice(0, at), rest = said.slice(at + whole.length);
     if (SIGN_NEXT.test(rest)) return whole;
     let run: string = whole, tokens = [...run.matchAll(TOKEN_RE)];
     const isCommon = (m: RegExpMatchArray | undefined) => !!m?.[1] && COMMON.has(key(m[1]));
@@ -115,7 +119,7 @@ export function numbersFromWords(input: string): NumberText {
     const sure = priced || tokens.some((m) => m[2]);
     const first = tokens[0][1] ? VALUE.get(key(tokens[0][1])) ?? 0 : 1;
     const small = first < 10 || first % 1 || tokens.some(isCommon);
-    if (!sure && small && !JOINED_NEXT.test(after) && !(EACH_RE.test(input) && !tokens.some(isCommon))) return whole;
+    if (!sure && small && !JOINED_NEXT.test(after) && !(EACH_RE.test(said) && !tokens.some(isCommon))) return whole;
     // The first half of "পাশ-সাতশো", "half a thousand" or "one point five" would be lost.
     const read = /(?:(?<![\p{L}])(?:half|point|doshomik|দশমিক|minus|negative|মাইনাস)\s+|[\p{L}\p{M}]\s*-\s*)$/iu.test(before) ? null : readRun(run);
     if (read === null) return whole;

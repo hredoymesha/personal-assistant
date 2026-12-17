@@ -1,11 +1,15 @@
+import { ENGLISH_PERIOD_WORDS, LETTER, PERIOD_WORDS, SCALE_WORDS, alt } from './lexicon';
+import { WORD } from './numberWords';
 import type { CommandDraft } from './parse';
 import { parseCommands, type SplitResult } from './split';
+
+interface Heard { text: string; result: SplitResult }
 
 const MAX_AMOUNTS = 3;
 const MAX_GUESSES = 9;
 /** Speech services write "$500 taka" for "five hundred taka", "নানা ৬০০" for "না না, ৬০০", and "৪ :০০" for a time. */
 const DOLLAR_BY_TAKA_RE = /\$\s*(?=\d[\d,.]*\s*(?:taka|tk)(?![a-z]))/gi;
-const JOINED_NO_RE = /(?<=\S\s+)নানা(?=\s+[\d০-৯])/g;
+const JOINED_NO_RE = new RegExp(`(?<=(?:[\\d০-৯]|টাকা).*\\s)নানা(?=\\s+(?:[\\d০-৯]|${WORD}))`, 'gu');
 const LOOSE_COLON_RE = /(?<=[\d০-৯])\s+:(?=[\d০-৯]{2})/g;
 
 const tidy = (text: string) => text.normalize('NFC').replace(DOLLAR_BY_TAKA_RE, '').replace(JOINED_NO_RE, 'না না').replace(LOOSE_COLON_RE, ':').trim();
@@ -20,6 +24,9 @@ function fits(first: CommandDraft, later: CommandDraft): boolean {
   return !later.amountText || amountsOf(first).some((x) => toValue(x) === toValue(later.amountText));
 }
 
+/** A pause in "five hundred" can come out as "5" and "00". */
+const joinWords = (words: readonly string[]) => words.map((x) => x.trim()).join(' ').replace(/(?<=[\d০-৯]) (?=(?:00|০০)[0০]?(?![\d০-৯]))/g, '');
+
 /** Joins the parts of a sentence spoken with pauses. Every other guess changes one part only. */
 export function joinParts(parts: readonly (readonly string[])[]): string[] {
   const best = parts.map((guesses) => guesses[0]);
@@ -28,14 +35,14 @@ export function joinParts(parts: readonly (readonly string[])[]): string[] {
   for (let rank = 1; rank < ranks; rank++) {
     parts.forEach((guesses, i) => { if (guesses[rank]) all.push(best.map((x, j) => (j === i ? guesses[rank] : x))); });
   }
-  return all.slice(0, MAX_GUESSES).map((words) => words.map((x) => x.trim()).join(' '));
+  return all.slice(0, MAX_GUESSES).map(joinWords);
 }
 
 /**
  * Speech services return several guesses, best first. The first one that leaves nothing open is used,
  * and when the guesses disagree on an amount the user picks it.
  */
-export function readHeard(guesses: readonly string[], today: string, customCurrencies: readonly string[] = []): { text: string; result: SplitResult } {
+export function readHeard(guesses: readonly string[], today: string, customCurrencies: readonly string[] = []): Heard {
   const read = guesses.map(tidy).filter(Boolean).map((text) => ({ text, result: parseCommands(text, today, customCurrencies) }));
   const usable = read.flatMap(({ text, result }) => (result.ok ? [{ text, drafts: result.drafts }] : []));
   const [first] = usable;
@@ -43,6 +50,56 @@ export function readHeard(guesses: readonly string[], today: string, customCurre
   const alike = usable.filter((x) => x.drafts.length === first.drafts.length);
   const best = alike.find((x) => x.drafts.every((d, i) => settled(d) && fits(first.drafts[i], d))) ?? first;
   return { text: best.text, result: { ok: true, drafts: best.drafts.map((d, i) => askAmount(d, alike.map((x) => x.drafts[i]))) } };
+}
+
+const ENDS_IN_NUMBER_RE = new RegExp(`(?:[\\d০-৯]|(?<![${LETTER}])${WORD}|${alt(SCALE_WORDS.flatMap(([, ws]) => ws))})\\s*$`, 'iu');
+const NEXT_NUMBER_RE = /^[\d০-৯]+(?![\d০-৯,.])/;
+const ENDS_IN_DAY_PART_RE = new RegExp(`(${alt([PERIOD_WORDS, ENGLISH_PERIOD_WORDS].flatMap((x) => Object.values(x).flat()))})(?:\\s+(?:[\\d০-৯:]+|${WORD}))?\\s*$`, 'iu');
+const latin = (s: string) => s.replace(/[০-৯]/g, (x) => String(x.charCodeAt(0) - 0x9e6));
+
+/** The service can lose a word at a pause, so an amount or a time that was cut by one is asked about. */
+export function readParts(parts: readonly (readonly string[])[], today: string, customCurrencies: readonly string[] = []): Heard {
+  const heard = readHeard(joinParts(parts), today, customCurrencies);
+  if (!heard.result.ok) return heard;
+  const said = parts.map(([best]) => tidy(best));
+  let { drafts } = heard.result;
+  for (let i = 1; i < said.length; i++) {
+    const before = joinWords(said.slice(0, i));
+    const dayPart = ENDS_IN_DAY_PART_RE.exec(before)?.[1].toLowerCase();
+    if (dayPart) drafts = drafts.map((d) => askTime(d, dayPart));
+    if (!ENDS_IN_NUMBER_RE.test(before)) continue;
+    const r = parseCommands(`${before} টাকা`, today, customCurrencies);
+    const cut = [r.ok ? r.drafts[r.drafts.length - 1].amountText : '', latin(/[\d০-৯,.]+$/.exec(before)?.[0] ?? '')].filter(Boolean).map(toValue);
+    const next = parts[i].flatMap((x) => latin(NEXT_NUMBER_RE.exec(tidy(x))?.[0] ?? '') || []);
+    drafts = drafts.map((d) => askCut(d, cut, next));
+  }
+  return { ...heard, result: { ok: true, drafts } };
+}
+
+/** A day part that is still in the title was not read as a time. */
+function askTime(d: CommandDraft, dayPart: string): CommandDraft {
+  if ((d.kind !== 'task' && d.kind !== 'reminder') || d.questions.time || !d.title.toLowerCase().split(/\s+/).includes(dayPart)) return d;
+  return { ...d, time: null, questions: { ...d.questions, time: `You paused after "${dayPart}". Enter the time.` } };
+}
+
+function askCut(d: CommandDraft, cut: number[], next: string[]): CommandDraft {
+  if (d.kind === 'task' || d.kind === 'reminder') return d;
+  if (d.amountText) {
+    if (!cut.includes(toValue(d.amountText)) || !d.currency || d.questions.currency) return d;
+    return {
+      ...d, amountText: '', amountChoices: [{ amountText: d.amountText, currency: d.currency }],
+      questions: { ...d.questions, amount: 'You paused inside the amount. Tap it if it is right, or type the full amount.' },
+    };
+  }
+  // "200 ... 20 taka" is most likely 220, "500 ... 600 taka" is not a sum.
+  const has = (n: number) => d.amountChoices.find((x) => toValue(x.amountText) === n);
+  for (const start of cut) {
+    const first = has(start);
+    const rest = next.find((n) => has(Number(n)) && start % 10 ** n.length === 0);
+    if (!first || !rest) continue;
+    return { ...d, amountChoices: [{ ...first, amountText: String(start + Number(rest)) }, ...d.amountChoices].slice(0, MAX_AMOUNTS) };
+  }
+  return d;
 }
 
 function askAmount(d: CommandDraft, guesses: CommandDraft[]): CommandDraft {
