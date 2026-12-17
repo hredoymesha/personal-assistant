@@ -1,6 +1,6 @@
 import { KeyValueStore } from '../storage/store';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
-import { AUTOBACKUP_PASSPHRASE_KEY } from './autoBackup';
+import { AUTOBACKUP_KEY_KEY, AUTOBACKUP_PASSPHRASE_KEY } from './autoBackup';
 import { clearTokens, signOutGoogle, type FetchFunction } from './googleAuth';
 import { clearPreRestoreSnapshot, snapshotVaultKey } from './restoreRollback';
 import { Vault, secureVault } from './vault';
@@ -43,6 +43,7 @@ export async function eraseDeviceData(deps: EraseDeps = {}): Promise<void> {
 
   try {
     await vault.remove(AUTOBACKUP_PASSPHRASE_KEY);
+    await vault.remove(AUTOBACKUP_KEY_KEY);
   } catch {
     failed.push('auto-backup passphrase');
   }

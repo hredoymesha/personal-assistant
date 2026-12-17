@@ -64,6 +64,8 @@ export default function Settings() {
   const { data, today } = app;
   const { c } = useTheme();
   const [msg, setMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
+  // Shown where the restore and undo cards are, since the section above may be closed
+  const [restoreMsg, setRestoreMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [trashError, setTrashError] = useState<{ itemId: string; text: string } | null>(null);
   // Only while that item is still in Trash; once it is deleted for good the reason no longer applies.
   const trashErrorText = trashError && data.trash.some((item) => item.id === trashError.itemId) ? trashError.text : null;
@@ -276,8 +278,8 @@ export default function Settings() {
             setFromEncrypted(true);
             setConfirmReplace(false);
             setReplacePhrase('');
+            setRestoreMsg(null);
           }}
-          onSetMessage={setMsg}
         />
       </ExpandableSection>
 
@@ -324,7 +326,7 @@ export default function Settings() {
                   onPress={async () => {
                     const res = await executeRestoreWithRollback(pendingJson, data, (d) => app.replaceAll(d));
                     if (!res.ok) {
-                      return setMsg({ tone: 'danger', text: `Import blocked: ${res.error}. Prior data preserved.` });
+                      return setRestoreMsg({ tone: 'danger', text: `Import blocked: ${res.error}. Prior data preserved.` });
                     }
                     setPendingJson(null);
                     setFromEncrypted(false);
@@ -333,7 +335,7 @@ export default function Settings() {
                     setReplacePhrase('');
                     const snap = await getPreRestoreSnapshot();
                     setUndoSnapshot(snap);
-                    setMsg({ tone: 'info', text: 'Data restored successfully.' });
+                    setRestoreMsg({ tone: 'info', text: 'Data restored successfully.' });
                   }}
                 />
                 <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setConfirmReplace(false); setReplacePhrase(''); }} />
@@ -342,6 +344,8 @@ export default function Settings() {
           )}
         </Card>
       ) : null}
+
+      {restoreMsg ? <Banner tone={restoreMsg.tone} text={restoreMsg.text} /> : null}
 
       {undoSnapshot ? (() => {
         const changeSummary = computeDataChanges(data, undoSnapshot.data);
@@ -374,11 +378,11 @@ export default function Settings() {
                 onPress={async () => {
                   const res = await executeUndoWithCapture(undoSnapshot.id, data, (d) => app.replaceAll(d));
                   if (!res.ok) {
-                    return setMsg({ tone: 'danger', text: res.error });
+                    return setRestoreMsg({ tone: 'danger', text: res.error });
                   }
                   const snap = await getPreRestoreSnapshot();
                   setUndoSnapshot(snap);
-                  setMsg({
+                  setRestoreMsg({
                     tone: 'info',
                     text: isRedo
                       ? 'Latest data restored. Pre-undo state captured.'
@@ -429,7 +433,7 @@ export default function Settings() {
                 };
                 const res = await executeRestoreWithRollback(target, data, (d) => app.replaceAll(d));
                 if (!res.ok) {
-                  return setMsg({ tone: 'danger', text: `Import blocked: ${res.error}. Prior data preserved.` });
+                  return setRestoreMsg({ tone: 'danger', text: `Import blocked: ${res.error}. Prior data preserved.` });
                 }
                 setPendingCsv(null);
                 setPaste('');

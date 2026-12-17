@@ -23,6 +23,8 @@ export interface DriveBackupFile {
   mimeType: string;
   sha256?: string;
   owner?: string;
+  /** Set on automatic backups only: which phone made it. */
+  autoSource?: string;
 }
 
 export type DriveErrorKind =
@@ -275,7 +277,7 @@ export async function findOrCreateBackupFolder(
   return createdData.id;
 }
 
-/** Uploads an encrypted backup file to the specified Google Drive folder. */
+/** Uploads an encrypted backup file to the specified Google Drive folder. autoSource marks an automatic backup. */
 export async function uploadEncryptedBackupFile(
   accessToken: string,
   filename: string,
@@ -284,10 +286,10 @@ export async function uploadEncryptedBackupFile(
   fetchFn: FetchFunction = fetch,
   resumableThresholdBytes = RESUMABLE_UPLOAD_THRESHOLD_BYTES,
   retryOptions?: RetryOptions,
+  autoSource?: string,
+  checksum = computeSha256Hex(encryptedText),
 ): Promise<DriveBackupFile> {
-  const checksum = computeSha256Hex(encryptedText);
-  const payloadBytes = utf8Encode(encryptedText);
-  const payloadSize = payloadBytes.length;
+  const payloadSize = new TextEncoder().encode(encryptedText).length;
 
   const metadata = {
     name: filename,
@@ -296,6 +298,7 @@ export async function uploadEncryptedBackupFile(
     appProperties: {
       sha256: checksum,
       owner: 'aio',
+      ...(autoSource ? { autoSource } : {}),
     },
   };
 
@@ -435,6 +438,7 @@ export async function listBackupFiles(
     mimeType: String(f.mimeType || ''),
     sha256: f.appProperties?.sha256,
     owner: f.appProperties?.owner,
+    autoSource: f.appProperties?.autoSource,
   }));
 }
 
@@ -530,7 +534,8 @@ export async function deleteCloudBackupFile(
 /**
  * Keeps the newest N backups and deletes the rest. Does nothing when retention is off, only
  * touches files this app created (appProperties.owner === 'aio'), and always keeps the latest
- * successful backup.
+ * successful backup. With autoSource it counts only that phone's automatic backups, with null
+ * only the ones made by hand, so neither kind pushes the other out.
  */
 export async function enforceRetentionPolicy(
   accessToken: string,
@@ -539,6 +544,7 @@ export async function enforceRetentionPolicy(
   fetchFn: FetchFunction = fetch,
   retryOptions?: RetryOptions,
   config: DriveConfig = getDriveConfig(),
+  autoSource?: string | null,
 ): Promise<{ kept: number; deleted: number }> {
   const retentionConfig = config.retention ?? { enabled: true, maxBackups: DEFAULT_RETENTION_MAX_BACKUPS };
   if (!retentionConfig.enabled) {
@@ -547,7 +553,8 @@ export async function enforceRetentionPolicy(
   }
 
   const effectiveMax = Math.max(1, maxBackups ?? retentionConfig.maxBackups ?? DEFAULT_RETENTION_MAX_BACKUPS);
-  const files = await listBackupFiles(accessToken, folderId, fetchFn, retryOptions);
+  const all = await listBackupFiles(accessToken, folderId, fetchFn, retryOptions);
+  const files = autoSource === undefined ? all : all.filter((f) => (f.autoSource ?? null) === autoSource);
 
   if (files.length <= effectiveMax) {
     return { kept: files.length, deleted: 0 };

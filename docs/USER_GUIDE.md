@@ -73,7 +73,14 @@ Plain-text exports (JSON and CSV) are readable by anyone who gets the file. Use 
 
 ## Google Drive
 
-Optional. In the web version it can back up straight to your own Google Drive once the app's Google settings are in place (see GOOGLE_DRIVE_SETUP.md). In the Android app, Drive sign-in is still being built; until then, create an encrypted backup and pick Drive in the share menu.
+Optional. The app can back up to your own Google Drive once its Google settings are in place (see GOOGLE_DRIVE_SETUP.md). Open Settings > Google Drive Cloud Backup, connect, and tap Back up to Drive now. Every backup is encrypted with a passphrase you choose, and Restore asks for the same one.
+
+On the phone you can also turn on Automated Cloud Backup:
+
+- It runs at most once a day, a few seconds after you open the app. Nothing runs while the app is closed or offline; the next opening catches up.
+- The passphrase and the key made from it stay in the phone's secure storage until you turn it off. Write the passphrase down too. After a lost phone it is the only way to open the backups.
+- The newest five automatic backups and the newest five you made yourself are kept.
+- If it stops working, Home says so. Usually connecting Google Drive again fixes it.
 
 ## Phone and browser are separate
 

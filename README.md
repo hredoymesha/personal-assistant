@@ -40,7 +40,7 @@ The APK is built with Expo's EAS service; see [docs/APK_GUIDE.md](docs/APK_GUIDE
 
 ## Google Drive backup
 
-Optional, and off until set up with your own Google Cloud project; see [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md). Once set up, it works in the browser. Sign-in from the Android app isn't finished yet, so on a phone, create an encrypted backup and save it to Drive from the share menu.
+Optional, and off until set up with your own Google Cloud project; see [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md). Once set up, you can back up to your own Drive from the browser and the Android app. The Android app can also do it by itself, at most once a day when you open it.
 
 ## Privacy
 

@@ -9,6 +9,7 @@ import { walletBalance } from '../domain/wallets';
 import { countOf } from '../domain/plural';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, EmptyState, FoldRow, Loading, ProgressBar, Screen } from '../ui/components';
+import { BackupWarning } from '../ui/AutoBackup';
 import { CommandEntry } from '../ui/CommandEntry';
 import { EmergencySOSButton, EmergencySOSRow } from '../ui/EmergencySOS';
 import { InAppReminders } from '../ui/Reminders';
@@ -157,6 +158,7 @@ export default function Home() {
   return (
     <Screen title="Personal Assistant" right={<EmergencySOSButton />}>
       {hasSample ? <Banner tone="info" text="You are viewing sample data. Remove it in Settings when you are finished." /> : null}
+      <BackupWarning />
       <InAppReminders />
 
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: space.lg }}>

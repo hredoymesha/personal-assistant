@@ -1307,11 +1307,10 @@ describe('Monthly Money Cycle', () => {
         expect(baseBill.expectedAmountMinor).not.toBe(250000);
       });
 
-      it('auto-backup disclosure says "At most once a day, never guaranteed."', () => {
+      it('auto-backup disclosure says when it runs and when it does not', () => {
         expect(AUTO_BACKUP_DISCLOSURE_TEXT).toContain('At most once a day');
-        expect(AUTO_BACKUP_DISCLOSURE_TEXT).toContain('never guaranteed');
-        expect(AUTO_BACKUP_DISCLOSURE_TEXT).toContain('The OS decides when background tasks run');
-        expect(AUTO_BACKUP_DISCLOSURE_TEXT).toContain('no backup runs if the app is force-closed or offline');
+        expect(AUTO_BACKUP_DISCLOSURE_TEXT).toContain('when you open the app');
+        expect(AUTO_BACKUP_DISCLOSURE_TEXT).toContain('No backup runs while the app is closed or offline');
 
         // False promises must not exist:
         expect(AUTO_BACKUP_DISCLOSURE_TEXT).not.toContain('guaranteed at 3am');

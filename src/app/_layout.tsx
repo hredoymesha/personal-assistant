@@ -11,6 +11,7 @@ import { ToastHost } from '../ui/components';
 import { type as typography, useTheme } from '../ui/theme';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ReminderSync } from '../ui/Reminders';
+import { AutoBackup } from '../ui/AutoBackup';
 import { markSplashGone } from '../ui/splashGone';
 
 export { ErrorBoundary };
@@ -130,6 +131,7 @@ function Shell() {
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <PreviewStrip />
       <ReminderSync />
+      <AutoBackup />
       <Tabs screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.primary,

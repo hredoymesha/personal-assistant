@@ -982,7 +982,7 @@ describe('Google Drive backup safety', () => {
   describe('Disclosure copy accuracy', () => {
     it('matches the disclosure copy and never mentions 3 AM', () => {
       expect(AUTO_BACKUP_DISCLOSURE_TEXT).toBe(
-        'At most once a day, and never guaranteed. The OS decides when background tasks run; no backup runs if the app is force-closed or offline.',
+        'At most once a day, when you open the app. No backup runs while the app is closed or offline.',
       );
       expect(AUTO_BACKUP_DISCLOSURE_TEXT).not.toMatch(/রাত ৩টা/);
       expect(AUTO_BACKUP_DISCLOSURE_TEXT).not.toMatch(/3 AM/i);

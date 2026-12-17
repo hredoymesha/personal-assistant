@@ -19,7 +19,8 @@ So each build reads its IDs from environment variables instead. Never put a clie
 2. Enable the Google Drive API.
 3. Set up the OAuth consent screen (Google Auth Platform). Add the app name, a support email and your privacy policy URL.
 4. Under Data access, add only `https://www.googleapis.com/auth/drive.file`. With this scope the app sees the files it created and nothing else in the user's Drive.
-5. Leave the app in Testing and add your own Google account as a test user.
+5. Add your own Google account as a test user and try it out.
+6. Then open the Audience page and choose Publish app. While the app is in Testing, Google ends every sign-in after 7 days, so automatic backup would stop each week until you connect again.
 
 ## 2. Web client
 
@@ -57,4 +58,6 @@ Google can take a few minutes to a few hours to apply client changes. Expo Go ca
 
 Create an iOS client for bundle ID `com.assistant.personal` and set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. iOS has not been tested.
 
-Automatic backup is off by default.
+## Automatic backup
+
+Off by default and only in the phone app. A browser forgets the passphrase and the Google sign-in, so on the web you back up by hand.
