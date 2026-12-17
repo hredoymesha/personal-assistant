@@ -1,7 +1,9 @@
+import { DEFAULT_CURRENCY } from '../money';
 import {
   ASIDE_WORDS, CURRENCY_SYMBOLS, CURRENCY_WORDS, EACH_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
   JOIN_WORDS, LETTER, MAYBE_HALF_WORDS, MONTH_WORDS, PLACE_WORDS, SCALE_WORDS, SUBUNIT_WORDS, UNIT_WORDS, alt, escapeRe,
 } from './lexicon';
+import { TAG, WORD, numbersFromWords } from './numberWords';
 import type { Scan } from './scan';
 
 export interface AmountChoice { amountText: string; currency: string | null }
@@ -16,6 +18,7 @@ const L = LETTER;
 const NUM = '(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d{1,2}(?:,\\d{2})+,\\d{3}(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
 const NUM_END = `(?![${L}:]|[.,]\\d)`;
 const MAX_CHOICES = 4;
+const unique = (list: AmountChoice[]) => list.filter((x, i) => list.findIndex((y) => y.amountText === x.amountText && y.currency === x.currency) === i);
 const toNumber = (s: string) => Number(s.replace(/,/g, ''));
 /** Two decimals at most, without float noise: 1.2 lakh is exactly 120000. */
 const toText = (n: number) => String(Math.round(n * 100) / 100);
@@ -26,9 +29,9 @@ for (const [code, ws] of Object.entries(CURRENCY_WORDS)) for (const w of ws) CUR
 const CUR_WORDS = [...CUR_BY_WORD.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|');
 const SYMS = Object.keys(CURRENCY_SYMBOLS).map(escapeRe).join('');
 const AMOUNT_RE = new RegExp(
-  `(?<![${L}.,])(-\\s*)?(${NUM})\\s*(?:(${CUR_WORDS})(?![${L}])|([${SYMS}]))` + // 250 taka | 250৳
-  `|([${SYMS}])\\s*(-\\s*)?(${NUM})(?![${L}.,])` + // ৳250
-  `|(?<![${L}])(${CUR_WORDS})\\s+(-\\s*)?(${NUM})(?![${L}.,])`, // tk 250
+  `(?<![${L}.,])(-\\s*)?(${NUM})\\s*(?:(${CUR_WORDS})(?![${L}])|([${SYMS}])(?!\\d))` + // 250 taka | 250৳
+  `|([${SYMS}])\\s*(-\\s*)?(${NUM})(?![${L}]|[.,]\\d)(?:\\s*(${CUR_WORDS})(?![${L}]))?` + // ৳250 | $250 taka
+  `|(?<![${L}])(${CUR_WORDS})\\s+(-\\s*)?(${NUM})(?![${L}]|[.,]\\d)`, // tk 250
   'giu',
 );
 const SPACED_RE = new RegExp(`(?<![${L}.,])\\d{1,2}(?: \\d{3})+(?=\\s*(?:(?:${CUR_WORDS})(?![${L}])|[${SYMS}]))`, 'iu');
@@ -86,6 +89,13 @@ function readScaled(half: string | undefined, body: string): number | null {
   return total;
 }
 
+/** সাড়ে তিনশো often arrives as "সাড়ে ৩০০". It means 350. */
+function halfMore(word: string, amountText: string): string | null {
+  const n = Number(amountText), share = HALVES[word.toLowerCase()];
+  const scale = [10000000, 100000, 1000, 100].find((x) => n % x === 0);
+  return share && n > 0 && scale ? toText(n + share * scale) : null;
+}
+
 /** Writes "2 thousand 500" as 2500. `maybe` holds a reading that fits but is not certain. */
 function expandScales(s: string): { text: string; maybe: string[] } {
   const maybe: string[] = [];
@@ -119,6 +129,13 @@ const PAID_RE = word(EXPENSE_WORDS.filter((w) => w !== 'bought'), true), CATEGOR
 const VERB_RE = word([...EXPENSE_WORDS, ...FILLER_WORDS], true);
 
 type Role = 'measure' | 'count' | 'amount';
+const TAG_RE = new RegExp(TAG, 'gu');
+/** What voice typing leaves behind when it mishears "taka": "500 to go on lunch", "15 taco on tea". */
+const HEARD_TAKA_RE = new RegExp(`(?<=(?:${MARK}|\\d)\\s*)(?:tacos?|talker|talk|to go|take off)(?=\\s+(?:on|for)(?![${L}]))`, 'giu');
+
+/** "minus 50 taka", "five point 5 taka": taking only the last number would be wrong. */
+const PART_LEFT_RE = new RegExp(`((?<![${L}])(?:minus|negative|মাইনাস)|(?<=(?:\\d|(?<![${L}])${WORD})\\s+)(?:point|doshomik|দশমিক))\\s*${MARK}`, 'iu');
+
 interface Spare { raw: string; text: string; role: Role; at: number }
 
 /**
@@ -136,7 +153,7 @@ function roleOf(value: number, prev: string, next: string): Role {
 
 function spareNumbers(s: string): Spare[] {
   return [...s.matchAll(NUMBER_RE)].flatMap((m) => {
-    const before = s.slice(0, m.index), after = s.slice(m.index + m[0].length).trimStart();
+    const before = s.slice(0, m.index).replace(TAG_RE, ''), after = s.slice(m.index + m[0].length).replace(TAG_RE, '').trimStart();
     if (/^0\d{6,}$/.test(m[2])) return []; // a phone number
     if (/^\d{1,2}$/.test(m[2]) && (/^\/\d{1,2}(?:\/\d{2,4})?(?!\d)/.test(after) || /(?<!\d)\d{1,2}\/$/.test(before))) return []; // 12/10
     const prev = before.trimEnd().match(/[^\s,]+$|,$/)?.[0] ?? '';
@@ -152,18 +169,22 @@ const PART_OF_RE = new RegExp(
 );
 const PRICE_EACH_RE = new RegExp(`${alt(EACH_WORDS)}|${MARK}\\s*(?:per|kore|করে)(?![${L}])`, 'iu');
 
-export function extractAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
+function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   const spaced = st.rest.match(SPACED_RE)?.[0];
-  const { text, maybe } = expandScales(joinSubunits(st.rest));
+  // "1 point 5 thousand"
+  const expanded = expandScales(st.rest.replace(/(\d)\s+(?:point|doshomik|দশমিক)\s+(?=\d)/giu, '$1.')), { maybe } = expanded;
+  const text = joinSubunits(expanded.text);
   const written: (AmountChoice & { raw: string })[] = [];
+  let dollarSign = false;
   const keep = (raw: string, neg: string | undefined, num: string, currency: string | null) => {
     written.push({ raw: raw.trim(), amountText: (neg ? '-' : '') + num.replace(/,/g, ''), currency });
     return ` ${MARK} `;
   };
-  let rest = text.replace(AMOUNT_RE, (m, n1, v1, w1, s1, s2, n2, v2, w2, n3, v3) => keep(
-    m, n1 ?? n2 ?? n3, v1 ?? v2 ?? v3,
-    CUR_BY_WORD.get((w1 ?? w2 ?? '').normalize('NFC').toLowerCase()) ?? CURRENCY_SYMBOLS[s1 ?? s2 ?? ''] ?? null,
-  ));
+  let rest = text.replace(AMOUNT_RE, (m, n1, v1, w1, s1, s2, n2, v2, w3, w2, n3, v3) => {
+    const symbol = CURRENCY_SYMBOLS[s1 ?? s2 ?? ''] ?? null, named = CUR_BY_WORD.get((w1 ?? w2 ?? w3 ?? '').normalize('NFC').toLowerCase()) ?? null;
+    if (symbol === 'USD' && named !== 'USD') dollarSign = true;
+    return keep(m, n1 ?? n2 ?? n3, v1 ?? v2 ?? v3, symbol ?? named);
+  });
   const customRe = customAmountRe(customCurrencies);
   if (customRe) rest = rest.replace(customRe, (m, n1, v1, c1, c2, n2, v2) => keep(m, n1 ?? n2, v1 ?? v2, (c1 ?? c2).toUpperCase()));
 
@@ -178,20 +199,29 @@ export function extractAmount(st: Scan, customCurrencies: readonly string[]): Am
   const offer = (texts: string[]): AmountChoice[] => {
     const known = all.map(({ amountText, currency }) => ({ amountText, currency }));
     const list = [...texts.map((amountText) => ({ amountText, currency: shared })), ...known];
-    return list.filter((x, i) => list.findIndex((y) => y.amountText === x.amountText && y.currency === x.currency) === i).slice(0, MAX_CHOICES);
+    return unique(list).slice(0, MAX_CHOICES);
   };
+  /** Voice typing often writes "$" for taka, so a bare "$" is offered both ways. */
+  const bothWays = (list: AmountChoice[]) => unique(list.flatMap((x) => (
+    !x.currency || (dollarSign && x.currency === 'USD') ? [{ ...x, currency: DEFAULT_CURRENCY }, ...(x.currency ? [x] : [])] : [x]
+  )));
 
   const corrected = new RegExp(alt(ASIDE_WORDS), 'iu').test(rest);
-  st.rest = plain.reduce((s, n) => s.replace(new RegExp(`(?<![${L}.,])${escapeRe(n.raw)}${NUM_END}`, 'u'), ' '), rest.replace(ASIDE_NUMBER_RE, ' ').replace(RANGE_JOIN_RE, '$1 ')).replaceAll(MARK, ' ');
+  st.rest = plain.reduce((s, n) => s.replace(new RegExp(`(?<![${L}.,])${escapeRe(n.raw)}${NUM_END}`, 'u'), ' '), rest.replace(HEARD_TAKA_RE, ' ').replace(ASIDE_NUMBER_RE, ' ').replace(RANGE_JOIN_RE, '$1 ')).replaceAll(MARK, ' ');
 
   if (!all.length) return { amountText: '', currency: null, question: 'No amount was found.', choices: [] };
-  const left = rest.match(WORD_SCALE_RE)?.[0] ?? rest.match(HALF_LEFT_RE)?.[1];
+  const left = rest.match(WORD_SCALE_RE)?.[0] ?? rest.match(HALF_LEFT_RE)?.[1] ?? rest.match(PART_LEFT_RE)?.[1];
+  const half = left && all.length === 1 ? halfMore(left, all[0].amountText) : null;
+  if (half) {
+    st.rest = st.rest.replace(left!, ' ');
+    return { amountText: '', currency: shared, question: `"${left}" with ${all[0].raw} can be read two ways. Pick the right one.`, choices: bothWays([half, all[0].amountText].map((amountText) => ({ amountText, currency: shared }))) };
+  }
   if (left) return { amountText: '', currency: shared, question: `Part of the amount is in words ("${left}"). Enter it in digits.`, choices: [] };
   if (all.length > 1) {
     const choices = offer([...maybe, ...(spaced ? [spaced.replace(/ /g, '')] : [])]);
     const found = all.map((x) => x.raw).join(', ');
     return {
-      amountText: '', currency: shared, choices: corrected ? choices.reverse() : choices,
+      amountText: '', currency: shared, choices: bothWays(corrected ? choices.reverse() : choices),
       question: written.length
         ? `More than one amount was found (${found}). Pick the one to save.`
         : `More than one number was found (${found}). Pick the amount to save.`,
@@ -199,7 +229,7 @@ export function extractAmount(st: Scan, customCurrencies: readonly string[]): Am
   }
 
   const only = all[0];
-  if (maybe.length) return { amountText: '', currency: only.currency, question: 'The amount can be read two ways. Pick the right one.', choices: offer(maybe).reverse() };
+  if (maybe.length) return { amountText: '', currency: only.currency, question: 'The amount can be read two ways. Pick the right one.', choices: bothWays(offer(maybe).reverse()) };
   const line = written.length ? rest : rest.replace(only.raw, MARK);
   const between = written.length ? null : line.match(new RegExp(`${MARK}\\s+([^\\s,\\d]+)\\s+(${CUR_WORDS})(?![${L}])`, 'iu'));
   if (between) { // "2 hajr taka" must not become 2
@@ -211,10 +241,40 @@ export function extractAmount(st: Scan, customCurrencies: readonly string[]): Am
   if (PRICE_EACH_RE.test(line)) {
     const counts = spare.filter((n) => n.text !== only.amountText && /^\d{1,3}$/.test(n.text) && Number(n.text) > 1);
     const total = counts.length === 1 ? [toText(Number(only.amountText) * Number(counts[0].text))] : [];
-    return { amountText: '', currency: only.currency, question: `${only.raw} looks like the price of one. Pick or enter the total.`, choices: offer(total) };
+    return { amountText: '', currency: only.currency, question: `${only.raw} looks like the price of one. Pick or enter the total.`, choices: bothWays(offer(total)) };
   }
+  if (dollarSign) {
+    return { amountText: only.amountText, currency: only.currency, question: 'Voice typing can write "$" for taka. Pick the right one.', choices: bothWays([only].map(({ amountText, currency }) => ({ amountText, currency }))) };
+  }
+  if (written.length) return { amountText: only.amountText, currency: only.currency, choices: [] };
   return {
-    amountText: only.amountText, currency: only.currency, choices: [],
-    question: written.length ? undefined : 'No currency was written next to the amount. Choose one.',
+    amountText: only.amountText, currency: null, question: 'No currency was written next to the amount. Choose one.',
+    choices: [{ amountText: only.amountText, currency: DEFAULT_CURRENCY }],
   };
+}
+
+/** ষাট and সাত sound alike, and so do "shat" and "sat". */
+const SHAT = `(?<![${L}])(?:shat|shaat|sat|saat)`;
+const SIXTY_OR_SEVEN_RE = new RegExp(`${SHAT}(?=\\s*(?:${SCALE_WORDS.slice(1).flatMap(([, ws]) => ws).map(escapeRe).join('|')}|${CUR_WORDS})(?![${L}]))`, 'iu');
+/** Nobody says "sixty hundred", so this one is 700. */
+const SEVEN_HUNDRED_RE = new RegExp(`${SHAT}(?=\\s*(?:sho|shoto)(?![${L}]))`, 'giu');
+const HEARD_SEVEN_RE = new RegExp(`(?<![${L}.,])(?:7|সাত)\\s*টাকা`, 'u');
+
+export function extractAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
+  const said = st.rest.replace(SEVEN_HUNDRED_RE, 'sat');
+  const { text, mixed, restore } = numbersFromWords(said);
+  st.rest = text;
+  const out = readAmount(st, customCurrencies);
+  st.rest = restore(st.rest);
+  const whole = out.amountText && out.currency ? [{ amountText: out.amountText, currency: out.currency }] : out.choices;
+  if (mixed) return { amountText: '', currency: out.currency, question: `Part of the amount is in words ("${mixed.trim()}"). Pick it or enter it in digits.`, choices: whole };
+  if (out.question || !out.currency) return out;
+  if (SIXTY_OR_SEVEN_RE.test(said)) {
+    const [sixty, seven] = ['60', '7'].map((n) => readAmount({ rest: numbersFromWords(said.replace(SIXTY_OR_SEVEN_RE, n)).text }, customCurrencies));
+    return { amountText: '', currency: out.currency, question: '"shat" can be 60 or 7. Pick the right one.', choices: unique([sixty, seven].filter((x) => x.amountText).map(({ amountText, currency }) => ({ amountText, currency }))) };
+  }
+  if (out.amountText === '7' && HEARD_SEVEN_RE.test(said)) {
+    return { amountText: '', currency: out.currency, question: 'Voice typing can write ৭ for ষাট. Pick the right one.', choices: [{ amountText: '7', currency: out.currency }, { amountText: '60', currency: out.currency }] };
+  }
+  return out;
 }

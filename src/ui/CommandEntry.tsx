@@ -48,13 +48,13 @@ export function CommandEntry() {
   /** The editor opens by itself unless the buttons on the card can settle everything that is missing. */
   function needsEditor(d: CommandDraft) {
     const open = Object.keys(checkDraft(d, today, customCurrencies).issues);
-    const byButton = d.amountChoices.length && d.currency ? ['amount'] : [];
+    const byButton = d.amountChoices.length && d.amountChoices.every((x) => x.currency) ? ['amount', 'currency'] : [];
     return open.some((f) => !byButton.includes(f));
   }
 
   function pickAmount({ amountText, currency }: AmountChoice) {
     if (!draft) return;
-    const next = { ...draft, amountText, currency: currency ?? draft.currency, questions: { ...draft.questions, amount: undefined } };
+    const next = { ...draft, amountText, currency: currency ?? draft.currency, questions: { ...draft.questions, amount: undefined, currency: undefined } };
     setDraft(next);
     if (needsEditor(next)) setEditing(true);
   }
@@ -68,7 +68,13 @@ export function CommandEntry() {
 
   /** Any user edit updates the preview and clears that field's parse-time question. */
   function edit(patch: Partial<CommandDraft>, field?: DraftField) {
-    setDraft((d) => (d ? { ...d, ...patch, questions: field ? { ...d.questions, [field]: undefined } : d.questions } : d));
+    setDraft((d) => {
+      if (!d) return d;
+      const next = { ...d, ...patch, questions: field ? { ...d.questions, [field]: undefined } : d.questions };
+      // The ৳ or $ buttons follow the amount being typed.
+      if (field === 'amount' && d.questions.currency) next.amountChoices = d.amountChoices.map((x) => ({ ...x, amountText: next.amountText }));
+      return next;
+    });
   }
 
   function cancel() { setDraft(null); setRejected(null); setEditing(false); setSaveError(null); }
@@ -102,12 +108,13 @@ export function CommandEntry() {
     </View>
   );
 
-  const amountButtons = (d: CommandDraft) => (d.amountChoices.length ? (
+  const isChosen = (d: CommandDraft, x: AmountChoice) => d.amountText === x.amountText && !issue('currency') && (!x.currency || d.currency === x.currency);
+  const amountButtons = (d: CommandDraft) => (d.amountChoices.some((x) => x.amountText.trim() && !(d.amountChoices.length === 1 && isChosen(d, x))) ? (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 6 }}>
       {d.amountChoices.map((x) => {
         const minor = x.currency ? parseMoney(x.amountText, x.currency) : null;
         const label = x.currency && minor ? formatMoney(minor, x.currency) : x.amountText;
-        const chosen = d.amountText === x.amountText && (!x.currency || d.currency === x.currency);
+        const chosen = isChosen(d, x);
         return <Button key={`${x.amountText}${x.currency}`} kind={chosen ? 'primary' : 'secondary'} label={label} accessibilityLabel={`Use ${label}`} onPress={() => pickAmount(x)} />;
       })}
     </View>
@@ -149,7 +156,7 @@ export function CommandEntry() {
               {row(draft.kind === 'expense' ? 'Description' : 'Title', draft.title.trim() || (draft.kind === 'expense' ? 'None' : null), 'title')}
               {draft.kind === 'expense' ? (
                 <>
-                  {row('Amount', draft.amountText && amountMinor ? (draft.currency ? formatMoney(amountMinor, draft.currency) : `${draft.amountText} - currency not chosen`) : null, draft.currency || !draft.amountText ? 'amount' : 'currency', true)}
+                  {row('Amount', draft.amountText && amountMinor && !(draft.currency && issue('currency')) ? (draft.currency ? formatMoney(amountMinor, draft.currency) : `${draft.amountText} - currency not chosen`) : null, issue('currency') && draft.amountText ? 'currency' : 'amount', true)}
                   {amountButtons(draft)}
                   {row('Category', draft.category, 'category')}
                 </>

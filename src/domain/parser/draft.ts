@@ -45,6 +45,7 @@ export function checkDraft(d: CommandDraft, today: string, customCurrencies: rea
   if (d.kind === 'expense') {
     if (!d.currency) issues.currency = q('currency', 'Choose a currency.');
     else if (!isKnownCurrency(d.currency, customCurrencies)) issues.currency = 'That currency is not supported.';
+    else if (d.questions.currency && d.amountChoices.length > 1) issues.currency = d.questions.currency;
     amountMinor = parseMoney(d.amountText, d.currency ?? 'BDT');
     if (amountMinor === null || amountMinor === 0) {
       issues.amount = d.amountText.trim() ? 'Enter a positive amount with valid decimals, e.g. 250 or 250.50.' : q('amount', 'Enter an amount.');

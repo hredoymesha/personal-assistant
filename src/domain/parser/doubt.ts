@@ -30,7 +30,7 @@ export function kindDoubt(input: string, text: string, kind: CommandKind | null,
   if (kind === null) return amount.currency && RECEIVED.test(text) ? 'This looks like money you received. Save it as an expense?' : null;
   if (CANCELLED.test(text)) return 'This sounds cancelled. Save the expense anyway?';
   // "not 500, it was 550" is a correction; the amount question covers it.
-  if (NOT_SPENT.test(text) && amount.choices.length < 2) return 'This says the money was not spent. Save it as an expense?';
+  if (NOT_SPENT.test(text) && !amount.question?.startsWith('More than one')) return 'This says the money was not spent. Save it as an expense?';
   if (RECEIVED.test(text)) return 'This looks like money you received. Save it as an expense?';
   if (LOAN.test(text)) return 'This looks like a loan or money given back. Save it as an expense?';
   if (PLANNED.test(text)) return 'This looks like a plan, not money already spent. Save it as an expense?';

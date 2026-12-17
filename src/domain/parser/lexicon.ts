@@ -9,17 +9,17 @@ export const escapeRe = (s: string) => s.normalize('NFC').replace(/[.*+?^${}()|[
 
 /**
  * Regex source matching any of `words` as a whole word. Bangla words only also match with
- * trailing suffixes (খরচটা, খরচের) when `prefix` is true; filler/date/currency words are strict
+ * trailing suffixes (খরচটা, খরচের) when `prefix` is true, or one of the endings it names; filler/date/currency words are strict
  * so that e.g. the filler "কর" can never match inside "করার".
  */
-export function alt(words: string[], prefix = false): string {
+export function alt(words: string[], prefix: boolean | string = false): string {
   const parts = [...words].sort((a, b) => b.length - a.length).map((w) => {
     const body = escapeRe(w).replace(/ /g, '\\s+');
-    return BANGLA.test(w) && prefix ? `${body}[${LETTER}]*` : `${body}(?![${LETTER}])`;
+    return BANGLA.test(w) && prefix ? `${body}${prefix === true ? `[${LETTER}]*` : `${prefix.normalize('NFC')}(?![${LETTER}])`}` : `${body}(?![${LETTER}])`;
   });
   return `(?<![${LETTER}])(?:${parts.join('|')})`;
 }
-export const rx = (words: string[], prefix = false, flags = 'iu') => new RegExp(alt(words, prefix), flags);
+export const rx = (words: string[], prefix: boolean | string = false, flags = 'iu') => new RegExp(alt(words, prefix), flags);
 export const rxAll = (words: string[], prefix = false) => rx(words, prefix, 'giu');
 
 export const REMINDER_WORDS = [
@@ -48,7 +48,10 @@ export const EDGE_STOPWORDS = new Set([
 ].map((w) => w.normalize('NFC')));
 
 export const CURRENCY_WORDS: Record<string, string[]> = {
-  BDT: ['taka', 'tk', 'bdt', 'টাকা', 'টাকার', 'টাকায়'],
+  BDT: [
+    'taka', 'takar', 'tk', 'bdt', 'teka', 'tekar', 'টাকা', 'টাকার', 'টাকায়',
+    'টেকা', 'টেকার', 'ট্যাকা', 'ট্যাকার', 'টেহা', 'টেহার', 'ট্যাহা', 'টেখা', 'টেখার', 'টেঁয়া', 'টেঁয়ার', 'টেয়া', 'টেয়ার',
+  ],
   USD: ['usd', 'dollars', 'dollar', 'ডলার'],
   EUR: ['eur', 'euros', 'euro', 'ইউরো'],
   GBP: ['gbp', 'pounds', 'pound', 'পাউন্ড'],
@@ -122,20 +125,29 @@ export const WEEKDAYS: string[][] = [
 
 export type Period = 'morning' | 'noon' | 'afternoon' | 'evening' | 'night';
 export const PERIOD_WORDS: Record<Period, string[]> = {
-  morning: ['sokal', 'shokal', 'সকাল'],
-  noon: ['dupur', 'dupure', 'দুপুর'],
-  afternoon: ['bikal', 'bikel', 'বিকাল', 'বিকেল'],
-  evening: ['shondha', 'sondha', 'সন্ধ্যা'],
-  night: ['raat', 'rat', 'রাত'],
+  morning: ['sokal', 'shokal', 'sokale', 'shokale', 'সকাল', 'সকালে'],
+  noon: ['dupur', 'dupure', 'দুপুর', 'দুপুরে'],
+  afternoon: ['bikal', 'bikel', 'bikale', 'bikele', 'বিকাল', 'বিকেল', 'বিকালে', 'বিকেলে'],
+  evening: ['shondha', 'sondha', 'shondhay', 'sondhay', 'সন্ধ্যা', 'সন্ধ্যায়'],
+  night: ['raat', 'rat', 'raate', 'রাত', 'রাতে'],
+};
+export const ENGLISH_PERIOD_WORDS: Record<Period, string[]> = {
+  morning: ['morning'], noon: ['noon'], afternoon: ['afternoon'], evening: ['evening'], night: ['night', 'tonight', 'midnight'],
 };
 
+const HOUSE_RENT = [
+  ...['বাসা', 'বাসার', 'বাড়ি', 'বাড়ির', 'ঘর', 'ঘরের', 'দোকান', 'দোকানের'].flatMap((w) => [`${w} ভাড়া`, `${w}ভাড়া`]),
+  ...['basa', 'basha', 'basar', 'bari', 'barir', 'ghor', 'ghorer', 'dokan', 'dokaner'].flatMap((w) => [`${w} vara`, `${w} bhara`]),
+];
+/** What a Bangla noun may end in here. "বাসা" (home) must not count as "বাস" (bus). */
+export const NOUN_ENDING = '(?:(?:টা|টি|গুলো|গুলি)?(?:য়ের|ের|য়ে|ে|র|তে|য়|কে)?|ভাড়া|পত্র|দাবার)';
 export const EXPENSE_CATEGORY_WORDS: Record<string, string[]> = {
   Food: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'grocery', 'groceries', 'meal', 'tea', 'coffee', 'restaurant', 'khabar', 'nasta', 'খাবার', 'খাবারের', 'খাওয়া', 'নাস্তা', 'নাস্তার'],
   Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়'],
-  Bills: ['bill', 'bills', 'electricity', 'gas', 'water', 'internet', 'wifi', 'rent', 'recharge', 'bidyut', 'biddut', 'বিল', 'বিদ্যুৎ', 'ইন্টারনেট'],
+  Bills: ['bill', 'bills', 'electricity', 'gas', 'water', 'internet', 'wifi', 'rent', 'recharge', 'bidyut', 'biddut', ...HOUSE_RENT, 'বিল', 'বিদ্যুৎ', 'ইন্টারনেট'],
   Shopping: ['shopping', 'clothes', 'shirt', 'shoes', 'kenakata', 'কেনাকাটা', 'জামা'],
   Health: ['medicine', 'doctor', 'hospital', 'pharmacy', 'oshudh', 'ousudh', 'ওষুধ', 'ডাক্তার'],
-  Education: ['tuition', 'school', 'book', 'books', 'course', 'বই', 'টিউশন'],
+  Education: ['tuition', 'school', 'book', 'books', 'course', 'বই', 'বইমেলা', 'টিউশন'],
   Family: ['family', 'gift', 'পরিবার'],
 };
 /** "bazar" is groceries or general shopping, so it is deliberately listed in both so it stays ambiguous. */
