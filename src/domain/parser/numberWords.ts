@@ -31,7 +31,7 @@ const WITH_HALF: [number, string][] = [[1.5, 'দেড় der dher'], [2.5, '�
 
 const entries = (list: [number, string][]) => list.flatMap(([n, ws]) => ws.split(' ').map((w) => [key(w), n] as const));
 const spellings = (w: string) => [w, w.replace(/ঁ/g, ''), w.replace(/^উন/, 'ঊন')];
-const VALUE = new Map<string, number>([
+export const VALUE = new Map<string, number>([
   ...entries(BANGLA).flatMap(([w, n]) => spellings(w).map((x) => [x, n] as const)),
   ...entries(BANGLISH), ...entries(ENGLISH), ...entries(WITH_HALF),
 ]);

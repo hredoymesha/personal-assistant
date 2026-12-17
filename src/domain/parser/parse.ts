@@ -3,10 +3,10 @@ import { normalizeDigits } from '../money';
 import { extractAmount, type AmountChoice, type AmountOut } from './amount';
 import { kindDoubt } from './doubt';
 import {
-  DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS,
+  DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
   LETTER, NOUN_ENDING, PERIOD_WORDS, REMINDER_WORDS, TASK_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
 } from './lexicon';
-import { WORD, numbersFromWords } from './numberWords';
+import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
 
 export type CommandKind = 'expense' | 'task' | 'reminder';
@@ -24,6 +24,8 @@ export interface CommandDraft {
   currency: string | null;
   date: string | null;
   time: string | null;
+  /** Offered as buttons when the sentence leaves am or pm open. */
+  timeChoices: string[];
   category: string | null;
   priority: 'low' | 'medium' | 'high';
   assumptions: string[];
@@ -34,6 +36,7 @@ export interface CommandDraft {
 export type ParseResult = { ok: true; draft: CommandDraft } | { ok: false; error: string; original: string };
 
 export const MAX_COMMAND_LENGTH = 500;
+export const DATE_QUESTION = 'What date? I only fill it in when it is stated.';
 export const SUPPORTED_HELP = 'Try "I spent 120 taka on transport yesterday", "Remind me to pay the bill tomorrow" or "Add a task to buy groceries".';
 
 const L = LETTER;
@@ -90,7 +93,7 @@ const CLOCK = '\\d{1,2}(?:[:.][0-5]\\d)?';
 /** "half past 8 pm", "7 ta 15 te", "রাত বারোটায়": reading only the hour would set the wrong time. */
 const SPLIT_TIME_RE = new RegExp(
   `(?<![${L}])(?:at\\s+)?(?:half\\s+past|quarter\\s+(?:past|to))\\s+${CLOCK}(?:\\s*(?:am|pm))?(?![${L}])` +
-  `|(?<![${L}])(?:${PERIOD_BODY}\\s*)?(?:সাড়ে|পৌনে|সোয়া|sare|saare|poune|soya)\\s+${CLOCK}\\s*(?:টায়|টার|টা|tay|ta)(?![${L}])`.normalize('NFC') +
+  `|(?<![${L}])(?:${PERIOD_BODY}\\s*)?(?:সাড়ে|পৌনে|সোয়া|sare|saare|poune|soya)\\s+(?:${CLOCK}|${WORD})\\s*(?:টায়|টার|টা|tay|ta)(?![${L}])`.normalize('NFC') +
   `|(?<![${L}])(?:${PERIOD_BODY}\\s*)?${CLOCK}\\s*(?:টায়|টা|tay|ta)\\s+\\d{1,2}\\s*(?:মিনিটে|মিনিট|minute|min|te|e)(?![${L}])`.normalize('NFC') +
   `|(?<![${L}])${PERIOD_BODY}\\s+[\\p{L}\\p{M}]+(?:টায়|tay)(?![${L}])`.normalize('NFC'),
   'iu',
@@ -109,7 +112,25 @@ function hourIn(h: number, word: string): number | null {
 const NIGHT_RE = rx([...PERIOD_WORDS.night, ...ENGLISH_PERIOD_WORDS.night]);
 const ANY_PERIOD = alt([...PERIOD_BY_WORD.keys()]);
 const CLOCK_PARTS = '(2[0-3]|[01]?\\d)(?:[:.]([0-5]\\d))?(?![\\d:]|\\.\\d)';
-const TAY = '(?:টায়|টার|tay|tae)';
+const TAY = '(?:টায়|টার(?:\\s+(?:সময়|দিকে))?|tay|tae|tar\\s+(?:somoy|dike))';
+const HOUR_IN_WORDS = [...VALUE].filter(([, n]) => Number.isInteger(n) && n <= 12).map(([w]) => w).sort((a, b) => b.length - a.length).join('|');
+/** "রাত আটটায়", "sokal dosh tay" */
+const PERIOD_WORD_HOUR_RE = new RegExp(`(${ANY_PERIOD}\\s*)(${HOUR_IN_WORDS})(?=\\s*${TAY}(?![${L}]))`.normalize('NFC'), 'giu');
+/** "রাত আটটা" can be a time or eight of something, and "আটটায়" does not say which half of the day. */
+const MAYBE_HOUR_RE = new RegExp(`^(?:(${ANY_PERIOD})\\s*)?(?:(${HALF_WORDS.flatMap(([, ws]) => ws).join('|')})\\s+)?(\\d{1,2}|${HOUR_IN_WORDS})\\s*(?:টা|টে|ta|te|${TAY})$`.normalize('NFC'), 'iu');
+/** "9:30" is open, "09:30" and "17:30" are not. */
+const isTwelveHour = (h: string) => !h.startsWith('0') && Number(h) <= 12;
+const bothHalves = (h: number, m = 0) => (h >= 1 && h <= 12 ? [hhmm(h % 12, m), hhmm((h % 12) + 12, m)] : []);
+/** সাড়ে ৮টায় is 8:30, পৌনে ৮টায় is 7:45. */
+function hourChoices(said: string): string[] {
+  const m = said.match(MAYBE_HOUR_RE);
+  if (!m) return [];
+  const part = HALF_WORDS.find(([, ws]) => ws.some((w) => w.normalize('NFC') === m[2]?.toLowerCase()))?.[0] ?? 0;
+  const said24 = VALUE.get(m[3].toLowerCase()) ?? Number(m[3]), hh = m[1] ? hourIn(said24, m[1]) : said24;
+  if (hh === null || hh < 1 || (m[1] && hh < 5) || said24 > 12) return [];
+  const at = hh * 60 + part * 60, h = Math.floor(at / 60), mm = at % 60;
+  return m[1] ? [hhmm(h, mm)] : bothHalves(h || 12, mm);
+}
 /** "রাত ৮:০০", "রাতে ৮টায়", "tomorrow evening at 7:30" */
 const PERIOD_FIRST_RE = new RegExp(
   `(?:(?<![${L}])(?:in\\s+the|this|at)\\s+)?(${ANY_PERIOD})\\s*,?\\s*(?=at\\s|\\d{1,2}:|\\d{1,2}(?:\\.\\d{2})?\\s*${TAY})(?:at\\s+)?${CLOCK_PARTS}(?:\\s*(?:${TAY}|টা|ta)(?![${L}]))?`.normalize('NFC'), 'giu',
@@ -119,56 +140,77 @@ const periodLast = (mayBeAmount: boolean) => new RegExp(
   `(?:(?<![${L}])at\\s+|(?<![${L}\\d:.,])(?=\\d{1,2}:${mayBeAmount ? '' : '|\\d{1,2}\\s+(?:in|at|noon|midnight)(?![\\p{L}])'}))${CLOCK_PARTS}\\s*` +
   `(?:(?:in\\s+the|at|this|(today|tomorrow|yesterday))\\s+(${alt(Object.values(ENGLISH_PERIOD_WORDS).flat())})|(${alt(['tonight', 'noon', 'midnight'])}))`, 'giu',
 );
+const PERIOD_LAST_RE = periodLast(false), PERIOD_LAST_BY_MONEY_RE = periodLast(true);
+const AT = `(?:(?<![${L}])at\\s+)?`;
+const AM_PM_RE = new RegExp(`${AT}(?<![${L}\\d:.])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*(am|pm)(?![${L}])`, 'giu');
+const CLOCK_RE = new RegExp(`${AT}(?<![\\d:.])([01]?\\d|2[0-3]):([0-5]\\d)(?![\\d:])(?:\\s*${TAY}(?![${L}]))?`.normalize('NFC'), 'giu');
+const ANY_PERIOD_RE = new RegExp(ANY_PERIOD, 'iu');
+const AT_DOT_RE = new RegExp(`(?<![${L}])at\\s+([01]?\\d|2[0-3])\\.([0-5]\\d)(?![\\d:.])`, 'giu');
+const AT_HOUR_RE = new RegExp(`(?<![${L}])at\\s+(\\d{1,2})([:.]\\d{1,2})?(?![${L}\\d:])`, 'giu');
+const hourTay = (part: string, suffix: string) => new RegExp(`${part}(?<![\\d:.,])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*${suffix}(?![${L}])`.normalize('NFC'), 'giu');
+const HOUR_TAY_RE = hourTay(`(?:(${PERIOD_BODY})\\s*)?`, `(?:${TAY}|টা|ta)`);
+/** "2 ta shirt" in an expense is a count. */
+const EXPENSE_HOUR_TAY_RE = hourTay(`(?:(${PERIOD_BODY})\\s*)`, TAY);
 
-function extractTime(st: Scan, kind: CommandKind | null): { time: string | null; question?: string } {
+function extractTime(st: Scan, kind: CommandKind | null): { time: string | null; question?: string; choices?: string[] } {
   const isExpense = kind === 'expense', mayBeAmount = isExpense || kind === null;
-  const found: (string | { q: string })[] = [];
-  const at = `(?:(?<![${L}])at\\s+)?`;
+  const found: (string | { q: string; choices?: string[] })[] = [];
   const clockIn = (word: string, hour: string, minute: string | undefined, said: string) => {
     const hh = hourIn(Number(hour), word);
     found.push(hh === null ? { q: `"${said.trim()}" doesn't look like a valid time for that part of the day.` } : hhmm(hh, Number(minute ?? 0)));
     return /^tonight$/i.test(word) ? ' tonight ' : ' '; // still needed for the date
   };
+  st.rest = st.rest.replace(PERIOD_WORD_HOUR_RE, (_m, part, hour) => `${part}${VALUE.get(hour.toLowerCase())}`);
   const split = take(st, SPLIT_TIME_RE) ?? (mayBeAmount ? null : take(st, WORD_TIME_RE));
-  if (split) found.push({ q: `"${split[0].trim()}" - write the time in digits, like 20:30 or 8:30 pm.` });
-  for (const m of takeAll(st, new RegExp(`${at}(?<![${L}\\d:.])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*(am|pm)(?![${L}])`, 'giu'))) {
+  if (split) {
+    const said = split[0].trim(), choices = hourChoices(said);
+    found.push({ q: `"${said}" - ${choices.length ? 'tap the time, or write it in digits' : 'write the time in digits'}, like 20:30 or 8:30 pm.`, choices });
+  }
+  for (const m of takeAll(st, AM_PM_RE)) {
     const h = Number(m[1]), mm = Number(m[2] ?? 0);
     if (h < 1 || h > 12) found.push({ q: `"${m[0].trim()}" is not a valid 12-hour time.` });
     else found.push(hhmm((h % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0), mm));
   }
   st.rest = st.rest.replace(PERIOD_FIRST_RE, (m, word, h, min) => clockIn(word, h, min, m));
-  st.rest = st.rest.replace(periodLast(mayBeAmount), (m, h, min, day, w1, w2) => `${clockIn(w1 ?? w2, h, min, m)}${day ?? ''} `);
-  for (const m of takeAll(st, new RegExp(`${at}(?<![\\d:.])([01]?\\d|2[0-3]):([0-5]\\d)(?![\\d:])(?:\\s*${TAY}(?![${L}]))?`.normalize('NFC'), 'giu'))) {
-    const h = Number(m[1]), word = st.rest.match(new RegExp(ANY_PERIOD, 'iu'))?.[0];
+  st.rest = st.rest.replace(mayBeAmount ? PERIOD_LAST_BY_MONEY_RE : PERIOD_LAST_RE, (m, h, min, day, w1, w2) => `${clockIn(w1 ?? w2, h, min, m)}${day ?? ''} `);
+  for (const m of takeAll(st, CLOCK_RE)) {
+    const h = Number(m[1]), word = st.rest.match(ANY_PERIOD_RE)?.[0];
     // "at 8:00 to attend the evening class" does not say which 8 it is.
-    if (word && h >= 1 && h <= 12 && hourIn(h, word) !== h) found.push({ q: `"${m[0].trim()}" and "${word}" do not say if it is am or pm. Use 24-hour time like 20:00.` });
+    if (word && h >= 1 && h <= 12 && hourIn(h, word) !== h) found.push({ q: `"${m[0].trim()}" and "${word}" do not say if it is am or pm. Use 24-hour time like 20:00.`, choices: bothHalves(h, Number(m[2])) });
+    else if (!word && !isExpense && isTwelveHour(m[1])) found.push({ q: `"${m[0].trim()}" can be am or pm. Pick one, or use 24-hour time like 21:30.`, choices: bothHalves(h, Number(m[2])) });
     else found.push(hhmm(h, Number(m[2])));
   }
   // "at 10.30" is a time; "10.30" alone stays an amount.
-  for (const m of takeAll(st, new RegExp(`(?<![${L}])at\\s+([01]?\\d|2[0-3])\\.([0-5]\\d)(?![\\d:.])`, 'giu'))) {
-    found.push(hhmm(Number(m[1]), Number(m[2])));
+  for (const m of takeAll(st, AT_DOT_RE)) {
+    const h = Number(m[1]), mm = Number(m[2]);
+    found.push(!isExpense && isTwelveHour(m[1]) ? { q: `"${m[0].trim()}" can be am or pm. Pick one, or use 24-hour time like 21:30.`, choices: bothHalves(h, mm) } : hhmm(h, mm));
   }
-  const part = `(?:(${PERIOD_BODY})\\s*)${isExpense ? '' : '?'}`;
-  const suffix = isExpense ? TAY : `(?:${TAY}|টা|ta)`; // "2 ta shirt" in an expense is a count
-  for (const m of takeAll(st, new RegExp(`${part}(?<![\\d:.,])(\\d{1,2})(?:[:.]([0-5]\\d))?\\s*${suffix}(?![${L}])`.normalize('NFC'), 'giu'))) {
+  for (const m of takeAll(st, isExpense ? EXPENSE_HOUR_TAY_RE : HOUR_TAY_RE)) {
     const h = Number(m[2]), mm = Number(m[3] ?? 0);
-    if (!m[1]) { found.push({ q: `"${m[0].trim()}" needs a time of day, such as সকাল / বিকাল / রাত or am/pm, so I don't guess.` }); continue; }
+    if (!m[1]) { found.push({ q: `"${m[0].trim()}" needs a time of day, such as সকাল / বিকাল / রাত or am/pm, so I don't guess.`, choices: /(?:টা|ta)$/iu.test(m[0].trim().normalize('NFC')) ? [] : bothHalves(h, mm) }); continue; }
     const hh = periodHour(h, periodOf(m[1]));
     found.push(hh === null ? { q: `"${m[0].trim()}" doesn't look like a valid time for that part of the day.` } : hhmm(hh, mm));
   }
-  const bare = takeAll(st, new RegExp(`(?<![${L}])at\\s+(\\d{1,2})([:.]\\d{1,2})?(?![${L}\\d:])`, 'giu'));
+  const bare = takeAll(st, AT_HOUR_RE);
   for (const m of bare) {
     // Valid "at 10:30" / "at 10.30" were taken above, so minutes left here mean the time is impossible.
-    found.push({ q: m[2] ? `"${m[0].trim()}" is not a real time. Use 24-hour time like 17:00, or add am or pm.` : `"${m[0].trim()}" is ambiguous. Add am or pm, or use 24-hour time like 17:00.` });
+    found.push({ q: m[2] ? `"${m[0].trim()}" is not a real time. Use 24-hour time like 17:00, or add am or pm.` : `"${m[0].trim()}" is ambiguous. Add am or pm, or use 24-hour time like 17:00.`, choices: m[2] ? [] : bothHalves(Number(m[1])) });
   }
   if (!found.length) return { time: null };
-  const q = found.find((f): f is { q: string } => typeof f !== 'string');
-  if (q) return { time: null, question: q.q };
+  const q = found.find((f): f is { q: string; choices?: string[] } => typeof f !== 'string');
+  if (q) return { time: null, question: q.q, choices: found.length === 1 ? q.choices : [] };
   const times = [...new Set(found as string[])];
   return times.length === 1 ? { time: times[0] } : { time: null, question: 'More than one time was mentioned. Pick one.' };
 }
 
 // ---------- dates ----------
+const ISO_DATE_RE = /(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])/gu;
+const IN_DAYS_RE = new RegExp(`(?:(?<![${L}])in\\s+(\\d{1,3})\\s+days?(?![${L}])|(?<![${L}\\d])(\\d{1,3})\\s*(?:দিন|din)\\s*(?:পরে|পর|pore|por)(?![${L}]))`, 'giu');
+const DAY_AFTER_TOMORROW_RE = rx(DATE_WORDS.dayAfterTomorrow), YESTERDAY_RE = rx(DATE_WORDS.yesterday), TOMORROW_RE = rx(DATE_WORDS.tomorrow), TODAY_RE = rx(DATE_WORDS.today);
+const PORSHU_RE = rx(DATE_WORDS.porshu), BARE_KAL_RE = rx(DATE_WORDS.bareKal);
+const weekdays = (before: string) => WEEKDAYS.map((names) => new RegExp(`(?:(?<![${L}])(${before}on|next|this|coming)\\s+)?${alt(names, true)}[${L}]*`, 'iu'));
+const WEEKDAY_RES = weekdays(''), PAST_WEEKDAY_RES = weekdays('last|goto|গত|');
+
 interface DateOut { date: string | null; bareKal: boolean; question?: string; assumption?: string }
 
 function extractDate(st: Scan, today: string, isExpense: boolean): DateOut {
@@ -177,23 +219,22 @@ function extractDate(st: Scan, today: string, isExpense: boolean): DateOut {
   let bareKal = false, unclear: string | null = null;
   const add = (d: string) => dates.add(d);
 
-  for (const m of takeAll(st, new RegExp(`(?<![\\d-])(\\d{4})-(\\d{2})-(\\d{2})(?![\\d-])`, 'gu'))) {
+  for (const m of takeAll(st, ISO_DATE_RE)) {
     const s = `${m[1]}-${m[2]}-${m[3]}`;
     if (isValidDateStr(s)) add(s); else unclear = `"${s}" is not a real calendar date.`;
   }
-  for (const m of takeAll(st, new RegExp(`(?:(?<![${L}])in\\s+(\\d{1,3})\\s+days?(?![${L}])|(?<![${L}\\d])(\\d{1,3})\\s*(?:দিন|din)\\s*(?:পরে|পর|pore|por)(?![${L}]))`, 'giu'))) {
+  for (const m of takeAll(st, IN_DAYS_RE)) {
     add(addDays(today, Number(m[1] ?? m[2])));
   }
-  if (take(st, rx(DATE_WORDS.dayAfterTomorrow))) add(addDays(today, 2));
-  if (take(st, rx(DATE_WORDS.yesterday))) add(addDays(today, -1));
-  if (take(st, rx(DATE_WORDS.tomorrow))) add(addDays(today, 1));
-  if (take(st, rx(DATE_WORDS.today))) add(today);
+  if (take(st, DAY_AFTER_TOMORROW_RE)) add(addDays(today, 2));
+  if (take(st, YESTERDAY_RE)) add(addDays(today, -1));
+  if (take(st, TOMORROW_RE)) add(addDays(today, 1));
+  if (take(st, TODAY_RE)) add(today);
 
   const [y, mo, d] = today.split('-').map(Number);
   const todayWd = new Date(y, mo - 1, d).getDay();
   WEEKDAYS.forEach((names, wd) => {
-    const re = new RegExp(`(?:(?<![${L}])(${isExpense ? 'last|goto|গত|' : ''}on|next|this|coming)\\s+)?${alt(names, true)}[${L}]*`, 'iu');
-    const m = take(st, re);
+    const m = take(st, (isExpense ? PAST_WEEKDAY_RES : WEEKDAY_RES)[wd]);
     if (m && isExpense && !/^(next|coming)/i.test(m[0])) {
       const ago = (todayWd - wd + 7) % 7;
       if (!ago) { unclear = `"${names[0]}" can mean today or a week ago - pick the date.`; return; }
@@ -206,8 +247,8 @@ function extractDate(st: Scan, today: string, isExpense: boolean): DateOut {
       notes.push(`"${names[0]}" was read as the next one after today - ${target}.`);
     }
   });
-  if (take(st, rx(DATE_WORDS.porshu))) unclear = '"পরশু/porshu" can mean the day after tomorrow or the day before yesterday - pick the date.';
-  if (take(st, rx(DATE_WORDS.bareKal))) bareKal = true;
+  if (take(st, PORSHU_RE)) unclear = '"পরশু/porshu" can mean the day after tomorrow or the day before yesterday - pick the date.';
+  if (take(st, BARE_KAL_RE)) bareKal = true;
 
   if (unclear) return { date: null, bareKal: false, question: unclear };
   if (dates.size + (bareKal ? 1 : 0) > 1) return { date: null, bareKal: false, question: 'More than one date was mentioned. Pick one.' };
@@ -226,28 +267,38 @@ function titleFrom(rest: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+const CATEGORY_RES = Object.entries(EXPENSE_CATEGORY_WORDS).map(([category, ws]) => [category, rx(ws, NOUN_ENDING)] as const);
+
 function categoryFrom(title: string): { category: string | null; question?: string } {
-  const hits = Object.entries(EXPENSE_CATEGORY_WORDS).filter(([, ws]) => rx(ws, NOUN_ENDING).test(title)).map(([c]) => c);
+  const hits = CATEGORY_RES.filter(([, re]) => re.test(title)).map(([c]) => c);
   if (hits.length === 1) return { category: hits[0] };
   if (hits.length > 1) return { category: null, question: `"${title}" could be ${hits.join(' or ')} - pick a category.` };
   return { category: null, question: 'Which category is this? I only fill it in when it is clear.' };
 }
 
 // ---------- main ----------
+const KIND_RES = { reminder: rx(REMINDER_WORDS, true), expense: rx(EXPENSE_WORDS, true), task: rx(TASK_WORDS, true) };
+const NOT_TITLE_RES = [rxAll(REMINDER_WORDS, true), rxAll(EXPENSE_WORDS, true), rxAll(TASK_WORDS, true), rxAll(FILLER_WORDS)];
+
+/** What one part of a longer sentence takes over from the parts around it. */
+export interface Context { kind: CommandKind; date: string | null }
+
 /**
  * Parse one pasted/typed command. Pure and local: `today` is the device's LOCAL calendar date
  * (YYYY-MM-DD) and all relative dates are computed from it. Anything missing or ambiguous is left
  * empty with a question. Amounts, currencies, dates and categories are never guessed.
  */
-export function parseCommand(input: string, today: string, customCurrencies: readonly string[] = []): ParseResult {
+export const parseCommand = (input: string, today: string, customCurrencies: readonly string[] = []) => readCommand(input, today, customCurrencies);
+
+export function readCommand(input: string, today: string, customCurrencies: readonly string[], context?: Context): ParseResult {
   if (!isValidDateStr(today)) return { ok: false, error: 'Internal error: invalid current date.', original: input };
   if (!input.trim()) return { ok: false, error: 'Type or paste a command first.', original: input };
   if (input.length > MAX_COMMAND_LENGTH) return { ok: false, error: `That is too long (max ${MAX_COMMAND_LENGTH} characters).`, original: input };
 
   const text = normalizeInput(input);
-  const isRem = rx(REMINDER_WORDS, true).test(text);
-  const isExp = rx(EXPENSE_WORDS, true).test(text);
-  const isTask = rx(TASK_WORDS, true).test(text);
+  const isRem = KIND_RES.reminder.test(text);
+  const isExp = KIND_RES.expense.test(text);
+  const isTask = KIND_RES.task.test(text);
 
   let kind: CommandKind | null = null;
   let candidates: CommandKind[] = [];
@@ -255,6 +306,7 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
   if (isRem) candidates.push('reminder');
   else if (isTask) candidates.push('task');
   if (isExp) candidates.push('expense');
+  if (!candidates.length && context) candidates.push(context.kind);
 
   if (!candidates.length) {
     if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `I didn't recognise that as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
@@ -269,10 +321,7 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
   const wantsAmount = kind === 'expense' || kind === null;
   const amt: AmountOut = wantsAmount ? extractAmount(st, customCurrencies) : { amountText: '', currency: null, choices: [] };
 
-  takeAll(st, rxAll(REMINDER_WORDS, true));
-  takeAll(st, rxAll(EXPENSE_WORDS, true));
-  takeAll(st, rxAll(TASK_WORDS, true));
-  takeAll(st, rxAll(FILLER_WORDS));
+  for (const re of NOT_TITLE_RES) takeAll(st, re);
   const title = titleFrom(st.rest);
 
   const assumptions: string[] = [];
@@ -285,6 +334,7 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
     } else questions.date = '"কাল / kal" can mean yesterday or tomorrow - pick the date.';
   }
   if (dateOut.question) questions.date = dateOut.question;
+  if (!date && !questions.date && context) date = context.date;
   if (timeOut.question) questions.time = timeOut.question;
   if (kind !== 'expense' && date === today && (timeOut.time === '00:00' || MIDNIGHT_RE.test(text))) {
     date = null;
@@ -303,13 +353,13 @@ export function parseCommand(input: string, today: string, customCurrencies: rea
     questions.kind = doubt;
   }
   if (!title) questions.title = kind === 'expense' ? undefined : 'What is the task or reminder about?';
-  if (!date && !questions.date) questions.date = kind === 'reminder' ? 'When should I remind you?' : kind === 'task' ? undefined : 'What date? I only fill it in when it is stated.';
+  if (!date && !questions.date) questions.date = kind === 'reminder' ? 'When should I remind you?' : kind === 'task' ? undefined : DATE_QUESTION;
 
   return {
     ok: true,
     draft: {
       original: input, kind, candidates, title,
-      amountText: amt.amountText, amountChoices: amt.choices, currency: amt.currency, date, time: timeOut.time,
+      amountText: amt.amountText, amountChoices: amt.choices, currency: amt.currency, date, time: timeOut.time, timeChoices: timeOut.choices ?? [],
       category: cat.category, priority: 'medium', assumptions, questions,
     },
   };

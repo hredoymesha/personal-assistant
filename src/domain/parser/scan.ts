@@ -9,7 +9,13 @@ export function take(st: Scan, re: RegExp): RegExpMatchArray | null {
 }
 
 export function takeAll(st: Scan, re: RegExp): RegExpMatchArray[] {
-  const ms = [...st.rest.matchAll(re)];
+  const ms: RegExpMatchArray[] = [];
+  // matchAll compiles the pattern again on every call, which is slow on a phone.
+  re.lastIndex = 0;
+  for (let m = re.exec(st.rest); m; m = re.exec(st.rest)) {
+    ms.push(m);
+    if (!m[0]) re.lastIndex++;
+  }
   if (ms.length) st.rest = st.rest.replace(re, ' ');
   return ms;
 }

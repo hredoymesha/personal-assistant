@@ -13,10 +13,14 @@ export const escapeRe = (s: string) => s.normalize('NFC').replace(/[.*+?^${}()|[
  * so that e.g. the filler "কর" can never match inside "করার".
  */
 export function alt(words: string[], prefix: boolean | string = false): string {
-  const parts = [...words].sort((a, b) => b.length - a.length).map((w) => {
-    const body = escapeRe(w).replace(/ /g, '\\s+');
-    return BANGLA.test(w) && prefix ? `${body}${prefix === true ? `[${LETTER}]*` : `${prefix.normalize('NFC')}(?![${LETTER}])`}` : `${body}(?![${LETTER}])`;
-  });
+  const any = (ws: string[]) => `(?:${ws.sort((a, b) => b.length - a.length).map((w) => escapeRe(w).replace(/ /g, '\\s+')).join('|')})`;
+  // One word end per list, not per word: each one adds to the time the app takes to start.
+  const end = `(?![${LETTER}])`;
+  const bangla = prefix ? words.filter((w) => BANGLA.test(w)) : [], others = prefix ? words.filter((w) => !BANGLA.test(w)) : [...words];
+  const parts = [
+    ...(others.length ? [`${any(others)}${end}`] : []),
+    ...(bangla.length ? [`${any(bangla)}${typeof prefix === 'string' ? `${prefix.normalize('NFC')}${end}` : `[${LETTER}]*`}`] : []),
+  ];
   return `(?<![${LETTER}])(?:${parts.join('|')})`;
 }
 export const rx = (words: string[], prefix: boolean | string = false, flags = 'iu') => new RegExp(alt(words, prefix), flags);
@@ -102,6 +106,22 @@ export const JOIN_WORDS = ['and', 'or', 'to', 'then', 'plus', 'ar', 'aar', 'r', 
 /** Said when correcting the previous words: "500 taka, sorry 600". */
 export const ASIDE_WORDS = ['no', 'na', 'oh', 'sorry', 'wait', 'actually', 'i mean', 'rather', 'mane', 'vul', 'bhul', 'thuri', 'না', 'সরি', 'মানে', 'ভুল', 'থুড়ি'];
 
+/** Words between two separate entries. "or", "to" and "থেকে" never separate them. */
+export const ENTRY_JOINERS = ['and then', 'and also', 'and', 'then', 'also', 'plus', 'ar', 'aar', 'r', 'ebong', 'tarpor', 'tarpore', 'আর', 'এবং', 'ও', 'তারপর', 'তারপরে', 'তার পর'];
+/** With these, a second amount is part of the first one, or comes back: "dinner 500, my share 200". */
+export const SAME_MONEY_WORDS = [
+  'total', 'altogether', 'in all', 'overall', 'sum', 'share', 'change', 'discount', 'back', 'left', 'remaining', 'balance', 'due', 'advance', 'including', 'included', 'out of', 'of which', 'instead', 'but', 'not',
+  'mot', 'miliye', 'mile', 'baki', 'ferot', 'chhar', 'vag', 'bhag', 'kintu',
+  'মোট', 'মিলিয়ে', 'মিলে', 'বাকি', 'ফেরত', 'ছাড়', 'ভাগ', 'সহ', 'কিন্তু',
+];
+/** Money that came in or moved. Such a part must not become an expense because of a "spent" elsewhere. */
+export const OTHER_MONEY_WORDS = [
+  'got', 'get', 'earned', 'earn', 'received', 'salary', 'income', 'sold', 'gave', 'sent', 'withdrew', 'deposited', 'saved', 'transferred', 'won',
+  'beton', 'bikri', 'pelam', 'pailam', 'dilo', 'nilam', 'tullam', 'jomalam', 'ay', 'বেতন', 'বিক্রি', 'পেলাম', 'পেয়েছি', 'দিলো', 'দিল', 'নিলাম', 'তুললাম', 'জমালাম', 'আয়',
+];
+/** One plan with a start and an end, or one that repeats, not two reminders. */
+export const SPAN_WORDS = ['from', 'between', 'until', 'till', 'ends', 'closes', 'finishes', 'every', 'daily', 'theke', 'porjonto', 'protidin', 'থেকে', 'পর্যন্ত', 'শেষ', 'প্রতিদিন', 'রোজ'];
+
 export const DATE_WORDS = {
   today: ['today', 'tonight', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],
   yesterday: ['yesterday', 'gotokal', 'gotkal', 'gato kal', 'গতকাল', 'গত কাল'],
@@ -125,7 +145,7 @@ export const WEEKDAYS: string[][] = [
 
 export type Period = 'morning' | 'noon' | 'afternoon' | 'evening' | 'night';
 export const PERIOD_WORDS: Record<Period, string[]> = {
-  morning: ['sokal', 'shokal', 'sokale', 'shokale', 'সকাল', 'সকালে'],
+  morning: ['sokal', 'shokal', 'sokale', 'shokale', 'সকাল', 'সকালে', 'bhor', 'bhore', 'vor', 'vore', 'ভোর', 'ভোরে'],
   noon: ['dupur', 'dupure', 'দুপুর', 'দুপুরে'],
   afternoon: ['bikal', 'bikel', 'bikale', 'bikele', 'বিকাল', 'বিকেল', 'বিকালে', 'বিকেলে'],
   evening: ['shondha', 'sondha', 'shondhay', 'sondhay', 'সন্ধ্যা', 'সন্ধ্যায়'],

@@ -1,7 +1,7 @@
 import { DEFAULT_CURRENCY } from '../money';
 import {
   ASIDE_WORDS, CURRENCY_SYMBOLS, CURRENCY_WORDS, EACH_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
-  JOIN_WORDS, LETTER, MAYBE_HALF_WORDS, MONTH_WORDS, PLACE_WORDS, SCALE_WORDS, SUBUNIT_WORDS, UNIT_WORDS, alt, escapeRe,
+  JOIN_WORDS, LETTER, MAYBE_HALF_WORDS, MONTH_WORDS, PLACE_WORDS, SCALE_WORDS, SUBUNIT_WORDS, UNIT_WORDS, alt, escapeRe, rx,
 } from './lexicon';
 import { TAG, WORD, numbersFromWords } from './numberWords';
 import type { Scan } from './scan';
@@ -12,6 +12,8 @@ export interface AmountOut extends AmountChoice {
   /** Amounts worth offering as buttons, most likely first. */
   choices: AmountChoice[];
 }
+
+export const CURRENCY_QUESTION = 'No currency was written next to the amount. Choose one.';
 
 const L = LETTER;
 /** 250 | 1,250.50 | 1,50,000 */
@@ -69,14 +71,18 @@ const WORD_SCALE_RE = new RegExp(
 const SUBUNIT = alt(SUBUNIT_WORDS).replace(`(?<![${L}])`, '');
 const ENDS_AMOUNT = new RegExp(`^\\s*(?:$|[,${SYMS}]|(?:${CUR_WORDS})(?![${L}])|${alt(EXPENSE_WORDS, true)})`, 'iu');
 
+const WITH_SUBUNIT_RE = new RegExp(`(?<![${L}.,])(\\d+)\\s*(${CUR_WORDS})\\s+(?:(?:and|ar|আর)\\s+)?(\\d{1,2})\\s*${SUBUNIT}`, 'giu');
+const SUBUNIT_RE = new RegExp(`(?<![${L}.,])(\\d{1,2})\\s*${SUBUNIT}`, 'giu');
+const SCALED_PART_RE = new RegExp(`(${NUM})\\s*(${SCALE_BODY})`, 'giu'), SCALE_RE = new RegExp(SCALE_BODY, 'giu');
+
 function joinSubunits(s: string): string {
   return s
-    .replace(new RegExp(`(?<![${L}.,])(\\d+)\\s*(${CUR_WORDS})\\s+(\\d{1,2})\\s*${SUBUNIT}`, 'giu'), (_m, whole, cur, part) => `${whole}.${part.padStart(2, '0')} ${cur}`)
-    .replace(new RegExp(`(?<![${L}.,])(\\d{1,2})\\s*${SUBUNIT}`, 'giu'), (_m, part) => `0.${part.padStart(2, '0')}`);
+    .replace(WITH_SUBUNIT_RE, (_m, whole, cur, part) => `${whole}.${part.padStart(2, '0')} ${cur}`)
+    .replace(SUBUNIT_RE, (_m, part) => `0.${part.padStart(2, '0')}`);
 }
 
 function readScaled(half: string | undefined, body: string): number | null {
-  const parts = [...body.matchAll(new RegExp(`(${NUM})\\s*(${SCALE_BODY})`, 'giu'))];
+  const parts = [...body.matchAll(SCALED_PART_RE)];
   let total = 0, last = Infinity;
   for (const [i, m] of parts.entries()) {
     const scale = scaleOf(m[2]);
@@ -108,7 +114,7 @@ function expandScales(s: string): { text: string; maybe: string[] } {
     if (MAYBE_HALF_RE.test(even.slice(0, at))) maybe.push(toText(total + readScaled(undefined, body.replace(/^[\d.,]+/, '1'))! / 2));
     if (!tail) return toText(total);
     const n = toNumber(tail), rest = even.slice(at + m.length);
-    const smallest = Math.min(...[...body.matchAll(new RegExp(SCALE_BODY, 'giu'))].map((x) => scaleOf(x[0])));
+    const smallest = Math.min(...[...body.matchAll(SCALE_RE)].map((x) => scaleOf(x[0])));
     if (half || n >= smallest || !Number.isInteger(total)) return `${toText(total)} ${tail}`;
     if (ENDS_AMOUNT.test(rest)) return toText(total + n);
     maybe.push(toText(total + n));
@@ -119,6 +125,7 @@ function expandScales(s: string): { text: string; maybe: string[] } {
 
 // ---------- numbers that stand alone ----------
 const MARK = '¤';
+const MARK_RE = new RegExp(MARK, 'g');
 const UNIT = alt(UNIT_WORDS).replace(`(?<![${L}])`, '');
 const NUMBER_RE = new RegExp(`(?<![${L}.,:])((?<!\\d)(?<!\\d\\s)-\\s*)?(${NUM})(?:${NUM_END}|(?=${UNIT}))`, 'giu');
 const word = (ws: string[], prefix = false) => new RegExp(`^${alt(ws, prefix)}$`, 'iu');
@@ -169,6 +176,9 @@ const PART_OF_RE = new RegExp(
 );
 const PRICE_EACH_RE = new RegExp(`${alt(EACH_WORDS)}|${MARK}\\s*(?:per|kore|করে)(?![${L}])`, 'iu');
 
+const ASIDE_ANYWHERE_RE = rx(ASIDE_WORDS);
+const WORD_BETWEEN_RE = new RegExp(`${MARK}\\s+([^\\s,\\d]+)\\s+(${CUR_WORDS})(?![${L}])`, 'iu');
+
 function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   const spaced = st.rest.match(SPACED_RE)?.[0];
   // "1 point 5 thousand"
@@ -191,7 +201,7 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   const spare = spareNumbers(rest);
   const shared = new Set(written.map((w) => w.currency)).size === 1 ? written[0].currency : null;
   const plain = spare.filter((n) => (written.length ? n.role === 'amount' : n.role !== 'measure'));
-  const marks = [...rest.matchAll(new RegExp(MARK, 'g'))].map((m) => m.index);
+  const marks = [...rest.matchAll(MARK_RE)].map((m) => m.index);
   const all = [
     ...written.map((w, i) => ({ ...w, at: marks[i] })),
     ...plain.map((n) => ({ raw: n.raw, amountText: n.text, currency: shared, at: n.at })),
@@ -206,7 +216,7 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
     !x.currency || (dollarSign && x.currency === 'USD') ? [{ ...x, currency: DEFAULT_CURRENCY }, ...(x.currency ? [x] : [])] : [x]
   )));
 
-  const corrected = new RegExp(alt(ASIDE_WORDS), 'iu').test(rest);
+  const corrected = ASIDE_ANYWHERE_RE.test(rest);
   st.rest = plain.reduce((s, n) => s.replace(new RegExp(`(?<![${L}.,])${escapeRe(n.raw)}${NUM_END}`, 'u'), ' '), rest.replace(HEARD_TAKA_RE, ' ').replace(ASIDE_NUMBER_RE, ' ').replace(RANGE_JOIN_RE, '$1 ')).replaceAll(MARK, ' ');
 
   if (!all.length) return { amountText: '', currency: null, question: 'No amount was found.', choices: [] };
@@ -231,7 +241,7 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   const only = all[0];
   if (maybe.length) return { amountText: '', currency: only.currency, question: 'The amount can be read two ways. Pick the right one.', choices: bothWays(offer(maybe).reverse()) };
   const line = written.length ? rest : rest.replace(only.raw, MARK);
-  const between = written.length ? null : line.match(new RegExp(`${MARK}\\s+([^\\s,\\d]+)\\s+(${CUR_WORDS})(?![${L}])`, 'iu'));
+  const between = written.length ? null : line.match(WORD_BETWEEN_RE);
   if (between) { // "2 hajr taka" must not become 2
     return { amountText: '', currency: CUR_BY_WORD.get(between[2].normalize('NFC').toLowerCase()) ?? null, question: `"${only.raw} ${between[1]}" is not clear. Enter the amount in digits.`, choices: [] };
   }
@@ -248,7 +258,7 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   }
   if (written.length) return { amountText: only.amountText, currency: only.currency, choices: [] };
   return {
-    amountText: only.amountText, currency: null, question: 'No currency was written next to the amount. Choose one.',
+    amountText: only.amountText, currency: null, question: CURRENCY_QUESTION,
     choices: [{ amountText: only.amountText, currency: DEFAULT_CURRENCY }],
   };
 }

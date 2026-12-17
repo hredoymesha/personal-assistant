@@ -50,11 +50,30 @@ describe('part of the day next to a clock time', () => {
     ['remind me to call at eight tonight', '20:00'], ["remind me to call at eight o'clock tonight", '20:00'],
     ['remind me to call tomorrow at eight oh five pm', '20:05'], ['remind me to call tomorrow at eight ten am', '08:10'], ['remind me to call tomorrow at eleven fifty-five pm', '23:55'],
     ['remind me to call tomorrow at noon', '12:00'],
+    ['agamikal sokal dosh tay call mone koriye dio', '10:00'], ['agamikal raat at tay call mone koriye dio', '20:00'],
   ])('reads the hour in words: %s', (s, time) => expect(parse(s)).toMatchObject({ title: 'Call', time }));
 
   it.each([
-    'remind me to call tomorrow at eight seventeen pm', 'আগামীকাল রাত আটটায় ফোন করার কথা মনে করিয়ে দিও', 'আগামীকাল বিকাল চারটে ফোন করার কথা মনে করিয়ে দিও',
-    'agamikal sokal dosh tay call mone koriye dio',
+    ['আগামীকাল রাত আটটায় ফোন করার কথা মনে করিয়ে দিও', '20:00'], ['আগামীকাল রাতে আট টায় ফোন করার কথা মনে করিয়ে দিও', '20:00'],
+    ['আগামীকাল রাত আটটার সময় ফোন করার কথা মনে করিয়ে দিও', '20:00'], ['আগামীকাল দুপুর একটায় ফোন করার কথা মনে করিয়ে দিও', '13:00'],
+    ['আগামীকাল ভোর পাঁচটায় ফোন করার কথা মনে করিয়ে দিও', '05:00'],
+  ])('reads the Bangla hour in words: %s', (s, time) => expect(parse(s)).toMatchObject({ title: 'ফোন করার', time }));
+
+  it.each([
+    ['remind me to call tomorrow at 9:30', ['09:30', '21:30']], ['remind me to call tomorrow at 12:15', ['00:15', '12:15']], ['remind me to call tomorrow at 9', ['09:00', '21:00']],
+    ['আগামীকাল ৯:৩০ মিটিং মনে করিয়ে দিও', ['09:30', '21:30']], ['আগামীকাল আটটায় মিটিং মনে করিয়ে দিও', ['08:00', '20:00']],
+    ['আগামীকাল রাত সাড়ে আটটায় মিটিং মনে করিয়ে দিও', ['20:30']], ['আগামীকাল বিকাল পৌনে ৫টায় মিটিং মনে করিয়ে দিও', ['16:45']], ['আগামীকাল রাত আটটা মিটিং মনে করিয়ে দিও', ['20:00']],
+  ])('offers the time instead of guessing: %s', (s, timeChoices) => expect(parse(s)).toMatchObject({ time: null, timeChoices }));
+
+  it('does not ask about a 24-hour time', () => {
+    expect(parse('remind me to call tomorrow at 09:30')).toMatchObject({ time: '09:30', timeChoices: [] });
+    expect(parse('remind me to call tomorrow at 21:30')).toMatchObject({ time: '21:30', timeChoices: [] });
+    expect(parse('tomorrow morning remind me to call at 9:30').time).toBe('09:30');
+  });
+
+  it.each([
+    'remind me to call tomorrow at eight seventeen pm', 'আগামীকাল রাত আটটা ফোন করার কথা মনে করিয়ে দিও', 'আগামীকাল বিকাল চারটে ফোন করার কথা মনে করিয়ে দিও',
+    'আগামীকাল রাত সাড়ে আটটায় ফোন করার কথা মনে করিয়ে দিও',
   ])('asks for digits instead of dropping the time: %s', (s) => {
     expect(parse(s).time).toBeNull();
     expect(parse(s).questions.time).toMatch(/digits/);
@@ -134,6 +153,7 @@ describe('amounts in words', () => {
 
   it('joins taka and poisha', () => {
     expect(parse('spent five taka 50 poisha today').amountText).toBe('5.50');
+    expect(parse('spent 5 taka and 50 poisha on tea today')).toMatchObject({ amountText: '5.50', title: 'Tea' });
     expect(parse('spent 2 hundred taka 50 poisha today').amountText).toBe('200.50');
   });
 

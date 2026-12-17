@@ -25,6 +25,8 @@ import type {
   ReceiptAttachment,
 } from '../domain/types';
 import { emptyData } from '../domain/types';
+import type { CommandAction } from '../domain/parser/draft';
+import { countOf } from '../domain/plural';
 import { findSameNamedMember, nextFreeMemberName } from '../domain/mess';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { MAX_RECEIPT_TOTAL_BYTES, Repository, TOO_LARGE_MESSAGE } from '../storage/repository';
@@ -74,6 +76,8 @@ interface Ctx {
   toggleTask: (id: string) => void;
   deleteTask: (id: string) => void;
   addExpense: (e: NewExpense) => Promise<string | null>;
+  /** Saves several new entries in one step, with one Undo for all of them. */
+  addEntries: (entries: CommandAction[]) => Promise<string | null>;
   updateExpense: (id: string, patch: NewExpense) => Promise<string | null>;
   deleteExpense: (id: string) => void;
   addDailyExpenseField: (field: NewDailyExpenseField) => Promise<string | null>;
@@ -370,11 +374,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    const newTask = (t: NewTask): Task => ({ ...t, repeatDay: repeatDayFor(t.dueDate, t.recurrence, t.repeatDay), originalText: t.originalText ?? null, id: newId('task'), done: false, deletedAt: null, sample: false, createdAt: new Date().toISOString() });
+    const newExpense = (e: NewExpense): Expense => ({ ...e, walletId: e.walletId ?? null, originalText: e.originalText ?? null, id: newId('exp'), sample: false });
+
     return {
       status, loadError, saveError, data, today, toast,
       dismissToast: () => setToast(null),
       addTask: async (t) => {
-        const rec: Task = { ...t, repeatDay: repeatDayFor(t.dueDate, t.recurrence, t.repeatDay), originalText: t.originalText ?? null, id: newId('task'), done: false, deletedAt: null, sample: false, createdAt: new Date().toISOString() };
+        const rec = newTask(t);
         const v = validateTask(rec);
         if (!v.ok) return v.error;
         return mutate((d) => ({ ...d, tasks: [...d.tasks, rec] }), 'Task added', true);
@@ -402,10 +409,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return task ? withTrash({ ...d, tasks: d.tasks.filter((x) => x.id !== id) }, 'task', task, task.title, task.category) : d;
       }, 'Task moved to Trash'),
       addExpense: async (e) => {
-        const rec: Expense = { ...e, walletId: e.walletId ?? null, originalText: e.originalText ?? null, id: newId('exp'), sample: false };
+        const rec = newExpense(e);
         const v = validateExpense(rec);
         if (!v.ok) return v.error;
         return mutate((d) => ({ ...d, expenses: [...d.expenses, rec] }), 'Expense saved', true);
+      },
+      addEntries: async (entries) => {
+        const expenses = entries.flatMap((x) => (x.type === 'addExpense' ? [newExpense(x.value)] : []));
+        const tasks = entries.flatMap((x) => (x.type === 'addTask' ? [newTask(x.value)] : []));
+        for (const v of [...expenses.map((x) => validateExpense(x)), ...tasks.map((x) => validateTask(x))]) if (!v.ok) return v.error;
+        const saved = !tasks.length ? countOf(expenses.length, 'expense') : !expenses.length ? countOf(tasks.length, 'task') : countOf(entries.length, 'item');
+        return mutate((d) => ({ ...d, expenses: [...d.expenses, ...expenses], tasks: [...d.tasks, ...tasks] }), `${saved} saved`, true);
       },
       updateExpense: async (id, patch) => {
         const current = dataRef.current.expenses.find((x) => x.id === id);

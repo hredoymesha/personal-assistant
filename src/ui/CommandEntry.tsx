@@ -1,21 +1,16 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from './Text';
-import { addDays } from '../domain/dates';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { checkDraft } from '../domain/parser/draft';
-import type { AmountChoice } from '../domain/parser/amount';
-import { parseCommand, SUPPORTED_HELP, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
-import { EXPENSE_CATEGORIES } from '../domain/types';
+import { SUPPORTED_HELP, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
+import { parseCommands } from '../domain/parser/split';
 import { useApp } from '../state/AppProvider';
-import { Banner, Button, Card, Chips, Field } from './components';
-import { CurrencyPicker } from './CurrencyPicker';
+import { Banner, Button, Card, Field } from './components';
+import { DraftList } from './DraftList';
+import { AmountButtons, DraftEditor, KIND_LABEL, TimeButtons, changeDraft, needsEditor, withAmount } from './DraftParts';
 import { type as typography, useTheme } from './theme';
-
-const KIND_LABEL: Record<CommandKind, string> = { expense: 'Add expense', task: 'Add task', reminder: 'Add reminder' };
-const KIND_BY_LABEL: Record<string, CommandKind> = { Expense: 'expense', Task: 'task', Reminder: 'reminder' };
-const LABEL_BY_KIND: Record<CommandKind, string> = { expense: 'Expense', task: 'Task', reminder: 'Reminder' };
 
 /**
  * Turns a typed sentence into a draft on this device. Parsing never saves anything: the user must
@@ -27,57 +22,48 @@ export function CommandEntry() {
   const { c } = useTheme();
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<CommandDraft | null>(null);
+  const [several, setSeveral] = useState<{ key: number; drafts: CommandDraft[] } | null>(null);
   const [rejected, setRejected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false); // blocks a double-tap from saving twice
+  const reviews = useRef(0);
 
   const check = draft ? checkDraft(draft, today, customCurrencies) : null;
   const dup = check?.action?.type === 'addExpense' ? findDuplicateExpense(data.expenses, check.action.value) : null;
 
   function review() {
     setSaveError(null);
-    const r = parseCommand(text, today, customCurrencies);
-    if (!r.ok) { setDraft(null); setRejected(r.error); return; }
+    const r = parseCommands(text, today, customCurrencies);
+    setDraft(null);
+    setSeveral(null);
+    if (!r.ok) { setRejected(r.error); return; }
     setRejected(null);
-    setDraft(r.draft);
-    setEditing(needsEditor(r.draft));
+    if (r.drafts.length > 1) { setSeveral({ key: ++reviews.current, drafts: r.drafts }); return; }
+    const [only] = r.drafts;
+    setDraft(only);
+    setEditing(needsEditor(only, today, customCurrencies));
   }
 
-  /** The editor opens by itself unless the buttons on the card can settle everything that is missing. */
-  function needsEditor(d: CommandDraft) {
-    const open = Object.keys(checkDraft(d, today, customCurrencies).issues);
-    const byButton = d.amountChoices.length && d.amountChoices.every((x) => x.currency) ? ['amount', 'currency'] : [];
-    return open.some((f) => !byButton.includes(f));
-  }
-
-  function pickAmount({ amountText, currency }: AmountChoice) {
-    if (!draft) return;
-    const next = { ...draft, amountText, currency: currency ?? draft.currency, questions: { ...draft.questions, amount: undefined, currency: undefined } };
+  /** A button answered a question. The editor opens if something else is still missing. */
+  function settle(next: CommandDraft) {
     setDraft(next);
-    if (needsEditor(next)) setEditing(true);
+    if (needsEditor(next, today, customCurrencies)) setEditing(true);
   }
 
   function acceptKind(kind: CommandKind) {
     if (!draft) return;
     const next = { ...draft, kind, questions: { ...draft.questions, kind: undefined } };
     setDraft(next);
-    setEditing(needsEditor(next));
+    setEditing(needsEditor(next, today, customCurrencies));
   }
 
-  /** Any user edit updates the preview and clears that field's parse-time question. */
   function edit(patch: Partial<CommandDraft>, field?: DraftField) {
-    setDraft((d) => {
-      if (!d) return d;
-      const next = { ...d, ...patch, questions: field ? { ...d.questions, [field]: undefined } : d.questions };
-      // The ৳ or $ buttons follow the amount being typed.
-      if (field === 'amount' && d.questions.currency) next.amountChoices = d.amountChoices.map((x) => ({ ...x, amountText: next.amountText }));
-      return next;
-    });
+    setDraft((d) => d && changeDraft(d, patch, field));
   }
 
-  function cancel() { setDraft(null); setRejected(null); setEditing(false); setSaveError(null); }
+  function cancel() { setDraft(null); setSeveral(null); setRejected(null); setEditing(false); setSaveError(null); }
 
   async function confirm() {
     if (busy.current || !check?.action) return;
@@ -108,18 +94,6 @@ export function CommandEntry() {
     </View>
   );
 
-  const isChosen = (d: CommandDraft, x: AmountChoice) => d.amountText === x.amountText && !issue('currency') && (!x.currency || d.currency === x.currency);
-  const amountButtons = (d: CommandDraft) => (d.amountChoices.some((x) => x.amountText.trim() && !(d.amountChoices.length === 1 && isChosen(d, x))) ? (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 6 }}>
-      {d.amountChoices.map((x) => {
-        const minor = x.currency ? parseMoney(x.amountText, x.currency) : null;
-        const label = x.currency && minor ? formatMoney(minor, x.currency) : x.amountText;
-        const chosen = isChosen(d, x);
-        return <Button key={`${x.amountText}${x.currency}`} kind={chosen ? 'primary' : 'secondary'} label={label} accessibilityLabel={`Use ${label}`} onPress={() => pickAmount(x)} />;
-      })}
-    </View>
-  ) : null);
-
   return (
     <>
       <Card>
@@ -134,6 +108,8 @@ export function CommandEntry() {
         </Text>
         {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes(SUPPORTED_HELP) ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
       </Card>
+
+      {several ? <DraftList key={several.key} drafts={several.drafts} onDone={() => { setText(''); cancel(); }} onCancel={cancel} /> : null}
 
       {draft && check ? (
         <Card style={{ borderColor: c.primary, borderWidth: 1.5 }}>
@@ -152,52 +128,25 @@ export function CommandEntry() {
             </>
           ) : (
             <>
-              {row('Action', draft.kind ? KIND_LABEL[draft.kind] : null, 'kind')}
+              {row('Action', draft.kind ? `Add ${KIND_LABEL[draft.kind].toLowerCase()}` : null, 'kind')}
               {row(draft.kind === 'expense' ? 'Description' : 'Title', draft.title.trim() || (draft.kind === 'expense' ? 'None' : null), 'title')}
               {draft.kind === 'expense' ? (
                 <>
                   {row('Amount', draft.amountText && amountMinor && !(draft.currency && issue('currency')) ? (draft.currency ? formatMoney(amountMinor, draft.currency) : `${draft.amountText} - currency not chosen`) : null, issue('currency') && draft.amountText ? 'currency' : 'amount', true)}
-                  {amountButtons(draft)}
+                  <AmountButtons draft={draft} issues={check.issues} onPick={(x) => settle(withAmount(draft, x))} />
                   {row('Category', draft.category, 'category')}
                 </>
               ) : null}
               {draft.kind ? row('Date', draft.date ?? (draft.kind === 'task' && !issue('date') ? 'None' : null), 'date') : null}
               {draft.time || issue('time') ? row('Time', draft.time, 'time') : null}
+              {draft.kind ? <TimeButtons draft={draft} onPick={(time) => settle(changeDraft(draft, { time }, 'time'))} /> : null}
 
               {draft.assumptions.map((a, i) => <Text key={i} style={{ color: c.warn, fontSize: 14, marginTop: 4 }}>Assumption: {a}</Text>)}
               {Object.entries(check.issues).filter(([f]) => !['kind', 'title', 'amount', 'currency', 'category', 'date', 'time'].includes(f)).map(([f, m]) => <Text key={f} style={{ color: c.danger, marginTop: 4 }}>{m}</Text>)}
               {dup ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={`An identical expense already exists - ${formatMoney(dup.amountMinor, dup.currency)} on ${dup.date}. Confirming will add another.`} /></View> : null}
               {saveError ? <View style={{ marginTop: 8 }}><Banner tone="danger" text={saveError} /></View> : null}
 
-              {editing ? (
-                <View style={{ marginTop: 12 }}>
-                  <Chips label="Create a…" options={['Expense', 'Task', 'Reminder']} value={draft.kind ? LABEL_BY_KIND[draft.kind] : ('' as 'Expense')}
-                    onChange={(v) => edit({ kind: KIND_BY_LABEL[v] }, 'kind')} />
-                  <Field label={draft.kind === 'expense' ? 'Description - optional' : 'Title'} value={draft.title} onChangeText={(t) => edit({ title: t }, 'title')} maxLength={500} />
-                  {draft.kind === 'expense' ? (
-                    <>
-                      <Field label="Amount" value={draft.amountText} onChangeText={(t) => edit({ amountText: t }, 'amount')} keyboardType="decimal-pad" error={issue('amount')} />
-                      <CurrencyPicker label="Currency" value={draft.currency ?? ''} onChange={(v) => edit({ currency: v }, 'currency')} />
-                      {issue('currency') ? <Text style={{ color: c.danger, marginBottom: 8 }}>{issue('currency')}</Text> : null}
-                      <Chips label="Category" options={EXPENSE_CATEGORIES} value={(draft.category ?? '') as (typeof EXPENSE_CATEGORIES)[number]} onChange={(v) => edit({ category: v }, 'category')} />
-                      {issue('category') ? <Text style={{ color: c.danger, marginBottom: 8 }}>{issue('category')}</Text> : null}
-                    </>
-                  ) : null}
-                  <Field label="Date - YYYY-MM-DD" value={draft.date ?? ''} onChangeText={(t) => edit({ date: t.trim() ? t.trim() : null }, 'date')} maxLength={10} error={issue('date')} />
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                    <Button kind="secondary" label="Yesterday" onPress={() => edit({ date: addDays(today, -1) }, 'date')} />
-                    <Button kind="secondary" label="Today" onPress={() => edit({ date: today }, 'date')} />
-                    <Button kind="secondary" label="Tomorrow" onPress={() => edit({ date: addDays(today, 1) }, 'date')} />
-                    {draft.kind === 'task' ? <Button kind="secondary" label="No date" onPress={() => edit({ date: null, time: null }, 'date')} /> : null}
-                  </View>
-                  {draft.kind !== 'expense' ? (
-                    <>
-                      <Field label="Time - HH:mm, optional" value={draft.time ?? ''} onChangeText={(t) => edit({ time: t.trim() ? t.trim() : null }, 'time')} maxLength={5} error={issue('time')} />
-                      <Chips label="Priority" options={['low', 'medium', 'high'] as const} value={draft.priority} onChange={(p) => edit({ priority: p })} />
-                    </>
-                  ) : null}
-                </View>
-              ) : null}
+              {editing ? <DraftEditor draft={draft} issues={check.issues} today={today} onChange={edit} /> : null}
 
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
                 <Button label={saving ? 'Saving…' : dup ? 'Add anyway' : 'Confirm'} disabled={!check.action || saving} onPress={confirm} style={{ flex: 1, minWidth: 110 }} />

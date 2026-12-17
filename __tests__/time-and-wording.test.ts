@@ -11,7 +11,7 @@ const draftOf = (text: string) => {
 
 describe('Quick command times written with a dot', () => {
   it.each([
-    ['meeting at 10.30', '10:30'],
+    ['meeting at 10.30 am', '10:30'],
     ['meeting tomorrow at 17.45', '17:45'],
     ['call at 5.30 pm', '17:30'],
     ['বিকাল ৫.৩০টায় মিটিং', '17:30'],
@@ -19,6 +19,12 @@ describe('Quick command times written with a dot', () => {
     const d = draftOf(text);
     expect(d.time).toBe(time);
     expect(d.title).not.toContain('.30');
+  });
+
+  it('asks am or pm for "at 10.30"', () => {
+    const d = draftOf('meeting at 10.30');
+    expect(d).toMatchObject({ title: 'Meeting', time: null, timeChoices: ['10:30', '22:30'] });
+    expect(d.questions.time).toMatch(/am or pm/);
   });
 
   it('keeps a plain "10.30" as an amount, and reads the time beside an amount', () => {
