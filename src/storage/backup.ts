@@ -1,14 +1,27 @@
-import { BACKUP_FORMAT, LEGACY_BACKUP_FORMAT, decryptBackup, encryptBackup, inspectBackup, type CryptoFailure, type EncryptDeps, type DecryptProgressOrOptions } from '../crypto/backup';
+import { BACKUP_FORMAT, LEGACY_BACKUP_FORMAT, MAX_PLAINTEXT_CHARS, decryptBackup, encryptBackup, inspectBackup, type CryptoFailure, type EncryptDeps, type DecryptProgressOrOptions } from '../crypto/backup';
+import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import { SCHEMA_VERSION, type AppData } from '../domain/types';
 import { parseData } from './repository';
 
-/** The exact document that is backed up (deleted items and trash are not exported). Shared by plain and encrypted exports. */
+/**
+ * The exact document that is backed up (deleted items and trash are not exported). Shared by plain and encrypted exports.
+ * Receipts of records that are only in Trash are left out too: they could not be shown after restoring.
+ */
 export function makeBackupPlaintext(data: AppData, pretty = false): string {
-  return JSON.stringify({
+  return JSON.stringify(withoutOrphanReceipts({
     ...data,
     tasks: data.tasks.filter((t) => !t.deletedAt),
     trash: [],
-  }, null, pretty ? 2 : undefined);
+  }), null, pretty ? 2 : undefined);
+}
+
+export type BackupRoom = { used: number; limit: number; state: 'ok' | 'nearly_full' | 'too_large' };
+
+/** How much of the room a backup can have is used; from 80% the user is warned. */
+export function backupRoom(data: AppData): BackupRoom {
+  const used = makeBackupPlaintext(data).length;
+  const limit = MAX_PLAINTEXT_CHARS;
+  return { used, limit, state: used > limit ? 'too_large' : used >= limit * 0.8 ? 'nearly_full' : 'ok' };
 }
 
 export async function createEncryptedBackup(data: AppData, passphrase: string, deps: Omit<EncryptDeps, 'schemaVersion'>): Promise<string> {

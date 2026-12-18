@@ -182,7 +182,7 @@ export async function deriveBackupKey(passphrase: string, random: RandomSource):
 export async function encryptBackup(plaintext: string, passphrase: string, deps: EncryptDeps): Promise<string> {
   if (passphraseLength(passphrase) < MIN_PASSPHRASE_CHARS) throw new Error(`Passphrase must be at least ${MIN_PASSPHRASE_CHARS} characters.`);
   if (!/\S/.test(passphrase)) throw new Error('Passphrase cannot be only spaces.');
-  if (plaintext.length > MAX_PLAINTEXT_CHARS) throw new Error('Your data is too large to back up in this format.');
+  if (plaintext.length > MAX_PLAINTEXT_CHARS) throw new Error('Your data is too large for a backup. Remove some receipt photos, then try again.');
   const salt = deps.savedKey?.salt ?? deps.random.bytes(16);
   const nonce = deps.random.bytes(12);
   if (salt?.length !== 16 || nonce?.length !== 12) throw new Error('Secure random generator failed; nothing was written.');

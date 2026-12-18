@@ -65,6 +65,8 @@ Theme, default currency for new entries, and these sections:
 
 **Create encrypted backup** asks for a passphrase of at least 12 characters and saves a file you can keep anywhere. Without the passphrase the file can't be opened, and nobody, including the developer, can reset it. Write it down somewhere safe.
 
+The top of the section shows how big a backup of your data is. A backup can hold about 30 MB, most of it receipt photos. From 80% the app warns you, so you can remove photos you no longer need before backups stop working. Trash and the receipts of records in Trash are not backed up.
+
 **Verify a backup** checks that a file and its passphrase work without changing anything.
 
 **Restore from file** shows what's in the backup, asks you to type REPLACE, and only then replaces your data. Right after a restore you can undo it.

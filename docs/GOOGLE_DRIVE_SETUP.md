@@ -17,7 +17,7 @@ So each build reads its IDs from environment variables instead. Never put a clie
 
 1. Open Google Cloud Console and create a project.
 2. Enable the Google Drive API.
-3. Set up the OAuth consent screen (Google Auth Platform). Add the app name, a support email and your privacy policy URL.
+3. Set up the OAuth consent screen (Google Auth Platform). Add the app name and a support email. On the Branding page add your home page and privacy policy URLs, and the domain they are on under Authorized domains (for example `example.com`). A logo is not needed, and Google asks for more checks if you add one.
 4. Under Data access, add only `https://www.googleapis.com/auth/drive.file`. With this scope the app sees the files it created and nothing else in the user's Drive.
 5. Add your own Google account as a test user and try it out.
 6. Then open the Audience page and choose Publish app. While the app is in Testing, Google ends every sign-in after 7 days, so automatic backup would stop each week until you connect again.

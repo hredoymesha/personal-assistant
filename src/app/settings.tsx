@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { Platform, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { expensesToCsv, parseExpenseCsv, type CsvImportRow } from '../domain/csv';
@@ -20,7 +21,8 @@ import {
   RestoreSnapshot,
 } from '../services/restoreRollback';
 import { useApp } from '../state/AppProvider';
-import { inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
+import { MAX_IMPORT_CHARS } from '../storage/repository';
+import { backupRoom, inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
 import { Banner, Button, Card, Chips, ConfirmButton, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { CreateEncryptedBackup, UnlockBackup, VerifyBackup } from '../ui/EncryptedBackup';
@@ -49,6 +51,29 @@ function dataCounts(d: AppData): string {
     countOf(withoutOrphanReceipts(d).receiptAttachments.length, 'receipt'),
     countOf(d.syncedContacts.length, 'cached contact'),
   ].join(', ');
+}
+
+const megabytes = (chars: number) => (chars < 100_000 ? 'under 0.1 MB' : `about ${(chars / 1_000_000).toFixed(1)} MB`);
+
+/** Shown above the backup buttons, so a backup that is getting too big is noticed before it is needed. */
+function BackupRoomNote({ data }: { data: AppData }) {
+  const { c } = useTheme();
+  // Tabs stay mounted, and measuring means writing the whole backup text, so only while Settings is shown
+  const [shown, setShown] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setShown(true);
+    return () => setShown(false);
+  }, []));
+  const room = useMemo(() => (shown ? backupRoom(data) : null), [shown, data]);
+  if (!room) return null;
+  const size = `${megabytes(room.used)} of ${room.limit / 1_000_000} MB`;
+  if (room.state === 'too_large') {
+    return <Banner tone="danger" text={`Your data is too large for a backup: ${size}. Remove some receipt photos, then back up again. The plain-text JSON export still saves your records, but it cannot be restored as it is.`} />;
+  }
+  if (room.state === 'nearly_full') {
+    return <Banner tone="warn" text={`Backups are nearly full: ${size}. Remove receipt photos you no longer need, or backups will soon stop working.`} />;
+  }
+  return <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Backup size: {size}.</Text>;
 }
 
 const TRASH_TYPE_LABELS: Record<TrashItemType, string> = {
@@ -160,8 +185,10 @@ export default function Settings() {
   };
 
   const exportJson = () => run(async () => {
-    await exportTextFile(`personal-assistant-backup-${today}.json`, makeBackupPlaintext(data, true), 'application/json', { moveBeforeShare: true });
-    setMsg({ tone: 'info', text: "Plain-text backup created. It isn't encrypted, so anyone with the file can read your records." });
+    const text = makeBackupPlaintext(data);
+    await exportTextFile(`personal-assistant-backup-${today}.json`, text, 'application/json', { moveBeforeShare: true });
+    const restorable = text.length <= MAX_IMPORT_CHARS ? '' : ' It is too large to restore as it is.';
+    setMsg({ tone: 'info', text: `Plain-text backup created. It isn't encrypted, so anyone with the file can read your records.${restorable}` });
   });
   const exportCsv = () => run(async () => {
     await exportTextFile(`personal-assistant-expenses-${today}.csv`, expensesToCsv(data.expenses), 'text/csv', { moveBeforeShare: true });
@@ -242,6 +269,7 @@ export default function Settings() {
 
       <ExpandableSection title="Backup & move your data">
         {msg ? <Banner tone={msg.tone} text={msg.text} /> : null}
+        <BackupRoomNote data={data} />
         <Card>
           <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Phone and browser data are separate. To move your data, create an encrypted backup here and restore it on the other device. The backup can include wallets, mess records, and contacts that you chose to cache.</Text>
           <View style={{ gap: 8 }}>
