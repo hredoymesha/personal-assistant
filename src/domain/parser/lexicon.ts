@@ -29,10 +29,18 @@ export const rxAll = (words: string[], prefix = false) => rx(words, prefix, 'giu
 export const REMINDER_WORDS = [
   'remind me', 'reminder', 'remind', 'রিমাইন্ডার', 'মনে করিয়ে দাও', 'মনে করিয়ে দিও', 'মনে করিয়ে দিন', 'মনে করিয়ে',
   'mone koriye dao', 'mone koriye dio', 'mone koriye din', 'mone koriye', 'mone korie dao', 'mone korie',
+  'মনে করায় দি', 'মনে করাই দি', 'মনে করাইয়া দি', 'মনে করাইও', 'মনে করাইবা', 'mone koray dio', 'mone koraiya dio', 'mone koraio',
 ];
 export const EXPENSE_WORDS = [
   'expenses', 'expense', 'expenditure', 'spending', 'spent', 'spend', 'bought', 'paid',
   'খরচ', 'ব্যয়', 'khoroch', 'khorcho', 'khorch', 'kharach', 'khoros',
+  'কিনলাম', 'কিনেছি', 'কিনছি', 'কিনসি', 'kinlam', 'kinechi', 'kinchi', 'kinsi',
+];
+/** "bill 500 taka dite hobe" is still to be paid. */
+export const STILL_TO_PAY_WORDS = [
+  'have to', 'has to', 'need to', 'must', 'will', 'should', 'going to', 'gonna', 'due', 'pending',
+  'dite hobe', 'dite hbe', 'korte hobe', 'kinte hobe', 'lagbe', 'dibo', 'debo', 'baki',
+  'দিতে হবে', 'করতে হবে', 'কিনতে হবে', 'লাগবে', 'দিব', 'দিবো', 'দেব', 'দেবো', 'বাকি',
 ];
 export const TASK_WORDS = ['to-do', 'todo', 'task', 'টাস্ক', 'কাজ', 'kaaj', 'kaj'];
 
@@ -105,6 +113,8 @@ export const PLACE_WORDS = ['number', 'room', 'road', 'house', 'flat', 'sector',
 export const JOIN_WORDS = ['and', 'or', 'to', 'then', 'plus', 'ar', 'aar', 'r', 'ebong', 'theke', 'ba', 'tarpor', 'আর', 'এবং', 'ও', 'থেকে', 'বা', 'তারপর'];
 /** Said when correcting the previous words: "500 taka, sorry 600". */
 export const ASIDE_WORDS = ['no', 'na', 'oh', 'sorry', 'wait', 'actually', 'i mean', 'rather', 'mane', 'vul', 'bhul', 'thuri', 'না', 'সরি', 'মানে', 'ভুল', 'থুড়ি'];
+/** Words that take back the amount said just before them. A lone না can also mean "or". */
+export const TAKE_BACK_WORDS = ['no', 'sorry', 'wait', 'actually', 'i mean', 'rather', 'mane', 'vul', 'bhul', 'thuri', 'na na', 'না না', 'সরি', 'মানে', 'ভুল', 'থুড়ি'];
 
 /** Words between two separate entries. "or", "to" and "থেকে" never separate them. */
 export const ENTRY_JOINERS = ['and then', 'and also', 'and', 'then', 'also', 'plus', 'ar', 'aar', 'r', 'ebong', 'tarpor', 'tarpore', 'আর', 'এবং', 'ও', 'তারপর', 'তারপরে', 'তার পর'];
@@ -162,13 +172,21 @@ const HOUSE_RENT = [
 /** What a Bangla noun may end in here. "বাসা" (home) must not count as "বাস" (bus). */
 export const NOUN_ENDING = '(?:(?:টা|টি|গুলো|গুলি)?(?:য়ের|ের|য়ে|ে|র|তে|য়|কে)?|ভাড়া|পত্র|দাবার)';
 export const EXPENSE_CATEGORY_WORDS: Record<string, string[]> = {
-  Food: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'grocery', 'groceries', 'meal', 'tea', 'coffee', 'restaurant', 'khabar', 'nasta', 'খাবার', 'খাবারের', 'খাওয়া', 'নাস্তা', 'নাস্তার'],
-  Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়', 'রিক্সা', 'রিক্সায়'],
-  Bills: ['bill', 'bills', 'electricity', 'gas', 'water', 'internet', 'wifi', 'rent', 'recharge', 'bidyut', 'biddut', ...HOUSE_RENT, 'বিল', 'বিদ্যুৎ', 'ইন্টারনেট'],
-  Shopping: ['shopping', 'clothes', 'shirt', 'shoes', 'kenakata', 'কেনাকাটা', 'জামা'],
-  Health: ['medicine', 'doctor', 'hospital', 'pharmacy', 'oshudh', 'ousudh', 'ওষুধ', 'ডাক্তার'],
-  Education: ['tuition', 'school', 'book', 'books', 'course', 'বই', 'বইমেলা', 'টিউশন'],
+  Food: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'grocery', 'groceries', 'meal', 'tea', 'coffee', 'restaurant', 'khabar', 'nasta', 'খাবার', 'খাবারের', 'খাওয়া', 'নাস্তা', 'নাস্তার',
+    'cha', 'rice', 'fish', 'meat', 'chicken', 'vegetables', 'milk', 'কফি', 'মাছ', 'মাংস', 'সবজি', 'দুধ', 'ফলমূল',
+    'khailam', 'khaisi', 'khelam', 'kheyechi', 'খাইলাম', 'খাইছি', 'খেলাম', 'খেয়েছি'],
+  Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'সিএনজি', 'উবার', 'পাঠাও', 'ট্রেন', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়', 'রিক্সা', 'রিক্সায়'],
+  Bills: ['bill', 'bills', 'electricity', 'gas', 'water', 'internet', 'wifi', 'rent', 'recharge', 'রিচার্জ', 'bidyut', 'biddut', ...HOUSE_RENT, 'বিল', 'বিদ্যুৎ', 'ইন্টারনেট'],
+  Shopping: ['shopping', 'clothes', 'shirt', 'shoes', 'kenakata', 'কেনাকাটা', 'শপিং', 'জামা'],
+  Health: ['medicine', 'doctor', 'hospital', 'pharmacy', 'oshudh', 'ousudh', 'ওষুধ', 'ঔষধ', 'ডাক্তার'],
+  Education: ['tuition', 'school', 'book', 'books', 'course', 'photocopy', 'বই', 'বইমেলা', 'টিউশন', 'ফটোকপি'],
   Family: ['family', 'gift', 'পরিবার'],
+};
+/** Things bought by the piece: they name the category, but "20 eggs" stays a count, not a price. */
+export const COUNTED_ITEM_WORDS: Record<string, string[]> = {
+  Food: ['chips', 'biscuit', 'biscuits', 'egg', 'eggs', 'fruit', 'fruits', 'bread', 'বিস্কুট', 'চিপস', 'ডিম', 'রুটি', 'মুরগি'],
+  Shopping: ['dress', 'ড্রেস', 'জুতা', 'শাড়ি', 'পাঞ্জাবি'],
+  Education: ['pen', 'pens', 'notebook', 'কলম', 'খাতা'],
 };
 /** "bazar" is groceries or general shopping, so it is deliberately listed in both so it stays ambiguous. */
 EXPENSE_CATEGORY_WORDS.Food.push('bazar', 'বাজার');

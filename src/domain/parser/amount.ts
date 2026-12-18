@@ -1,6 +1,6 @@
 import { DEFAULT_CURRENCY } from '../money';
 import {
-  ASIDE_WORDS, CURRENCY_SYMBOLS, CURRENCY_WORDS, EACH_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
+  ASIDE_WORDS, TAKE_BACK_WORDS, CURRENCY_SYMBOLS, CURRENCY_WORDS, EACH_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
   JOIN_WORDS, LETTER, MAYBE_HALF_WORDS, MONTH_WORDS, PLACE_WORDS, SCALE_WORDS, SUBUNIT_WORDS, UNIT_WORDS, alt, escapeRe, rx,
 } from './lexicon';
 import { TAG, WORD, numbersFromWords } from './numberWords';
@@ -9,6 +9,8 @@ import type { Scan } from './scan';
 export interface AmountChoice { amountText: string; currency: string | null }
 export interface AmountOut extends AmountChoice {
   question?: string;
+  /** Shown with the entry, such as which of two amounts was taken. */
+  note?: string;
   /** Amounts worth offering as buttons, most likely first. */
   choices: AmountChoice[];
 }
@@ -177,6 +179,7 @@ const PART_OF_RE = new RegExp(
 const PRICE_EACH_RE = new RegExp(`${alt(EACH_WORDS)}|${MARK}\\s*(?:per|kore|করে)(?![${L}])`, 'iu');
 
 const ASIDE_ANYWHERE_RE = rx(ASIDE_WORDS);
+const TAKE_BACK_RE = rx(TAKE_BACK_WORDS);
 const WORD_BETWEEN_RE = new RegExp(`${MARK}\\s+([^\\s,\\d]+)\\s+(${CUR_WORDS})(?![${L}])`, 'iu');
 
 function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
@@ -227,6 +230,9 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
     return { amountText: '', currency: shared, question: `"${left}" with ${all[0].raw} can be read two ways. Pick the right one.`, choices: bothWays([half, all[0].amountText].map((amountText) => ({ amountText, currency: shared }))) };
   }
   if (left) return { amountText: '', currency: shared, question: `Part of the amount is in words ("${left}"). Enter it in digits.`, choices: [] };
+  if (all.length === 2 && all[1].currency && !dollarSign && TAKE_BACK_RE.test(rest.slice(all[0].at, all[1].at))) {
+    return { amountText: all[1].amountText, currency: all[1].currency, choices: [], note: `You corrected ${all[0].raw} to ${all[1].raw}.` };
+  }
   if (all.length > 1) {
     const choices = offer([...maybe, ...(spaced ? [spaced.replace(/ /g, '')] : [])]);
     const found = all.map((x) => x.raw).join(', ');

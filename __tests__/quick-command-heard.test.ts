@@ -40,9 +40,11 @@ describe('spoken quick command', () => {
   });
 
   it('does not take an amount from a later guess when the first had none', () => {
-    const { text, only } = heard('আজ খাবারে আরেক হাজার টাকা খরচ', 'আজ খাবারে আর এক হাজার টাকা খরচ');
-    expect(text).toBe('আজ খাবারে আরেক হাজার টাকা খরচ');
+    const { text, only } = heard('আজ খাবারে অনেক টাকা খরচ', 'আজ খাবারে এক হাজার টাকা খরচ');
+    expect(text).toBe('আজ খাবারে অনেক টাকা খরচ');
     expect(only.amountText).toBe('');
+    // "another thousand" is still a thousand
+    expect(heard('আজ খাবারে আরেক হাজার টাকা খরচ').only.amountText).toBe('1000');
   });
 
   it('keeps asking am or pm even when a later guess has it', () => {
@@ -52,7 +54,8 @@ describe('spoken quick command', () => {
   it('hears "নানা ৬০০" as a correction', () => {
     const { drafts } = heard('আজ খাবারে ৫০০ টাকা খরচ নানা ৬০০ টাকা');
     expect(drafts).toHaveLength(1);
-    expect(drafts[0].amountChoices.map((x) => x.amountText).sort()).toEqual(['500', '600']);
+    expect(drafts[0]).toMatchObject({ amountText: '600', currency: 'BDT' });
+    expect(drafts[0].assumptions).toContain('You corrected 500 টাকা to 600 টাকা.');
     expect(heard('আজ নানাকে নিয়ে খাবারে ৬০০ টাকা খরচ').text).toContain('নানাকে');
   });
 
@@ -206,7 +209,23 @@ describe('words the service mishears', () => {
   });
 
   it('hears নানা as a correction before number words, but not as grandfather', () => {
-    expect(heard('আজ খাবারে ৫০০ টাকা খরচ নানা ছয়শ টাকা').only.amountChoices.map((x) => x.amountText).sort()).toEqual(['500', '600']);
+    expect(heard('আজ খাবারে ৫০০ টাকা খরচ নানা ছয়শ টাকা').only.amountText).toBe('600');
     expect(heard('আজ আমার নানা এক হাজার টাকা খরচ করেছে').only.amountText).toBe('1000');
+  });
+
+  it('reads "taco" after a number as taka', () => {
+    expect(heard('spent 70 taco on rickshaw today').only).toMatchObject({ amountText: '70', currency: 'BDT', title: 'Rickshaw' });
+  });
+
+  it('asks whether 17 was 70, but not for Bangla', () => {
+    const { only } = heard('spent 17 taka on tea today');
+    expect(only.amountChoices.map((x) => x.amountText)).toEqual(['17', '70']);
+    expect(only.amountText).toBe('');
+    expect(heard('আজ চা ১৭ টাকা খরচ').only.amountText).toBe('17');
+    expect(heard('spent 12 taka on tea today').only.amountText).toBe('12');
+  });
+
+  it('prefers a guess with a verb to one read from the price alone', () => {
+    expect(heard('what medicine 350 taka', 'bought medicine 350 taka').only).toMatchObject({ kind: 'expense', title: 'Medicine', amountText: '350' });
   });
 });

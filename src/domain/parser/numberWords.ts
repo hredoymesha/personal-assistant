@@ -29,6 +29,7 @@ const ENGLISH: [number, string][] = [
 /** আড়াই হাজার is 2500. Alone these words are rarely an amount. */
 const WITH_HALF: [number, string][] = [[1.5, 'দেড় der dher'], [2.5, 'আড়াই arai aarai']];
 
+const SCALE_VALUE = new Map(SCALE_WORDS.flatMap(([n, ws]) => ws.map((w) => [key(w), n] as const)));
 const entries = (list: [number, string][]) => list.flatMap(([n, ws]) => ws.split(' ').map((w) => [key(w), n] as const));
 const spellings = (w: string) => [w, w.replace(/ঁ/g, ''), w.replace(/^উন/, 'ঊন')];
 export const VALUE = new Map<string, number>([
@@ -45,6 +46,7 @@ const SCALE = body(SCALE_WORDS.flatMap(([, ws]) => ws).filter((w) => w !== 'k').
 const CASE_END = '(?:ের|র|ে)?'.normalize('NFC');
 export const WORD = `(?:${body(VALUE.keys())})`;
 const SCALE_WORD = `(?:${SCALE})${CASE_END}`;
+const CASE_END_RE = new RegExp(`${CASE_END}$`, 'u');
 const WORD_OR_SCALE = `(?:${WORD}(?:${SCALE_WORD})?|${SCALE_WORD})(?![${L}])`;
 /** "at fifty taka" and "on sat two hundred" are English, not আট and সাত. */
 const NOT_BANGLISH = `(?!(?:${body(entries(BANGLISH).map(([w]) => w))})\\s+(?:${body(ENGLISH_WORDS)})(?![${L}]))`;
@@ -57,6 +59,14 @@ const SIGN_NEXT = /^\s*[৳$]\d/u;
 const LABEL_NEXT = new RegExp(`^\\s*(?:(?:${CURRENCY})\\s|[৳$])\\s*\\d+(?!\\d*\\s*(?:${body(SUBUNIT_WORDS.map(key))})(?![${L}]))`, 'iu');
 const JOINED = [...JOIN_WORDS, ...ASIDE_WORDS].map(key);
 const JOINED_NEXT = new RegExp(`^[\\s,]*(?:${body(JOINED)})[\\s,]+(?:\\d|${WORD_OR_SCALE})`, 'iu');
+
+/** "thousand taka" means one thousand. */
+const BARE_SCALE = body(['hundred', 'thousand', 'lakh', 'lac', 'crore', 'hajar', 'hazar', 'হাজার', 'লাখ', 'কোটি'].map(key));
+// The cheap test comes first: this runs on every command.
+const BARE_SCALE_RE = new RegExp(
+  `(?<![${L}])(?=(?:${BARE_SCALE})\\s*(?:(?:${CURRENCY})(?![${L}])|[৳$]))(?<!(?:[\\d০-৯]|(?<![${L}])(?:${WORD}|an?))\\s*)(${BARE_SCALE})`,
+  'giu',
+);
 
 /** "ঊন চল্লিশ" is 39, not 40. */
 const LOOSE_UN_RE = new RegExp(`(?<![${L}])[উঊ]নো?\\s+(?=(?:ত্রিশ|চল্লিশ|পঞ্চাশ|ষাট|সত্তর|আশি|নব্বই)(?![${L}]))`, 'gu');
@@ -95,16 +105,32 @@ function readRun(run: string): string | null {
       out.push('ba', n); // তিন চারশো is 300 to 400
     }
   }
+  const spoken = wholeNumber(out);
+  if (spoken !== null) return String(spoken);
   return out.join(' ')
     // one hundred twenty thousand
     .replace(/(?<![\d.])(\d{1,2}) hundred (?:(\d{1,2}) )?(?=thousand|lakhs?|lac|crore)/giu, (_m, h, rest) => `${Number(h) * 100 + Number(rest ?? 0)} `);
+}
+
+/** "two hundred fifty" is said as one number, while typed "2 hundred 50" may be two. */
+function wholeNumber(out: (number | string)[]): number | null {
+  if (out.length < 3 || typeof out[out.length - 1] !== 'number' || typeof out[out.length - 2] !== 'string' || out.includes('ba')) return null;
+  let total = 0, current = 0;
+  for (const x of out) {
+    if (typeof x === 'number') { current += x; continue; }
+    const scale = SCALE_VALUE.get(key(x)) ?? SCALE_VALUE.get(key(x).replace(CASE_END_RE, ''));
+    if (!scale || !current) return null;
+    if (scale === 100) current *= 100;
+    else { total += current * scale; current = 0; }
+  }
+  return total + current;
 }
 
 /** Rewrites number words as digits where they can be an amount. */
 export function numbersFromWords(input: string): NumberText {
   const words: string[] = [];
   let mixed: string | null = null;
-  const said = input.replace(LOOSE_UN_RE, 'উন');
+  const said = input.replace(LOOSE_UN_RE, 'উন').replace(BARE_SCALE_RE, 'a $1');
   const text = said.replace(RUN_RE, (whole, at: number) => {
     const before = said.slice(0, at), rest = said.slice(at + whole.length);
     if (SIGN_NEXT.test(rest)) return whole;

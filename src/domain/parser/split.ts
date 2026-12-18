@@ -3,8 +3,8 @@ import {
   ASIDE_WORDS, CURRENCY_WORDS, DATE_WORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_WORDS, FILLER_WORDS, LETTER, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS,
   SAME_MONEY_WORDS, SCALE_WORDS, SPAN_WORDS, TASK_WORDS, escapeRe, rx, rxAll,
 } from './lexicon';
-import { WORD } from './numberWords';
-import { parseCommand, readCommand, type CommandDraft, type CommandKind, type ParseResult } from './parse';
+import { WORD, numbersFromWords } from './numberWords';
+import { parseCommand, readCommand, spentToday, type CommandDraft, type CommandKind, type ParseResult } from './parse';
 
 export type SplitResult = { ok: true; drafts: CommandDraft[] } | Extract<ParseResult, { ok: false }>;
 
@@ -108,7 +108,7 @@ function split(input: string, today: string, customCurrencies: readonly string[]
   // Not spent, received, planned: the question is about the whole sentence.
   if (list.some((e) => e.draft.questions.kind)) return null;
   if (unnamed && !chosen && list.some((e) => e.draft.date && e.draft.date > today)) return null;
-  return list.map((e) => ({ ...e.draft, kind: e.kind, candidates: [e.kind], original: input }));
+  return list.map((e) => spentToday({ ...e.draft, kind: e.kind, candidates: [e.kind], original: input }, today));
 }
 
 const span = (text: string, parts: Part[]) => text.slice(parts[0].start, parts[parts.length - 1].end);
@@ -119,7 +119,7 @@ function describe(text: string, start: number, read: (s: string, kind: CommandKi
   const own = spent ? 'expense' : reminds ? 'reminder' : NEW_TASK_RE.test(text) ? 'task' : null;
   const kindWord = own ? text.match(KIND_RE) : null;
   const after = kindWord ? text.slice(kindWord.index! + kindWord[0].length) : '';
-  const bare = text.replace(NOISE_RE, ' ').trim();
+  const bare = numbersFromWords(text.replace(NOISE_RE, ' ')).text.trim(); // "lunch two hundred" ends in an amount too
   const asExpense = read(text, 'expense'), asTask = read(text.replace(VERBS_RE, ' '), 'task');
   if (!asExpense) return null;
   const loose = LOOSE_AMOUNT_RE.test(bare) || (spent && PAID_AMOUNT_RE.test(text));

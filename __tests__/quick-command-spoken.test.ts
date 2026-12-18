@@ -158,7 +158,6 @@ describe('amounts in words', () => {
   });
 
   it.each([
-    ['spent fifty, no sixty taka on tea today', ['BDT 60', 'BDT 50']],
     ['spent two or three hundred taka today', ['BDT 200', 'BDT 300']],
     ['আজ তিন চারশো টাকা খরচ', ['BDT 300', 'BDT 400']],
     ['আজ সাড়ে ৩০০ টাকা খরচ', ['BDT 350', 'BDT 300']],
@@ -192,8 +191,37 @@ describe('amounts in words', () => {
     expect(parse('Add a task to buy two hundred bricks').title).toBe('Buy two hundred bricks');
   });
 
-  it('asks what to create when there is an amount but no verb', () => {
-    expect(parse('বিদ্যুৎ বিল বারোশো টাকা দিলাম')).toMatchObject({ kind: null, amountText: '1200', currency: 'BDT' });
+  it('takes the amount said after "no"', () => {
+    expect(parse('spent fifty, no sixty taka on tea today')).toMatchObject({ amountText: '60', currency: 'BDT', amountChoices: [] });
+  });
+
+  it('reads a price as an expense, but asks about a bill still to pay', () => {
+    expect(parse('বিদ্যুৎ বিল বারোশো টাকা দিলাম')).toMatchObject({ kind: 'expense', amountText: '1200', currency: 'BDT' });
+    expect(parse('বিদ্যুৎ বিল বারোশো টাকা দিতে হবে')).toMatchObject({ kind: null, amountText: '1200', currency: 'BDT' });
     expect(parseCommand('I have one brother', TODAY).ok).toBe(false);
+  });
+
+  it('does not take a price that is received or for a later day as spent', () => {
+    expect(parse('salary 30000 taka pelam').kind).toBeNull();
+    expect(parse('tomorrow rent 5000 taka')).toMatchObject({ kind: null, date: '2026-12-17' });
+  });
+
+  it.each([
+    ['two hundred fifty taka rickshaw', '250'],
+    ['দুইশো পঞ্চাশ টাকা ওষুধ', '250'],
+    ['two thousand three hundred fifty taka rent', '2350'],
+    ['আজ তিন চারশো টাকা খরচ', ''],
+    ['mobile recharge hundred taka', '100'],
+    ['হাজার টাকা শপিং', '1000'],
+  ])('reads a spoken number as one: %s', (s, amount) => expect(parse(s).amountText).toBe(amount));
+
+  it.each([
+    ['ডিম কিনলাম একশো বিশ টাকা', 'Food'], ['চা বিস্কুট ৪০ টাকা', 'Food'], ['ফটোকপি ত্রিশ টাকা', 'Education'], ['উবার দুইশো বিশ টাকা', 'Transport'],
+    ['Eid dress three thousand taka', 'Shopping'], ['মোবাইলে একশো টাকা রিচার্জ', 'Bills'], ['আজকে দুপুরে খাইলাম পাঁচশো টাকা', 'Food'], ['ঘরের চাল মেরামত ৫০০০ টাকা', null],
+  ])('finds the category of everyday things: %s', (s, category) => expect(parse(s).category).toBe(category));
+
+  it('knows spoken reminder and shopping words', () => {
+    expect(parse('কাল বিকাল পাঁচটায় আম্মুকে ফোন দিতে মনে করায় দিও')).toMatchObject({ kind: 'reminder', time: '17:00', date: '2026-12-17' });
+    expect(parse('আজকে বাজারে কিনলাম ৩৫০ টাকার মাছ')).toMatchObject({ kind: 'expense', amountText: '350' });
   });
 });

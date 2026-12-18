@@ -108,10 +108,16 @@ describe('never invents missing financial details', () => {
     expect(check.issues.currency).toMatch(/not supported/i);
     expect(check.action).toBeNull();
   });
-  it('asks for the date when none is written (expense)', () => {
-    const c = checkDraft(parse('I spent 120 taka on transport'), TODAY);
-    expect(c.issues.date).toBeDefined();
-    expect(c.action).toBeNull();
+  it('uses today for an expense without a date, and says so', () => {
+    const d = parse('I spent 120 taka on transport');
+    expect(d.date).toBe(TODAY);
+    expect(d.assumptions).toContain('No date was said, so today is used. Change it if needed.');
+    expect(checkDraft(d, TODAY).issues.date).toBeUndefined();
+  });
+  it('still asks for the date when it is not clear what to create', () => {
+    const d = parse('250 lunch');
+    expect(d.date).toBeNull();
+    expect(checkDraft(d, TODAY).issues.date).toBeDefined();
   });
   it('asks for a category when it is unclear or unknown', () => {
     expect(checkDraft(parse('I spent 120 taka on stuff yesterday'), TODAY).issues.category).toBeDefined();
@@ -189,8 +195,13 @@ describe('times', () => {
 });
 
 describe('intent resolution', () => {
-  it('asks when a number has no action word', () => {
+  it('reads a price without an action word as an expense', () => {
     const d = parse('250 taka lunch');
+    expect(d).toMatchObject({ kind: 'expense', candidates: ['expense'], amountText: '250', currency: 'BDT' });
+    expect(d.assumptions[0]).toBe('Read as an expense because a price was said.');
+  });
+  it('asks when a number has no action word and no currency', () => {
+    const d = parse('250 lunch');
     expect(d.kind).toBeNull();
     expect(d.candidates).toEqual(['expense', 'task']);
     expect(checkDraft(d, TODAY).issues.kind).toBeDefined();

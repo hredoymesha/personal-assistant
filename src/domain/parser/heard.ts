@@ -1,6 +1,6 @@
 import { ENGLISH_PERIOD_WORDS, LETTER, PERIOD_WORDS, SCALE_WORDS, alt } from './lexicon';
 import { WORD } from './numberWords';
-import type { CommandDraft } from './parse';
+import { PRICE_NOTE, type CommandDraft } from './parse';
 import { parseCommands, type SplitResult } from './split';
 
 interface Heard { text: string; result: SplitResult }
@@ -11,8 +11,11 @@ const MAX_GUESSES = 9;
 const DOLLAR_BY_TAKA_RE = /\$\s*(?=\d[\d,.]*\s*(?:taka|tk)(?![a-z]))/gi;
 const JOINED_NO_RE = new RegExp(`(?<=(?:[\\d০-৯]|টাকা).*\\s)নানা(?=\\s+(?:[\\d০-৯]|${WORD}))`, 'gu');
 const LOOSE_COLON_RE = /(?<=[\d০-৯])\s+:(?=[\d০-৯]{2})/g;
+/** "seventy taka" can come back as "17 taco". */
+const HEARD_TAKA_RE = /(?<=\d\s*)(?:tacos?|talk of|talker|tucker|takka)(?![a-z])/gi;
+const TEEN_RE = /(?<![\d.,])1[3-9](?![\d.,])/;
 
-const tidy = (text: string) => text.normalize('NFC').replace(DOLLAR_BY_TAKA_RE, '').replace(JOINED_NO_RE, 'না না').replace(LOOSE_COLON_RE, ':').trim();
+const tidy = (text: string) => text.normalize('NFC').replace(DOLLAR_BY_TAKA_RE, '').replace(HEARD_TAKA_RE, 'taka').replace(JOINED_NO_RE, 'না না').replace(LOOSE_COLON_RE, ':').trim();
 
 const toValue = (amount: string) => Number(amount.replace(/,/g, ''));
 const amountsOf = (d: CommandDraft) => (d.amountText ? [d.amountText] : d.amountChoices.map((x) => x.amountText));
@@ -48,8 +51,20 @@ export function readHeard(guesses: readonly string[], today: string, customCurre
   const [first] = usable;
   if (!first) return read[0] ?? { text: '', result: parseCommands('', today, customCurrencies) };
   const alike = usable.filter((x) => x.drafts.length === first.drafts.length);
-  const best = alike.find((x) => x.drafts.every((d, i) => settled(d) && fits(first.drafts[i], d))) ?? first;
-  return { text: best.text, result: { ok: true, drafts: best.drafts.map((d, i) => askAmount(d, alike.map((x) => x.drafts[i]))) } };
+  const sure = alike.filter((x) => x.drafts.every((d, i) => settled(d) && fits(first.drafts[i], d)));
+  // "what medicine for 350 taka" next to "bought medicine for 350 taka": the guess with the verb is better
+  const best = sure.find((x) => x.drafts.every((d) => !d.assumptions.includes(PRICE_NOTE))) ?? sure[0] ?? first;
+  return { text: best.text, result: { ok: true, drafts: best.drafts.map((d, i) => askTeen(askAmount(d, alike.map((x) => x.drafts[i])), best.text)) } };
+}
+
+/** English speech often hears seventy as 17. Bangla number words sound nothing alike. */
+function askTeen(d: CommandDraft, text: string): CommandDraft {
+  if (d.kind !== 'expense' || !d.amountText || !d.currency || !/^1[3-9]$/.test(d.amountText) || !TEEN_RE.test(text) || /[ঀ-৿]/.test(text)) return d;
+  const tens = String((Number(d.amountText) - 10) * 10);
+  return {
+    ...d, amountText: '', amountChoices: [d.amountText, tens].map((amountText) => ({ amountText, currency: d.currency })),
+    questions: { ...d.questions, amount: `Speech can mix up ${d.amountText} and ${tens}. Tap the right one.` },
+  };
 }
 
 const ENDS_IN_NUMBER_RE = new RegExp(`(?:[\\d০-৯]|(?<![${LETTER}])${WORD}|${alt(SCALE_WORDS.flatMap(([, ws]) => ws))})\\s*$`, 'iu');

@@ -55,16 +55,24 @@ describe('several entries in one sentence', () => {
   it.each([
     ['bus 20 taka, lunch 150 taka today', ['expense | Bus | BDT 20 | 2026-12-16', 'expense | Lunch | BDT 150 | 2026-12-16']],
     ['আজ রিকশা ৬০ টাকা, নাস্তা ৮০ টাকা', ['expense | রিকশা | BDT 60 | 2026-12-16', 'expense | নাস্তা | BDT 80 | 2026-12-16']],
-    ['bus 20, lunch 150 taka', ['expense | Bus | BDT 20', 'expense | Lunch | BDT 150']],
+    ['bus 20, lunch 150 taka', ['expense | Bus | BDT 20 | 2026-12-16', 'expense | Lunch | BDT 150 | 2026-12-16']],
   ])('reads a price list without "spent": %s', (s, expected) => expect(brief(s)).toEqual(expected));
 
   it.each([
     'Rahim 500 taka, Karim 300 taka today', 'rent 12000 taka, salary 30000 taka today', 'got 500 taka from Rahim, lunch 200 taka today', 'loan 500 taka, lunch 200 taka today',
-    'tomorrow bus 20 taka, lunch 150 taka', 'call mom, bus 20 taka, lunch 150 taka', 'bus 5, seat 12', 'total 500 taka, bus 200 taka, lunch 300 taka', 'lunch 150 taka, sorry 160 taka',
+    'tomorrow bus 20 taka, lunch 150 taka', 'call mom, bus 20 taka, lunch 150 taka', 'bus 5, seat 12', 'total 500 taka, bus 200 taka, lunch 300 taka',
   ])('asks what an unclear list is: %s', (s) => {
     const drafts = read(s);
     expect(drafts).toHaveLength(1);
     expect(drafts[0].kind).toBeNull();
+  });
+
+  it('splits a spoken list with number words', () => {
+    expect(brief('বাসে চল্লিশ আর দুপুরে দুইশো টাকা খরচ')).toEqual(['expense | বাসে | BDT 40 | 2026-12-16', 'expense | দুপুরে | BDT 200 | 2026-12-16']);
+  });
+
+  it('takes the corrected amount of one entry', () => {
+    expect(brief('lunch 150 taka, sorry 160 taka')).toEqual(['expense | Lunch | BDT 160 | 2026-12-16']);
   });
 
   it('splits an unclear list once the user says it is an expense', () => {
@@ -89,7 +97,7 @@ describe('several entries in one sentence', () => {
 
   it('does not carry the date of a reminder into an expense', () => {
     const [spent, call] = read('spent 500 taka on groceries and remind me to call mom tomorrow');
-    expect([spent.date, call.date]).toEqual([null, '2026-12-17']);
+    expect([spent.date, call.date]).toEqual(['2026-12-16', '2026-12-17']);
   });
 
   it('keeps the whole sentence with every entry', () => {

@@ -3,8 +3,8 @@ import { normalizeDigits } from '../money';
 import { extractAmount, type AmountChoice, type AmountOut } from './amount';
 import { kindDoubt } from './doubt';
 import {
-  DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
-  LETTER, NOUN_ENDING, PERIOD_WORDS, REMINDER_WORDS, TASK_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
+  COUNTED_ITEM_WORDS, DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
+  LETTER, NOUN_ENDING, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS, STILL_TO_PAY_WORDS, TASK_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
 } from './lexicon';
 import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
@@ -267,7 +267,7 @@ function titleFrom(rest: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-const CATEGORY_RES = Object.entries(EXPENSE_CATEGORY_WORDS).map(([category, ws]) => [category, rx(ws, NOUN_ENDING)] as const);
+const CATEGORY_RES = Object.entries(EXPENSE_CATEGORY_WORDS).map(([category, ws]) => [category, rx([...ws, ...(COUNTED_ITEM_WORDS[category] ?? [])], NOUN_ENDING)] as const);
 
 function categoryFrom(title: string): { category: string | null; question?: string } {
   const hits = CATEGORY_RES.filter(([, re]) => re.test(title)).map(([c]) => c);
@@ -278,6 +278,10 @@ function categoryFrom(title: string): { category: string | null; question?: stri
 
 // ---------- main ----------
 const KIND_RES = { reminder: rx(REMINDER_WORDS, true), expense: rx(EXPENSE_WORDS, true), task: rx(TASK_WORDS, true) };
+const STILL_TO_PAY_RE = rx(STILL_TO_PAY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS);
+export const PRICE_NOTE = 'Read as an expense because a price was said.';
+const TODAY_NOTE = 'No date was said, so today is used. Change it if needed.';
+const KIND_QUESTION = 'No word like "spent", "task" or "remind" was found, so I don\'t guess. What should I create?';
 const NOT_TITLE_RES = [rxAll(REMINDER_WORDS, true), rxAll(EXPENSE_WORDS, true), rxAll(TASK_WORDS, true), rxAll(FILLER_WORDS)];
 
 /** What one part of a longer sentence takes over from the parts around it. */
@@ -308,16 +312,27 @@ export function readCommand(input: string, today: string, customCurrencies: read
   if (isExp) candidates.push('expense');
   if (!candidates.length && context) candidates.push(context.kind);
 
+  let priced = false;
   if (!candidates.length) {
     if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `I didn't recognise that as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
-    candidates = ['expense', 'task'];
-    questions.kind = 'No word like "spent", "task" or "remind" was found, so I don\'t guess. What should I create?';
+    // "চা বিস্কুট ৪০ টাকা": a price on its own is money spent
+    const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) ? null : extractAmount({ rest: text }, customCurrencies);
+    priced = !!price?.amountText && !!price.currency;
+    candidates = priced ? ['expense'] : ['expense', 'task'];
+    if (priced) kind = 'expense';
+    else questions.kind = KIND_QUESTION;
   } else if (candidates.length === 1) kind = candidates[0];
   else questions.kind = 'This mentions both an expense and a task/reminder. What should I create?';
 
   const st: Scan = { rest: text };
   const timeOut = extractTime(st, kind);
   const dateOut = extractDate(st, today, kind === 'expense');
+  if (priced && dateOut.date && dateOut.date > today) { // a price for a later day is a bill to pay, or a plan
+    priced = false;
+    kind = null;
+    candidates = ['expense', 'task'];
+    questions.kind = KIND_QUESTION;
+  }
   const wantsAmount = kind === 'expense' || kind === null;
   const amt: AmountOut = wantsAmount ? extractAmount(st, customCurrencies) : { amountText: '', currency: null, choices: [] };
 
@@ -325,6 +340,7 @@ export function readCommand(input: string, today: string, customCurrencies: read
   const title = titleFrom(st.rest);
 
   const assumptions: string[] = [];
+  if (amt.note) assumptions.push(amt.note);
   let date = dateOut.date;
   if (dateOut.assumption) assumptions.push(dateOut.assumption);
   if (dateOut.bareKal) {
@@ -352,15 +368,22 @@ export function readCommand(input: string, today: string, customCurrencies: read
     kind = null;
     questions.kind = doubt;
   }
+  if (priced && kind === 'expense') assumptions.unshift(PRICE_NOTE);
   if (!title) questions.title = kind === 'expense' ? undefined : 'What is the task or reminder about?';
   if (!date && !questions.date) questions.date = kind === 'reminder' ? 'When should I remind you?' : kind === 'task' ? undefined : DATE_QUESTION;
 
-  return {
-    ok: true,
-    draft: {
-      original: input, kind, candidates, title,
-      amountText: amt.amountText, amountChoices: amt.choices, currency: amt.currency, date, time: timeOut.time, timeChoices: timeOut.choices ?? [],
-      category: cat.category, priority: 'medium', assumptions, questions,
-    },
+  const draft: CommandDraft = {
+    original: input, kind, candidates, title,
+    amountText: amt.amountText, amountChoices: amt.choices, currency: amt.currency, date, time: timeOut.time, timeChoices: timeOut.choices ?? [],
+    category: cat.category, priority: 'medium', assumptions, questions,
   };
+  // One part of a longer sentence may still take its date from the others.
+  return { ok: true, draft: context ? draft : spentToday(draft, today) };
+}
+
+/** Money is mostly noted the day it is spent, so an expense without a date is for today. */
+export function spentToday(d: CommandDraft, today: string): CommandDraft {
+  if (d.kind !== 'expense' || d.date || d.questions.date !== DATE_QUESTION) return d;
+  const { date: _asked, ...questions } = d.questions;
+  return { ...d, date: today, questions, assumptions: [...d.assumptions, TODAY_NOTE] };
 }
