@@ -4,6 +4,7 @@ import { Text } from './Text';
 import { DEFAULT_KDF_TIMEOUT_MS, MIN_PASSPHRASE_CHARS, passphraseLength } from '../crypto/backup';
 import type { AppData } from '../domain/types';
 import { exportTextFile, pickTextFile } from '../services/files';
+import { phoneOpen, phoneSeal } from '../services/phoneCipher';
 import { systemRandom } from '../services/random';
 import { createEncryptedBackup, unlockEncryptedBackup, isEncryptedBackupText } from '../storage/backup';
 import { parseData } from '../storage/repository';
@@ -40,7 +41,7 @@ export function VerifyBackup() {
     setBusy(true);
     try {
       const unlocked = isEncryptedBackupText(text)
-        ? await unlockEncryptedBackup(text, passphrase)
+        ? await unlockEncryptedBackup(text, passphrase, phoneOpen)
         : parseData(text);
       if (!unlocked.ok) {
         setResult({ ok: false, message: 'message' in unlocked ? unlocked.message : unlocked.error });
@@ -174,6 +175,7 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
     setProgress(0);
     try {
       const file = await createEncryptedBackup(data, pass, {
+        ...phoneSeal,
         random: systemRandom,
         onProgress: setProgress,
         shouldCancel: () => cancelRequestedRef.current,
@@ -306,6 +308,7 @@ export function UnlockBackup({ text, onUnlocked, onCancel }: { text: string; onU
     setProgress(0);
     try {
       const r = await unlockEncryptedBackup(text, pass, {
+        ...phoneOpen,
         onProgress: setProgress,
         shouldCancel: () => cancelRequestedRef.current,
         timeoutMs: DEFAULT_KDF_TIMEOUT_MS,

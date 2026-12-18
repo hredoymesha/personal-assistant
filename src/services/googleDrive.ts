@@ -3,9 +3,11 @@
  * Every function takes an optional fetch so tests run without a network.
  */
 
+import { Platform } from 'react-native';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8Encode } from '../crypto/bytes';
 import { FetchFunction } from './googleAuth';
+import { sha256OnPhone } from './phoneCipher';
 import {
   DEFAULT_DRIVE_FOLDER_NAME,
   DEFAULT_RETENTION_MAX_BACKUPS,
@@ -67,6 +69,9 @@ export function computeSha256Hex(text: string): string {
   }
   return hex;
 }
+
+/** On the phone its own SHA-256: the JavaScript one takes seconds for a backup with receipts. */
+const backupSha256Hex = async (text: string) => (Platform.OS === 'web' ? computeSha256Hex(text) : sha256OnPhone(text));
 
 /**
  * Executes an HTTP fetch with retry handling for 429 and 5xx errors.
@@ -287,8 +292,9 @@ export async function uploadEncryptedBackupFile(
   resumableThresholdBytes = RESUMABLE_UPLOAD_THRESHOLD_BYTES,
   retryOptions?: RetryOptions,
   autoSource?: string,
-  checksum = computeSha256Hex(encryptedText),
+  checksum?: string,
 ): Promise<DriveBackupFile> {
+  checksum ??= await backupSha256Hex(encryptedText);
   const payloadSize = new TextEncoder().encode(encryptedText).length;
 
   const metadata = {
@@ -494,7 +500,7 @@ export async function downloadBackupFile(
 
   // Verify integrity
   if (targetSha256) {
-    const computed = computeSha256Hex(content);
+    const computed = await backupSha256Hex(content);
     if (computed.toLowerCase() !== targetSha256.toLowerCase()) {
       throw new DriveError(
         'Backup file integrity verification failed (SHA-256 mismatch). File may be corrupted or tampered.',

@@ -18,6 +18,10 @@ export const AESEncryptionKey = { import: async (key: Uint8Array) => Buffer.from
 
 interface Sealed { all: Buffer; combined: () => Promise<string> }
 
+export const AESSealedData = {
+  fromParts: (iv: Uint8Array, ciphertextWithTag: string | Uint8Array) => ({ all: Buffer.concat([Buffer.from(iv), toBytes(ciphertextWithTag)]) }),
+};
+
 export async function aesEncryptAsync(
   text: Uint8Array,
   key: Buffer,

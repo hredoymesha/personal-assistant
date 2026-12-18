@@ -4,7 +4,7 @@ A backup file is encrypted with AES-256-GCM. The key comes from your passphrase 
 
 The passphrase is the only way in. The app never stores it and nobody can recover it. Keep it somewhere other than the backup file itself.
 
-The code is in `src/crypto/backup.ts`. It uses the `@noble/hashes` and `@noble/ciphers` libraries; nothing is home-made.
+The code is in `src/crypto/backup.ts`. It uses the `@noble/hashes` and `@noble/ciphers` libraries; nothing is home-made. On a phone, the AES-GCM step and the checksum of Google Drive files are done by Android itself through `expo-crypto` (`src/services/phoneCipher.ts`), which is much faster with receipt photos. The file is the same either way, so a backup made on a phone opens in the browser and the other way round.
 
 ## What happens on restore
 

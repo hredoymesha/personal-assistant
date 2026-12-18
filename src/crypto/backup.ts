@@ -10,7 +10,7 @@ import type { RandomSource } from './random';
  *   ciphertext = AES-256-GCM(key, nonce[12], plaintext, AAD = every non-secret header field)
  *
  * Only reputable primitives (@noble/hashes, @noble/ciphers, MIT, pure JS) are used; nothing custom.
- * Automatic backups seal with the phone's own AES instead (services/phoneCipher); the file is the same.
+ * On the phone, backups and restores use the phone's own AES instead (services/phoneCipher); the file is the same.
  * Neither the passphrase nor the key is ever written here. A fresh salt (=> a fresh key) and nonce
  * are generated per backup. Automatic backups are the exception: they pass in a key made once, and
  * only the nonce is fresh. It is 96 random bits, so one backup a day never gets near a repeat. The
@@ -169,6 +169,11 @@ const sealInJs: SealText = async (key, nonce, text, aad) => {
   return base64Encode(ct);
 };
 
+/** Opens what SealText wrote (base64, tag at the end). Throws if the key or the data is wrong. */
+export type OpenText = (key: Uint8Array, nonce: Uint8Array, ciphertext: string, aad: Uint8Array) => Promise<Uint8Array>;
+
+const openInJs: OpenText = async (key, nonce, ciphertext, aad) => gcm(key, nonce, aad).decrypt(base64Decode(ciphertext)!);
+
 export interface BackupKey { salt: Uint8Array; key: Uint8Array }
 
 /** The slow part of a backup on its own, for a caller that keeps the key between backups. */
@@ -226,6 +231,8 @@ export interface DecryptOptions {
   onProgress?: (fraction: number) => void;
   shouldCancel?: () => boolean;
   timeoutMs?: number;
+  /** Defaults to the JavaScript cipher. */
+  open?: OpenText;
 }
 
 export type DecryptProgressOrOptions = ((fraction: number) => void) | DecryptOptions;
@@ -243,6 +250,7 @@ export async function decryptBackup(
   const onProgress = typeof optionsOrProgress === 'function' ? optionsOrProgress : optionsOrProgress?.onProgress;
   const shouldCancel = typeof optionsOrProgress === 'object' ? optionsOrProgress?.shouldCancel : undefined;
   const timeoutMs = typeof optionsOrProgress === 'object' ? (optionsOrProgress?.timeoutMs ?? DEFAULT_KDF_TIMEOUT_MS) : DEFAULT_KDF_TIMEOUT_MS;
+  const open = (typeof optionsOrProgress === 'object' ? optionsOrProgress?.open : undefined) ?? openInJs;
   const startedAt = Date.now();
   const checkCanContinue = () => {
     if (shouldCancel?.()) throw new Error('Backup decryption cancelled; nothing was restored.');
@@ -253,7 +261,7 @@ export async function decryptBackup(
   try {
     checkCanContinue();
     key = await deriveKey(passphrase, info.header, onProgress, checkCanContinue);
-    const pt = gcm(key, base64Decode(info.header.cipher.nonce)!, aadFor(info.header)).decrypt(base64Decode(info.file.ciphertext)!);
+    const pt = await open(key, base64Decode(info.header.cipher.nonce)!, info.file.ciphertext, aadFor(info.header));
     let plaintext: string;
     try { plaintext = utf8Decode(pt); } catch { return bad('invalid', 'The backup decrypted but its contents are not valid text.'); }
     if (plaintext.length > MAX_PLAINTEXT_CHARS) return bad('too_large', 'The backup contents are too large.');

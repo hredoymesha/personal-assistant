@@ -11,6 +11,7 @@ import * as WebBrowser from 'expo-web-browser';
 import type { AppData } from '../domain/types';
 import { DEFAULT_KDF_TIMEOUT_MS, MIN_PASSPHRASE_CHARS, passphraseLength } from '../crypto/backup';
 import { createEncryptedBackup } from '../storage/backup';
+import { phoneOpen, phoneSeal } from '../services/phoneCipher';
 import { systemRandom } from '../services/random';
 import {
   isDriveConfigured,
@@ -294,6 +295,7 @@ export function GoogleDriveBackupSection({
 
       // Local encryption
       const encryptedText = await createEncryptedBackup(data, uploadPassphrase, {
+        ...phoneSeal,
         random: systemRandom,
         onProgress: setUploadProgress,
       });
@@ -385,7 +387,7 @@ export function GoogleDriveBackupSection({
     setRestoreError(null);
     try {
       const { unlockEncryptedBackup } = await import('../storage/backup');
-      const res = await unlockEncryptedBackup(fileToRestoreText, restorePassphrase);
+      const res = await unlockEncryptedBackup(fileToRestoreText, restorePassphrase, phoneOpen);
       if (!res.ok) {
         setRestoreError(res.message);
         return;
