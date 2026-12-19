@@ -56,15 +56,16 @@ export function isValidTimeStr(s: unknown): s is string {
 }
 
 /**
- * Reads a time the way people type it on a phone, "4:15", "4.15", "16:15", "4:15 pm" or with
- * Bengali digits, and returns it as "HH:mm". Null if it isn't a real time.
+ * Reads a time the way people type it on a phone, "4:15", "4.15", "16:15", "4:15 pm", "9 pm" or with
+ * Bengali digits, and returns it as "HH:mm". Null if it isn't a real time. A bare "9" could be
+ * morning or night, so without am/pm the minutes are still needed.
  */
 export function parseTimeInput(input: string): string | null {
   const text = input.trim().toLowerCase().replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)));
-  const m = /^(\d{1,2})[:.](\d{2})\s*(am|pm)?$/.exec(text);
-  if (!m) return null;
+  const m = /^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/.exec(text);
+  if (!m || (m[2] === undefined && !m[3])) return null;
   let hour = Number(m[1]);
-  const minute = Number(m[2]);
+  const minute = Number(m[2] ?? 0);
   if (m[3]) {
     if (hour < 1 || hour > 12) return null;
     hour = (hour % 12) + (m[3] === 'pm' ? 12 : 0);

@@ -136,7 +136,7 @@ export default function Tasks() {
           <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} />
           <Field label="Notes - optional" value={notes} onChangeText={setNotes} multiline maxLength={2000} />
           <Field label="Due date - YYYY-MM-DD, optional" value={dueDate} onChangeText={changeDueDate} keyboardType="numbers-and-punctuation" maxLength={10} />
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             <Button kind="secondary" label="Today" onPress={() => changeDueDate(today)} />
             <Button kind="secondary" label="Tomorrow" onPress={() => changeDueDate(addDays(today, 1))} />
             <Button kind="secondary" label="None" onPress={() => { changeDueDate(''); setDueTime(''); }} />
@@ -158,7 +158,7 @@ export default function Tasks() {
             <EmptyState title={q ? 'No matching tasks' : 'No tasks yet'} hint={q ? 'Try a different search.' : 'Tap ＋ New to add your first task.'} />
           ) : page.visible.map((t) => (
             <Card key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} accessibilityLabel={`Complete ${t.title}`}
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} aria-checked={t.done} accessibilityLabel={`Complete ${t.title}`}
                 onPress={() => toggleTask(t.id)} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[typography.body, { fontSize: 26, lineHeight: 32, color: t.done ? c.success : c.sub }]}>{t.done ? '☑' : '☐'}</Text>
               </Pressable>

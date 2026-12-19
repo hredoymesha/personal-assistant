@@ -59,4 +59,9 @@ describe('typed times', () => {
       .toEqual(['04:15', '04:15', '04:15', '16:15', '16:15', '16:15', '00:00', '12:30', '04:15', '09:05']);
     expect(['', '415', '24:00', '4:60', '13:00 pm', '0:30 am', 'abc', '4:5'].map(parseTimeInput)).toEqual([null, null, null, null, null, null, null, null]);
   });
+
+  it('takes an hour with am or pm but not a bare hour', () => {
+    expect(['9pm', '9 pm', '12 am', '12 PM', '৯ pm', '1am'].map(parseTimeInput)).toEqual(['21:00', '21:00', '00:00', '12:00', '21:00', '01:00']);
+    expect(['9', '21', '13 pm', '0 am', 'pm', '9 p'].map(parseTimeInput)).toEqual([null, null, null, null, null, null]);
+  });
 });
