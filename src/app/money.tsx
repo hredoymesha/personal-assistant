@@ -4,6 +4,7 @@ import { Text } from '../ui/Text';
 import { addMonths, isValidDateStr } from '../domain/dates';
 import { decimalsFor, formatMoney, parseMoney, toDecimalString } from '../domain/money';
 import { categoryTotals, goalProgress, monthTotals, netDebt, newestFirst, trackedExpensesForTotals } from '../domain/summaries';
+import { debtsOldestFirst } from '../domain/debts';
 import type { Debt, DebtDirection } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
@@ -313,20 +314,32 @@ function Debts() {
   const [cardErr, setCardErr] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [reminderDebt, setReminderDebt] = useState<Debt | null>(null);
-  const net = netDebt(data, cur);
+  const savingRef = useRef(false);
+  const recording = useRef(new Set<string>());
+  // Every currency with a debt is shown; the app currency always, since new debts use it.
+  const totals = [...new Set([cur, ...data.debts.map((d) => d.currency)])].map((currency) => ({ currency, ...netDebt(data, currency) }));
+  const amountHint = (currency: string) => (decimalsFor(currency) ? 'Enter an amount, e.g. 500.50.' : 'Enter an amount, e.g. 500.');
 
   async function record(id: string, currency: string) {
+    if (recording.current.has(id)) return;
     const m = parseMoney(pay[id] ?? '', currency);
-    if (m === null || m === 0) return setCardErr({ ...cardErr, [id]: 'Enter an amount greater than 0, e.g. 500 or 500.50.' });
-    const error = await payDebt(id, m);
-    if (error) return setCardErr({ ...cardErr, [id]: error });
-    setPay({ ...pay, [id]: '' }); setCardErr({ ...cardErr, [id]: '' });
+    if (m === null || m === 0) return setCardErr({ ...cardErr, [id]: amountHint(currency) });
+    recording.current.add(id);
+    try {
+      const error = await payDebt(id, m);
+      if (error) return setCardErr({ ...cardErr, [id]: error });
+      setPay({ ...pay, [id]: '' }); setCardErr({ ...cardErr, [id]: '' });
+    } finally {
+      recording.current.delete(id);
+    }
   }
 
   async function create() {
+    if (savingRef.current) return;
     const m = parseMoney(amount, cur);
     if (!person.trim()) return setError('Enter a name.');
-    if (m === null || m === 0) return setError('Amount must be greater than 0.');
+    if (m === null || m === 0) return setError(amountHint(cur));
+    savingRef.current = true;
     setSaving(true);
     try {
       const saveError = await addDebt({ person: person.trim(), direction: dir, amountMinor: m, currency: cur, dueDate: null });
@@ -340,6 +353,7 @@ function Debts() {
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this debt.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -347,17 +361,20 @@ function Debts() {
     <>
       <Card>
         <Text style={[typography.cardTitle, { color: c.text, marginBottom: 10 }]}>Open balances</Text>
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-            <Text style={[typography.body, { color: c.sub, flex: 1 }]}>Owed to me</Text>
-            <Text style={[typography.body, { color: c.text, fontWeight: '700' }]}>{formatMoney(net.owedToMe, cur)}</Text>
+        {totals.map(({ currency, owedToMe, iOwe }) => (
+          <View key={currency} style={{ gap: 8, marginBottom: totals.length > 1 ? 10 : 0 }}>
+            {totals.length > 1 ? <Text style={[typography.secondary, { color: c.text, fontWeight: '700' }]}>{currency}</Text> : null}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+              <Text style={[typography.body, { color: c.sub, flex: 1 }]}>Owed to me</Text>
+              <Text style={[typography.body, { color: c.text, fontWeight: '700' }]}>{formatMoney(owedToMe, currency)}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+              <Text style={[typography.body, { color: c.sub, flex: 1 }]}>I owe</Text>
+              <Text style={[typography.body, { color: c.text, fontWeight: '700' }]}>{formatMoney(iOwe, currency)}</Text>
+            </View>
           </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-            <Text style={[typography.body, { color: c.sub, flex: 1 }]}>I owe</Text>
-            <Text style={[typography.body, { color: c.text, fontWeight: '700' }]}>{formatMoney(net.iOwe, cur)}</Text>
-          </View>
-        </View>
-        <Text style={[typography.secondary, { color: c.sub, marginTop: 12 }]}>What is still unpaid, in {cur}. Debts in other currencies are counted separately.</Text>
+        ))}
+        <Text style={[typography.secondary, { color: c.sub, marginTop: 12 }]}>What is still unpaid.</Text>
         <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>A payment goes to that person&apos;s oldest open debt in the same currency first.</Text>
       </Card>
       <Card>
@@ -367,17 +384,21 @@ function Debts() {
         {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
         <Button label={saving ? 'Adding…' : 'Add'} disabled={saving} onPress={create} />
       </Card>
-      {data.debts.length === 0 ? <EmptyState title="No debts or loans" hint="Add one above." /> : data.debts.map((d) => {
+      {data.debts.length === 0 ? <EmptyState title="No debts or loans" hint="Add one above." /> : debtsOldestFirst(data.debts).map((d) => {
         const openMinor = Math.max(0, d.amountMinor - d.paidMinor);
         return (
           <Card key={d.id}>
             <Text style={[typography.cardTitle, { color: c.text }]}>{d.direction === 'i_owe' ? 'I owe' : 'Owed to me'} · {d.person}</Text>
             <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>{formatMoney(d.paidMinor, d.currency)} paid of {formatMoney(d.amountMinor, d.currency)}</Text>
-            <Field label={`Record payment - ${d.currency}`} value={pay[d.id] ?? ''} onChangeText={(v) => setPay({ ...pay, [d.id]: v })} keyboardType="decimal-pad" error={cardErr[d.id]} />
+            {openMinor > 0 ? (
+              <Field label={`Record payment - ${d.currency}`} value={pay[d.id] ?? ''} onChangeText={(v) => setPay({ ...pay, [d.id]: v })} keyboardType="decimal-pad" error={cardErr[d.id]} />
+            ) : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Button label="Record" accessibilityLabel={`Record payment for ${d.person}`} style={{ flexGrow: 1, minWidth: 112 }} onPress={() => { void record(d.id, d.currency); }} />
               {openMinor > 0 ? (
-                <Button label="Reminder" accessibilityLabel={`Send a reminder to ${d.person}`} kind="secondary" onPress={() => setReminderDebt(d)} />
+                <>
+                  <Button label="Record" accessibilityLabel={`Record payment for ${d.person}`} style={{ flexGrow: 1, minWidth: 112 }} onPress={() => { void record(d.id, d.currency); }} />
+                  <Button label="Reminder" accessibilityLabel={`Send a reminder to ${d.person}`} kind="secondary" onPress={() => setReminderDebt(d)} />
+                </>
               ) : null}
               <ConfirmButton label="Delete" accessibilityLabel={`Delete debt with ${d.person}`} onConfirm={() => deleteDebt(d.id)} />
             </View>

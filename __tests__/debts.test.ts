@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { applyDebtPayment } from '../src/domain/debts';
+import { applyDebtPayment, debtsOldestFirst } from '../src/domain/debts';
 import type { Debt } from '../src/domain/types';
 import { validateDebt } from '../src/domain/validation';
 
@@ -115,5 +115,19 @@ describe('oldest-first debt payments', () => {
     expect(moneySource).toMatch(/setSaving\(true\);[\s\S]*?const saveError = await addDebt\(/);
     expect(moneySource).toMatch(/if \(saveError\) \{\s*setError\(saveError\);\s*return;\s*\}/);
     expect(moneySource).toMatch(/disabled=\{saving\}/);
+  });
+
+  it('ignores a second tap on Add or Record while the first one is still saving', () => {
+    const moneySource = readFileSync(join(process.cwd(), 'src/app/money.tsx'), 'utf8');
+    expect(moneySource).toMatch(/async function create\(\) \{\s*if \(savingRef\.current\) return;[\s\S]*?savingRef\.current = true;[\s\S]*?await addDebt\(/);
+    expect(moneySource).toMatch(/async function record\(id: string, currency: string\) \{\s*if \(recording\.current\.has\(id\)\) return;[\s\S]*?recording\.current\.add\(id\);[\s\S]*?await payDebt\(/);
+  });
+
+  it('lists debts oldest first, so one restored from Trash goes back to its place', () => {
+    const older = debt('d1', { createdAt: '2026-01-01T00:00:00.000Z' });
+    const newer = debt('d2', { createdAt: '2026-02-01T00:00:00.000Z' });
+    const legacy = debt('d0', { createdAt: null });
+    expect(debtsOldestFirst([newer, older]).map((d) => d.id)).toEqual(['d1', 'd2']);
+    expect(debtsOldestFirst([older, newer, legacy]).map((d) => d.id)).toEqual(['d0', 'd1', 'd2']);
   });
 });

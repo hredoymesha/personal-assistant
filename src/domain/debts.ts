@@ -11,6 +11,11 @@ function compareDebtsByCreation(a: Debt, b: Debt): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/** Oldest first, the order payments use. A debt restored from Trash goes back to its place. */
+export function debtsOldestFirst(debts: Debt[]): Debt[] {
+  return [...debts].sort((a, b) => (a.createdAt === null) !== (b.createdAt === null) ? (a.createdAt === null ? -1 : 1) : compareDebtsByCreation(a, b));
+}
+
 export function applyDebtPayment(debts: Debt[], selectedDebtId: string, amountMinor: Minor): DebtPaymentResult {
   if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
     return { ok: false, error: 'Payment must be a positive safe integer amount.' };

@@ -62,6 +62,15 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
       return;
     }
     const link = whatsappLink(normalizedPhone, currentMessage);
+    // expo-linking replaces the page on the web, which would close the app. A new tab keeps it open.
+    if (Platform.OS === 'web') {
+      const tab = window.open(link, '_blank');
+      if (tab) {
+        tab.opener = null;
+        setFeedback({ tone: 'info', text: 'WhatsApp is open. Check the message and send it there.' });
+        return;
+      }
+    }
     try {
       const supported = await Linking.canOpenURL(link);
       if (!supported && Platform.OS !== 'web') {
