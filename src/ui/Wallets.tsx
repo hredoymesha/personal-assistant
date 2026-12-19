@@ -125,7 +125,7 @@ export default function Wallets() {
   return (
     <>
       <SectionTitle>Wallets</SectionTitle>
-      <Text style={[typography.secondary, { color: c.sub, marginBottom: space.md }]}>Track cash, bank, card and mobile wallets separately. Transfers stay within one currency and balances can go below zero.</Text>
+      <Text style={[typography.secondary, { color: c.sub, marginBottom: space.md }]}>Cash, bank, card and mobile wallets. Transfers use one currency; balances can go below zero.</Text>
       <Card style={{ gap: 12, padding: compact ? 16 : 20 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1 }}>

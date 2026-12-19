@@ -68,7 +68,7 @@ function BackupRoomNote({ data }: { data: AppData }) {
   if (!room) return null;
   const size = `${megabytes(room.used)} of ${room.limit / 1_000_000} MB`;
   if (room.state === 'too_large') {
-    return <Banner tone="danger" text={`Your data is too large for a backup: ${size}. Remove some receipt photos, then back up again. The plain-text JSON export still saves your records, but it cannot be restored as it is.`} />;
+    return <Banner tone="danger" text={`Your data is too large for a backup (${size}). Remove some receipt photos and try again. A plain-text export still works, but cannot be restored.`} />;
   }
   if (room.state === 'nearly_full') {
     return <Banner tone="warn" text={`Backups are nearly full: ${size}. Remove receipt photos you no longer need, or backups will soon stop working.`} />;
@@ -163,8 +163,8 @@ export default function Settings() {
       const granted = await requestWebStoragePersistence();
       await refreshWebStorageStatus();
       setStorageMsg(granted
-        ? { tone: 'info', text: 'The browser agreed to keep this data. Keep an encrypted backup anyway, for moving to another device.' }
-        : { tone: 'info', text: 'Not this time. Your data is saved here either way. Chrome and Edge usually agree once the site is bookmarked or installed (Install app in the address bar) and you have used it for a while, so it is worth asking again later. Keep an encrypted backup in the meantime.' });
+        ? { tone: 'info', text: 'The browser will keep this data. Still keep an encrypted backup for moving devices.' }
+        : { tone: 'info', text: 'Not this time. Your data is still saved here. Chrome and Edge usually agree after the site is installed or bookmarked and used for a while, so ask again later. Keep an encrypted backup meanwhile.' });
     } catch (e) {
       setStorageMsg({ tone: 'danger', text: e instanceof Error ? e.message : 'The browser did not answer.' });
     }
@@ -218,7 +218,7 @@ export default function Settings() {
     const raw = await app.getUnreadableCopy();
     if (!raw) throw new Error('No unreadable copy is stored.');
     await exportTextFile(`personal-assistant-unreadable-data-${today}.txt`, raw, 'text/plain', { moveBeforeShare: true });
-    setMsg({ tone: 'info', text: 'Saved the unreadable data as plain text so it can be inspected or repaired. It may contain your private records.' });
+    setMsg({ tone: 'info', text: 'Saved the unreadable data as plain text for checking or repair. It may contain private records.' });
   });
   const chooseFile = () => run(async () => { const t = await pickTextFile(); if (t !== null) stage(t); });
 
@@ -247,7 +247,7 @@ export default function Settings() {
         <ExpandableSection title="Browser storage">
           <Card>
             <Text style={[typography.body, { color: c.sub }]}>
-              This browser keeps a local copy of your data. The browser may clear it when storage is under pressure, so keep an encrypted backup for moving or recovering your data.
+              Your data is kept in this browser, which may clear it if space runs low. Keep an encrypted backup.
             </Text>
             <Text style={[typography.body, { color: c.text, marginTop: 10 }]}>
               Persistent storage: {webStorageStatus === null ? 'checking…' : !webStorageStatus.supported ? 'unsupported' : webStorageStatus.persisted ? 'granted' : 'not granted'}
@@ -271,7 +271,7 @@ export default function Settings() {
         {msg ? <Banner tone={msg.tone} text={msg.text} /> : null}
         <BackupRoomNote data={data} />
         <Card>
-          <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Phone and browser data are separate. To move your data, create an encrypted backup here and restore it on the other device. The backup can include wallets, mess records, and contacts that you chose to cache.</Text>
+          <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Phone and browser data are separate. To move data, make an encrypted backup here and restore it on the other device.</Text>
           <View style={{ gap: 8 }}>
             <CreateEncryptedBackup data={data} today={today} onDone={setMsg} />
             <VerifyBackup />
@@ -284,7 +284,7 @@ export default function Settings() {
           <View style={{ marginTop: 12 }}>
             {showPlain ? (
               <>
-                <Banner tone="danger" text="Plain-text exports are not encrypted. Anyone with the file can read your records. Use the encrypted backup when possible." />
+                <Banner tone="danger" text="Plain-text exports are not encrypted: anyone with the file can read them. Use the encrypted backup when you can." />
                 <View style={{ gap: 8, marginTop: 8 }}>
                   <Button kind="secondary" label="Export plain-text backup - JSON" onPress={exportJson} />
                   <Button kind="secondary" label="Export expenses - plain-text CSV" onPress={exportCsv} />
@@ -321,7 +321,7 @@ export default function Settings() {
           {pendingJson.cycleBills?.length ? (
             <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 6, marginVertical: 6 }}>
               <Text style={{ color: c.text, fontSize: 12 }}>
-                ℹ️ Capabilities: Includes Monthly Money Cycle commitments - {pendingJson.cycleBills.length} bills. Restoring into older Personal Assistant versions that lack Cycle capabilities will not display Cycle records.
+                ℹ️ Includes {pendingJson.cycleBills.length} Cycle bills. Older app versions without Cycle will not show them.
               </Text>
             </View>
           ) : null}
@@ -354,7 +354,7 @@ export default function Settings() {
                   onPress={async () => {
                     const res = await executeRestoreWithRollback(pendingJson, data, (d) => app.replaceAll(d));
                     if (!res.ok) {
-                      return setRestoreMsg({ tone: 'danger', text: `Import blocked: ${res.error}. Prior data preserved.` });
+                      return setRestoreMsg({ tone: 'danger', text: `Not restored: ${res.error}. Nothing was changed.` });
                     }
                     setPendingJson(null);
                     setFromEncrypted(false);
@@ -385,8 +385,8 @@ export default function Settings() {
             </Text>
             <Text style={{ color: c.sub, fontSize: 13, marginBottom: 4 }}>
               {isRedo
-                ? `A copy of your data was saved before your last undo at ${new Date(undoSnapshot.timestamp).toLocaleTimeString()}. You can return to your latest data within 24 hours.`
-                : `A copy of your data was saved before your last restore at ${new Date(undoSnapshot.timestamp).toLocaleTimeString()}. You can go back to that data within 24 hours. The copy holds only what was on this device before.`}
+                ? `Your latest data from before the undo (${new Date(undoSnapshot.timestamp).toLocaleTimeString()}) was kept. You can return to it within 24 hours.`
+                : `Your data from before the restore (${new Date(undoSnapshot.timestamp).toLocaleTimeString()}) was kept. You can go back to it within 24 hours.`}
             </Text>
             <Text style={{ color: c.primary, fontSize: 12, fontWeight: '600', marginBottom: 8 }}>
               Your current data will be saved first, so you can return to it.
@@ -394,7 +394,7 @@ export default function Settings() {
             {changeSummary.hasChanges ? (
               <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 6, marginBottom: 8 }}>
                 <Text style={{ color: c.text, fontSize: 12, fontWeight: '600' }}>
-                  ⚠️ Notice: {changeSummary.totalChanges} local changes ({changeSummary.details}) made since this snapshot will be replaced.
+                  ⚠️ {changeSummary.totalChanges} changes made since then ({changeSummary.details}) will be lost.
                 </Text>
               </View>
             ) : null}
@@ -413,8 +413,8 @@ export default function Settings() {
                   setRestoreMsg({
                     tone: 'info',
                     text: isRedo
-                      ? 'Latest data restored. Pre-undo state captured.'
-                      : 'Previous device data restored successfully. Current data was saved so you can Redo anytime.',
+                      ? 'Latest data is back.'
+                      : 'Previous data is back. You can Redo within 24 hours.',
                   });
                 }}
               />
@@ -461,7 +461,7 @@ export default function Settings() {
                 };
                 const res = await executeRestoreWithRollback(target, data, (d) => app.replaceAll(d));
                 if (!res.ok) {
-                  return setRestoreMsg({ tone: 'danger', text: `Import blocked: ${res.error}. Prior data preserved.` });
+                  return setRestoreMsg({ tone: 'danger', text: `Not imported: ${res.error}. Nothing was changed.` });
                 }
                 setPendingCsv(null);
                 setPaste('');
@@ -475,7 +475,7 @@ export default function Settings() {
 
       {app.loadError ? (
         <Card>
-          <Text style={{ color: c.danger, marginBottom: 8 }}>On the last start Personal Assistant could not read the saved data: {app.loadError}. A raw copy was kept. It is replaced if unreadable data is found again, so export it now if you need it.</Text>
+          <Text style={{ color: c.danger, marginBottom: 8 }}>On the last start the saved data could not be read ({app.loadError}). A copy was kept, but the next failure replaces it, so export it now if you need it.</Text>
           <Button kind="secondary" label="Export unreadable data copy" onPress={exportUnreadable} />
         </Card>
       ) : null}
@@ -487,7 +487,7 @@ export default function Settings() {
 
       <SectionTitle>Security self-test</SectionTitle>
       <Card>
-        <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>This checks the encryption tools available on this device, including secure random numbers, AES encryption, the phone&apos;s secure key vault, and backup encryption time. It does not read or change your data.</Text>
+        <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Checks this device&apos;s encryption tools and backup speed. Your data is not read or changed.</Text>
         <Button kind="secondary" label={testing ? 'Running… - up to a minute' : 'Run self-test'} disabled={testing} onPress={async () => {
           setTesting(true); setTestResults(null); setTestProgress(0);
           try { setTestResults(await runSelfTest({ random: systemRandom, vault: secureVault, includeKdf: true, onProgress: setTestProgress })); }
@@ -505,7 +505,7 @@ export default function Settings() {
       <SectionTitle>Encryption speed check</SectionTitle>
       <Card>
         <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-          This optional check measures how quickly this device can protect a synthetic 1 MB backup. It does not read, change, upload, or delete your data.
+          Times how fast this device encrypts a 1 MB test backup. Your data is not touched.
         </Text>
         {!benchmarking ? (
           <Button
@@ -638,7 +638,7 @@ export default function Settings() {
         {deleteMsg ? <Banner tone={deleteMsg.tone} text={deleteMsg.text} /> : null}
         {confirmDelete ? (
           <>
-            <Text style={{ color: c.danger, marginBottom: 8 }}>This permanently erases all Personal Assistant data on this device/browser, including receipt photos and the copies kept for Undo restore. It also signs out of Google Drive and forgets the automatic backup passphrase. Backups already in your Google Drive stay there. It cannot be undone. Export a backup first if unsure.</Text>
+            <Text style={{ color: c.danger, marginBottom: 8 }}>This erases all app data here, including receipt photos and Undo copies. It also signs out of Google Drive and forgets the automatic backup passphrase. Backups in your Drive stay. This cannot be undone, so back up first if unsure.</Text>
             <Text style={{ color: c.danger, fontSize: 13, marginBottom: 6 }}>Type DELETE to confirm.</Text>
             <Field
               label="Type DELETE to confirm"
@@ -698,13 +698,13 @@ export default function Settings() {
               <Card>
                 <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>Personal Assistant Privacy Policy</Text>
                 <View style={{ gap: 10 }}>
-                  <Text style={[typography.body, { color: c.text }]}>Personal Assistant stores tasks, expenses, savings, debts, wallets, mess records, Cycle records, receipt attachments and optional cached contacts locally on the device or in browser storage. The app does not add its own encryption to this working data.</Text>
-                  <Text style={[typography.body, { color: c.text }]}>The app requires no account and uses no advertising or analytics SDK. No app server receives your records.</Text>
-                  <Text style={[typography.body, { color: c.text }]}>Emergency SOS asks for your location only when you tap &quot;Send my location to someone&quot;, and only while the app is open. The location goes only to the person you pick in the share menu. It is not saved or uploaded. Calling the emergency number opens your phone app; Personal Assistant cannot confirm that the call got through.</Text>
-                  <Text style={[typography.body, { color: c.text }]}>Phone contacts are read only after permission and a manual Refresh action. Cached contact fields remain local and may be included in backups.</Text>
-                  <Text style={[typography.body, { color: c.text }]}>The microphone is used only while you speak a Quick command. Your voice goes to the speech service of your phone or browser, usually Google&apos;s, which turns it into text under its own privacy policy. Personal Assistant does not record or keep the sound.</Text>
+                  <Text style={[typography.body, { color: c.text }]}>Your tasks, expenses, savings, debts, wallets, mess and Cycle records, receipts and any contacts you import are stored on this device or in this browser. The app does not encrypt this working data itself.</Text>
+                  <Text style={[typography.body, { color: c.text }]}>No account, no ads, no analytics. No app server receives your records.</Text>
+                  <Text style={[typography.body, { color: c.text }]}>Emergency SOS reads your location only when you tap &quot;Send my location to someone&quot;, while the app is open. It goes only to the person you pick and is not saved or uploaded. Calling the emergency number opens your phone app; the app cannot confirm the call got through.</Text>
+                  <Text style={[typography.body, { color: c.text }]}>Phone contacts are read only after you allow it and tap Refresh. They stay on the device and may be included in backups.</Text>
+                  <Text style={[typography.body, { color: c.text }]}>The microphone is on only while you speak a Quick command. Your voice goes to your phone&apos;s or browser&apos;s speech service (usually Google), under its own privacy policy. The app does not record or keep the sound.</Text>
                   <Text style={[typography.body, { color: c.text }]}>Encrypted backups use AES-256-GCM and a passphrase-derived key. Plain-text exports are readable and include a warning. Google Drive backup stays off until you connect your own Google account.</Text>
-                  <Text style={[typography.body, { color: c.text }]}>You can delete records, restore supported records from Trash, or erase app data. Downloaded or shared backups remain outside the app and must be deleted separately.</Text>
+                  <Text style={[typography.body, { color: c.text }]}>You can delete records, restore most of them from Trash, or erase all app data. Backups you downloaded or shared are outside the app; delete them separately.</Text>
                 </View>
               </Card>
             ) : null}

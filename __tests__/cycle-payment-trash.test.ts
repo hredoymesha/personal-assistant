@@ -69,16 +69,16 @@ describe('Undo Paid on a Cycle payment', () => {
   it('refuses to restore into a closed month', () => {
     const deleted = apply(sample(), (x) => moveCyclePaymentToTrash(x, 'sample_cpay1'));
     const closed = { ...deleted, cycleMonths: [...deleted.cycleMonths!, { id: 'm2', userId: 'default_user', monthKey: '2026-11', isClosed: true, closedAt: today }] };
-    expect(cyclePaymentRestoreBlocker(closed, deleted.trash[0])).toBe('Cannot restore this payment because 2026-11 is now closed. Reopen 2026-11 first.');
+    expect(cyclePaymentRestoreBlocker(closed, deleted.trash[0])).toBe('2026-11 is closed. Reopen it first to restore this payment.');
   });
 
   it('refuses to restore when the bill is gone or uses another currency', () => {
     const deleted = apply(sample(), (x) => moveCyclePaymentToTrash(x, 'sample_cpay1'));
     const item = deleted.trash[0];
     const noBill = { ...deleted, cycleBills: deleted.cycleBills!.filter((b) => b.id !== 'sample_cbill1') };
-    expect(cyclePaymentRestoreBlocker(noBill, item)).toBe('Cannot restore this payment because its bill is missing. Restore the bill first.');
+    expect(cyclePaymentRestoreBlocker(noBill, item)).toBe('Restore the bill first; this payment belongs to it.');
     const usd = { ...deleted, cycleBills: deleted.cycleBills!.map((b) => b.id === 'sample_cbill1' ? { ...b, currency: 'USD' } : b) };
-    expect(cyclePaymentRestoreBlocker(usd, item)).toBe('Cannot restore this payment because its bill now uses USD instead of BDT.');
+    expect(cyclePaymentRestoreBlocker(usd, item)).toBe('This payment is in BDT, but its bill now uses USD.');
   });
 
   it('is wired into the app', () => {

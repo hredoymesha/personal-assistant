@@ -296,7 +296,7 @@ describe('when it fails', () => {
     drive.fail = (url) => (url.includes('/upload/')
       ? new Response(JSON.stringify({ error: { errors: [{ reason: 'storageQuotaExceeded' }] } }), { status: 403 }) : null);
     await run();
-    expect(backupWarning(await getBackupStatus(store))).toContain('quota exceeded');
+    expect(backupWarning(await getBackupStatus(store))).toContain('Google Drive is full');
 
     drive.fail = null;
     await recordBackupStatus({ retryAfter: null }, store);

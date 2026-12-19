@@ -102,7 +102,7 @@ describe('Passphrase Experience & Validation', () => {
     it('returns fair for simple single-type 12-char passphrase', () => {
       const hint = getPassphraseStrength('abcdefghijkl');
       expect(hint.strength).toBe('fair');
-      expect(hint.text).toContain('Acceptable length');
+      expect(hint.text).toContain('More random words make it harder');
 
       // A "fair" passphrase is valid and must not be blocked by validation
       const validation = validatePassphraseForCreation('abcdefghijkl', 'abcdefghijkl', true);

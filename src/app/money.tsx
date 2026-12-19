@@ -33,7 +33,7 @@ export default function Money() {
     <Screen title="Money">
       <Chips label="Section" options={TABS} value={tab} onChange={setTab} />
       {tab === 'Expenses' ? <Expenses /> : tab === 'Savings' ? <Savings /> : tab === 'Debts' ? <Debts /> : tab === 'Wallets' ? <Wallets /> : <Mess />}
-      <Text style={[typography.caption, { color: c.sub, marginTop: 16 }]}>Amounts are saved in poisha (or cents), so totals are exact. Different currencies are never added together.</Text>
+      <Text style={[typography.caption, { color: c.sub, marginTop: 16 }]}>Totals are exact. Different currencies are never added together.</Text>
     </Screen>
   );
 }
@@ -68,7 +68,7 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
     const dup = findDuplicateExpense(data.expenses.filter((e) => e.id !== editingId), candidate);
     if (dup && ackSig !== sig) {
       setAckSig(sig);
-      return setError(`This looks identical to an existing expense: ${formatMoney(dup.amountMinor, dup.currency)}, ${dup.category}, ${dup.date}. Press "${editingId ? 'Save anyway' : 'Add anyway'}" to keep both.`);
+      return setError(`Same as an existing expense (${formatMoney(dup.amountMinor, dup.currency)}, ${dup.category}, ${dup.date}). Press "${editingId ? 'Save anyway' : 'Add anyway'}" to keep both.`);
     }
     savingRef.current = true;
     setSaving(true);
@@ -146,7 +146,7 @@ function ExpenseExportCard() {
       <SectionTitle>Export expenses</SectionTitle>
       <Chips label="Which expenses" options={['this', 'last', 'all'] as const} labels={{ this: thisMonth, last: lastMonth, all: 'All' }} value={period} onChange={setPeriod} />
       <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-        Expenses by date with totals and a breakdown by category. Receipts are listed with their amounts; the Excel file and the PDF include the photos.
+        Expenses by date, with totals by category. Excel and PDF include receipt photos.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button size="compact" label="Export CSV" style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('csv')} disabled={busy} />
@@ -353,7 +353,7 @@ function Debts() {
           </View>
         </View>
         <Text style={[typography.secondary, { color: c.sub, marginTop: 12 }]}>What is still unpaid, in {cur}. Debts in other currencies are counted separately.</Text>
-        <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>When you record a payment for someone, it pays their oldest open debt in that currency first.</Text>
+        <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>A payment goes to that person&apos;s oldest open debt in the same currency first.</Text>
       </Card>
       <Card>
         <Chips label="Type" options={['i_owe', 'owed_to_me'] as const} value={dir} onChange={setDir} labels={{ i_owe: 'I owe someone', owed_to_me: 'Someone owes me' }} />

@@ -227,7 +227,7 @@ describe('Save results and keeping typed input on failure', () => {
       // Tab A attempts to save expecting initialRaw
       const tabAData = { ...initial, settings: { ...initial.settings, currency: 'USD' as const } };
       await expect(repo.save(tabAData, initialRaw)).rejects.toThrow(
-        'Data changed in another tab or app window. Reload before saving again.',
+        'Changed in another tab. Reload before saving again.',
       );
     });
   });

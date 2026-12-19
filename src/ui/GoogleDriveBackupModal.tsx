@@ -455,7 +455,7 @@ export function GoogleDriveBackupSection({
           <View style={{ marginTop: 8 }}>
             <Banner
               tone="warn"
-              text="The passphrase is kept in this phone's secure storage, so backups run without asking. Write it down somewhere safe too: without it nobody can open them."
+              text="The passphrase is kept safely on this phone so backups run by themselves. Write it down too: without it nobody can open them."
             />
             <Field
               label={`Backup passphrase - minimum ${MIN_PASSPHRASE_CHARS} chars`}
@@ -511,7 +511,7 @@ export function GoogleDriveBackupSection({
               tone="warn"
               text={Platform.OS === 'web'
                 ? "Google Drive backup isn't set up in this build. Encrypted backup files still work without it."
-                : 'Google Drive sign-in for the phone app is still being built. For now, tap Create encrypted backup above and pick Drive in the share menu to keep a copy there.'}
+                : 'Drive sign-in is not ready on the phone yet. Use Create encrypted backup and pick Drive in the share menu.'}
             />
           </View>
         ) : (
@@ -651,7 +651,7 @@ export function GoogleDriveBackupSection({
             Restore from Google Drive
           </Text>
           <Text style={[type.secondary, { color: c.sub, marginBottom: 8 }]}>
-            Enter the passphrase used when creating this backup. It will be decrypted and verified in memory before touching your data.
+            Enter this backup&apos;s passphrase. It is checked before anything on this device changes.
           </Text>
           <Field
             label="Backup passphrase"

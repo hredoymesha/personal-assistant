@@ -70,10 +70,10 @@ export function moveCycleBillToTrash(d: AppData, billId: string, deleteLinkedDeb
 export function cycleBillRestoreBlocker(d: AppData, item: TrashRecord): string | null {
   const { bill, payments, overrides } = readCycleBillTrashPayload(item.data);
   if (bill.linkedDebtId && !d.debts.some((debt) => debt.id === bill.linkedDebtId)) {
-    return 'Cannot restore this bill because its linked debt is missing. Restore the debt first.';
+    return 'Restore the linked debt first; this bill needs it.';
   }
   const closed = closedMonthIn(d, bill.userId, [...payments, ...overrides].map((x) => x.monthKey));
-  return closed ? `Cannot restore this bill because ${closed} is now closed. Reopen ${closed} first.` : null;
+  return closed ? `${closed} is closed. Reopen it first to restore this bill.` : null;
 }
 
 export function restoreCycleBill(d: AppData, item: TrashRecord): AppData {
@@ -118,12 +118,12 @@ export function moveCyclePaymentToTrash(d: AppData, paymentId: string): AppData 
 export function cyclePaymentRestoreBlocker(d: AppData, item: TrashRecord): string | null {
   const payment = item.data as CyclePayment;
   const bill = d.cycleBills?.find((b) => b.id === payment.billId);
-  if (!bill) return 'Cannot restore this payment because its bill is missing. Restore the bill first.';
+  if (!bill) return 'Restore the bill first; this payment belongs to it.';
   if (bill.currency !== payment.currency) {
-    return `Cannot restore this payment because its bill now uses ${bill.currency} instead of ${payment.currency}.`;
+    return `This payment is in ${payment.currency}, but its bill now uses ${bill.currency}.`;
   }
   const closed = closedMonthIn(d, bill.userId, [payment.monthKey]);
-  return closed ? `Cannot restore this payment because ${closed} is now closed. Reopen ${closed} first.` : null;
+  return closed ? `${closed} is closed. Reopen it first to restore this payment.` : null;
 }
 
 export function restoreCyclePayment(d: AppData, item: TrashRecord): AppData {

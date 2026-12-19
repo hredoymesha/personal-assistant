@@ -16,15 +16,15 @@ type Language = (typeof LANGUAGES)[number];
 const isWeb = Platform.OS === 'web';
 const where = isWeb ? 'browser' : 'phone';
 const NOTHING_HEARD = 'Nothing was heard. Tap and speak again.';
-const NO_SOUND = 'No sound reached the microphone. Check that nothing covers it, then speak again.';
-const NO_WORDS = 'Sound reached the microphone, but no words came back. Speak again, a little closer and slower.';
+const NO_SOUND = 'No sound reached the microphone. Check nothing covers it and speak again.';
+const NO_WORDS = 'No words were heard. Speak a little closer and slower.';
 const NO_ANSWER = `The ${where}'s speech service stopped answering. Tap Speak to try again.`;
 const FAILED = 'Could not listen. Try again, or type instead.';
 const BLOCKED = `The microphone is off for this app. Allow it in your ${where}'s settings.`;
 const MESSAGES: Partial<Record<ExpoSpeechRecognitionErrorCode, string>> = {
   'not-allowed': BLOCKED,
-  network: 'Could not reach the speech service. Check the internet connection and try again, or type instead.', // also when the service itself stops
-  'language-not-supported': `Your ${where} could not listen in this language. Check the internet connection, or type instead.`,
+  network: 'Could not reach the speech service. Check the internet, or type instead.', // also when the service itself stops
+  'language-not-supported': `Your ${where} could not listen in this language. Check the internet, or type instead.`,
   'service-not-allowed': `Your ${where} has no speech service switched on. You can type instead.`,
 };
 const PAUSE_MS = 2500;

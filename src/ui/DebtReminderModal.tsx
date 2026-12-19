@@ -67,14 +67,14 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
       if (!supported && Platform.OS !== 'web') {
         setFeedback({
           tone: 'danger',
-          text: 'WhatsApp does not appear to be installed on this device. You can copy the message below instead.',
+          text: 'WhatsApp is not installed. Copy the message below instead.',
         });
         return;
       }
       await Linking.openURL(link);
       setFeedback({
         tone: 'info',
-        text: 'WhatsApp was opened. Please review and send the message yourself in the chat.',
+        text: 'WhatsApp is open. Check the message and send it there.',
       });
     } catch (err) {
       setFeedback({
@@ -102,7 +102,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
       }
       setFeedback({ tone: 'info', text: 'Selected message text is ready above.' });
     } catch {
-      setFeedback({ tone: 'danger', text: 'Could not access clipboard automatically. Please copy the text above.' });
+      setFeedback({ tone: 'danger', text: 'Could not copy. Copy the text above by hand.' });
     }
   }
 
@@ -221,7 +221,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
             ) : null}
 
             <Text style={{ color: c.sub, fontSize: 12, marginBottom: space.lg, lineHeight: 16 }}>
-              Opening WhatsApp prepares this draft in your chat. Personal Assistant does not send messages automatically and does not mark debts as paid.
+              This opens WhatsApp with the message ready. You send it yourself, and the debt is not marked as paid.
             </Text>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>

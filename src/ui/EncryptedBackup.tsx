@@ -105,7 +105,7 @@ export function getPassphraseStrength(pass: string): PassphraseHint {
 
   return {
     strength: 'fair',
-    text: 'Acceptable length: adding more random words or symbols makes it even harder to guess.',
+    text: 'OK. More random words make it harder to guess.',
   };
 }
 
@@ -185,7 +185,7 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
       setPhase('saving');
       await exportTextFile(`personal-assistant-encrypted-backup-${today}.json`, file, 'application/json', { moveBeforeShare: true });
       reset();
-      onDone({ tone: 'info', text: 'Encrypted backup created. Keep the passphrase safe: without it the file cannot be opened and Personal Assistant cannot recover it.' });
+      onDone({ tone: 'info', text: 'Encrypted backup created. Keep the passphrase safe: without it nobody can open the file.' });
     } catch (e) {
       // Never fall back to plaintext; report the failure without exposing secrets.
       setError(e instanceof Error ? e.message : 'Encrypted backup could not be completed.');
@@ -207,13 +207,12 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
     <Card style={{ marginBottom: 0 }}>
       <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: 6 }}>Encrypted backup</Text>
       <Text style={{ color: c.sub, fontSize: 14, marginBottom: 8 }}>
-        Your data is encrypted on this device with your passphrase (AES-256-GCM, key from scrypt) before it is saved to a file. The passphrase is never stored or sent anywhere.
+        Your data is encrypted on this device with your passphrase before it is saved. The passphrase is never stored or sent.
       </Text>
       <Text style={{ color: c.sub, fontSize: 13, marginBottom: 10, lineHeight: 18 }}>
-        • Making the key usually takes 5 to 30 seconds on a phone, and up to a minute in a development build.
-        {'\n'}• Attempt note: Checking each passphrase runs full key derivation. A wrong passphrase takes just as long as the right one.
-        {'\n'}• No recovery: If forgotten, this backup cannot be recovered or reset by anyone.
-        {'\n'}• Not included: items in Trash. Restore anything you still need from Trash before backing up.
+        • Takes 5 to 30 seconds on a phone.
+        {'\n'}• Forgotten passphrase = no way to open the backup.
+        {'\n'}• Trash is not included.
       </Text>
       <Field
         label={`Passphrase - minimum ${MIN_PASSPHRASE_CHARS} characters`}
@@ -253,7 +252,7 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
           onPress={() => setShowPass((v) => !v)}
         />
       </View>
-      <Banner tone="warn" text="If you forget this passphrase the backup is permanently unreadable. Personal Assistant has no recovery service and cannot reset it. Anyone who guesses a weak passphrase can open the file, so use a long one." />
+      <Banner tone="warn" text="If you forget this passphrase, nobody can open the backup. A weak one can be guessed, so use a long one." />
       <View style={{ height: 8 }} />
       <Button kind="secondary" label={ack ? '✓ I understand it cannot be recovered' : 'I understand it cannot be recovered'} onPress={() => setAck((v) => !v)} />
       {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginTop: 8 }}>{error}</Text> : null}
@@ -261,7 +260,7 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
         <View style={{ marginTop: 10 }}>
           <Text style={{ color: c.sub, fontSize: 14, marginBottom: 6 }}>
             {phase === 'encrypting'
-              ? `Encrypting… key derivation stops after ${Math.round(DEFAULT_KDF_TIMEOUT_MS / 1000)} seconds. Keep Personal Assistant in the foreground; switching apps may pause or interrupt the operation. If no success message appears, try again.`
+              ? `Encrypting… (up to ${Math.round(DEFAULT_KDF_TIMEOUT_MS / 1000)} seconds). Keep the app open; switching apps can stop it.`
               : 'Saving the completed backup before opening the share sheet…'}
           </Text>
           <ProgressBar pct={Math.round(progress * 100)} label="Encryption progress" />
@@ -335,11 +334,10 @@ export function UnlockBackup({ text, onUnlocked, onCancel }: { text: string; onU
   return (
     <Card>
       <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', marginBottom: 4 }}>Encrypted backup found</Text>
-      <Text style={{ color: c.sub, fontSize: 14, marginBottom: 8 }}>Enter its passphrase to unlock it. Nothing on this device changes until you review the contents and confirm.</Text>
+      <Text style={{ color: c.sub, fontSize: 14, marginBottom: 8 }}>Enter its passphrase. Nothing changes until you review and confirm.</Text>
       <Text style={{ color: c.sub, fontSize: 13, marginBottom: 10, lineHeight: 18 }}>
-        • Making the key usually takes 5 to 30 seconds on a phone, and up to a minute in a development build.
-        {'\n'}• Attempt note: Every attempt requires full derivation. A wrong passphrase takes just as long to fail as a correct one. Check for typos before unlocking.
-        {'\n'}• No recovery: Personal Assistant has no backdoor, reset link, or recovery service.
+        • Takes 5 to 30 seconds, even with a wrong passphrase, so check for typos first.
+        {'\n'}• There is no reset or recovery.
       </Text>
       <Field
         label="Backup passphrase"
@@ -359,7 +357,7 @@ export function UnlockBackup({ text, onUnlocked, onCancel }: { text: string; onU
       {busy ? (
         <View style={{ marginBottom: 10 }}>
           <Text style={{ color: c.sub, fontSize: 14, marginBottom: 6 }}>
-            Unlocking… key derivation stops after {Math.round(DEFAULT_KDF_TIMEOUT_MS / 1000)} seconds. Keep Personal Assistant in the foreground; switching apps may pause or interrupt the operation. If no success message appears, try again.
+            Unlocking… (up to {Math.round(DEFAULT_KDF_TIMEOUT_MS / 1000)} seconds). Keep the app open; switching apps can stop it.
           </Text>
           <ProgressBar pct={Math.round(progress * 100)} label="Unlock progress" />
         </View>

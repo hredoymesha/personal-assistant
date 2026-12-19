@@ -84,7 +84,7 @@ describe('numbers', () => {
   it('does not pick between two amounts', () => {
     const d = parse('spent 250 taka and 100 taka on lunch today');
     expect(d.amountText).toBe('');
-    expect(d.questions.amount).toMatch(/more than one amount/i);
+    expect(d.questions.amount).toMatch(/two amounts were found/i);
     expect(checkDraft(d, TODAY).action).toBeNull();
   });
   it('does not treat the amount in a reminder as a transaction', () => {

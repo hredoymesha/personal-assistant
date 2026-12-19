@@ -86,7 +86,7 @@ export function Screen({
             {loadError ? (
               <Banner
                 tone="danger"
-                text={`Saved data could not be read - ${loadError}. A copy was kept aside; new changes start fresh.`}
+                text={`Saved data could not be read (${loadError}). A copy was kept; new changes start fresh.`}
               />
             ) : null}
             {saveError ? <Banner tone="danger" text={saveError} /> : null}

@@ -87,7 +87,7 @@ export default function DailyExpenseSheet() {
       <Card>
         <SectionTitle>Create a daily expense sheet</SectionTitle>
         <Text style={[typography.secondary, { color: c.sub, marginBottom: space.md }]}>
-          Start a separate sheet for daily entries. Existing Money Cycle records remain unchanged.
+          A separate sheet for daily spending. Your Cycle records are not changed.
         </Text>
         <Field label="Sheet name" value={newSheetName} onChangeText={setNewSheetName} placeholder="Daily travel expenses" />
         <Button label="Create sheet" onPress={async () => {
@@ -154,8 +154,8 @@ export default function DailyExpenseSheet() {
       // One file: receipt file names go in their own column, so there is no second download or share sheet.
       await exportTextFile(`personal-assistant-daily-expenses-${sheet.id}.csv`, `\uFEFF${dailyExpenseEntriesToCsv(entries, fields, receipts)}`, 'text/csv', { moveBeforeShare: true });
       notify('CSV export ready', receipts.length > 0
-        ? 'Receipt file names are in the last column. The photos themselves are in the Excel and PDF exports.'
-        : 'The CSV file was created and opened for download or sharing.');
+        ? 'Receipt file names are in the last column; the photos are in Excel and PDF.'
+        : 'CSV file ready.');
     } catch (error) {
       notify('Export failed', error instanceof Error ? error.message : 'Could not export the CSV file.');
     }

@@ -174,7 +174,7 @@ describe('Typed commands with a custom currency', () => {
 
   it('ask when a built-in and a custom amount are both written', () => {
     const result = parseCommand('lunch 5 kwd and 250 taka today', TODAY, ['KWD']);
-    expect(result.ok && result.draft.questions.amount).toMatch(/More than one amount/);
+    expect(result.ok && result.draft.questions.amount).toMatch(/Two amounts were found/);
   });
 
   it('pass the draft check only when the currency is added', () => {

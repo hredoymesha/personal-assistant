@@ -121,8 +121,8 @@ export function CommandEntry() {
         </View>
         {speech ? <SpeakButtons onHeard={hear} /> : null}
         <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>
-          English, বাংলা or Banglish, for example &quot;I spent 120 taka on transport&quot;. It is read on this device, and nothing is saved until you confirm.
-          {speech ? ` Speaking needs internet and uses your ${Platform.OS === 'web' ? 'browser' : 'phone'}'s speech service, usually Google.` : ''}
+          English, বাংলা or Banglish, e.g. &quot;I spent 120 taka on transport&quot;. Nothing is saved until you confirm.
+          {speech ? ` Speaking needs internet and uses your ${Platform.OS === 'web' ? 'browser' : 'phone'}'s speech service (usually Google).` : ''}
         </Text>
         {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes(SUPPORTED_HELP) ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
       </Card>
@@ -161,7 +161,7 @@ export function CommandEntry() {
 
               {draft.assumptions.map((a, i) => <Text key={i} style={{ color: c.warn, fontSize: 14, marginTop: 4 }}>Assumption: {a}</Text>)}
               {Object.entries(check.issues).filter(([f]) => !['kind', 'title', 'amount', 'currency', 'category', 'date', 'time'].includes(f)).map(([f, m]) => <Text key={f} style={{ color: c.danger, marginTop: 4 }}>{m}</Text>)}
-              {dup ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={`An identical expense already exists - ${formatMoney(dup.amountMinor, dup.currency)} on ${dup.date}. Confirming will add another.`} /></View> : null}
+              {dup ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={`The same expense already exists (${formatMoney(dup.amountMinor, dup.currency)} on ${dup.date}). Confirming adds another.`} /></View> : null}
               {saveError ? <View style={{ marginTop: 8 }}><Banner tone="danger" text={saveError} /></View> : null}
 
               {editing ? <DraftEditor draft={draft} issues={check.issues} today={today} onChange={edit} /> : null}

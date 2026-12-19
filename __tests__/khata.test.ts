@@ -72,10 +72,10 @@ describe('WhatsApp reminder link number format', () => {
         lang: 'bn',
       });
       expect(text).toContain('Rahim');
-      expect(text).toContain('বাকি রয়েছে');
+      expect(text).toContain('আপনার কাছে ৳500.00 বাকি আছে');
       expect(text).toContain('শুভেচ্ছা');
       expect(text).not.toContain('আসসালামু আলাইকুম');
-      expect(text).not.toContain('আমার পরিশোধ করা বাকি');
+      expect(text).not.toContain('আমার দেওয়া বাকি');
     });
 
     it('creates neutral, polite repayment acknowledgement message when i_owe (Bengali)', () => {
@@ -87,7 +87,7 @@ describe('WhatsApp reminder link number format', () => {
         lang: 'bn',
       });
       expect(text).toContain('Karim');
-      expect(text).toContain('আমার পরিশোধ করা বাকি রয়েছে');
+      expect(text).toContain('আমার দেওয়া বাকি আছে');
       expect(text).toContain('শুভেচ্ছা');
       expect(text).not.toContain('আসসালামু আলাইকুম');
       expect(text).not.toContain('ইনশাআল্লাহ');
@@ -103,8 +103,8 @@ describe('WhatsApp reminder link number format', () => {
         lang: 'en',
       });
       expect(owedText).toContain('Alice');
-      expect(owedText).toContain('owed to me');
-      expect(owedText).toContain('Greetings');
+      expect(owedText).toContain('still due to me');
+      expect(owedText).toMatch(/^Hi Alice,/);
 
       const iOweText = buildDebtReminderText({
         person: 'Bob',
@@ -114,8 +114,8 @@ describe('WhatsApp reminder link number format', () => {
         lang: 'en',
       });
       expect(iOweText).toContain('Bob');
-      expect(iOweText).toContain('to pay you');
-      expect(iOweText).toContain('Greetings');
+      expect(iOweText).toContain('I still owe you');
+      expect(iOweText).toMatch(/^Hi Bob,/);
     });
   });
 });

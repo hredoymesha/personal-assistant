@@ -158,7 +158,7 @@ export default function Mess() {
   return (
     <>
       <SectionTitle>Mess accounting</SectionTitle>
-      <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Local-only group accounting. No automatic settlements or payments are created. Expense shares are frozen when saved.</Text>
+      <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Shared costs for a group. Nothing is paid or settled by itself. Each share is fixed when an expense is saved.</Text>
       {app.data.messGroups.length ? (
         <Chips label="Mess group" options={app.data.messGroups.map((item) => item.id)} labels={Object.fromEntries(app.data.messGroups.map((item) => [item.id, `${item.name} - ${item.currency}`]))} value={group.id} onChange={(id) => { setSelectedGroupId(id); setPayerMemberId(''); setMemberId(''); setExpenseWalletId(''); }} />
       ) : <EmptyState title="No mess groups" hint="Create a group to track meals and shared costs." />}
@@ -218,7 +218,7 @@ export default function Mess() {
             <DateField label="Through - YYYY-MM-DD" value={endDate} onChange={setEndDate} today={app.today} />
             {!report ? <Text accessibilityRole="alert" style={{ color: c.danger }}>Enter a valid range where the start date is not after the end date.</Text> : (
               <>
-                <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Overlapping report ranges are allowed; each saved expense keeps its original allocation.</Text>
+                <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Ranges can overlap; saved expenses keep their shares.</Text>
                 {report.map((balance) => {
                   const member = members.find((item) => item.id === balance.memberId)!;
                   return (

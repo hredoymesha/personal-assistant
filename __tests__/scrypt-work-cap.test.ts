@@ -87,7 +87,7 @@ describe('Protective Scrypt Work Cap and Memory Bounds on Encrypted Backups', ()
         expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.reason).toBe('invalid');
-          expect(res.message).toMatch(/invalid or unsafe key-derivation settings/i);
+          expect(res.message).toMatch(/unsafe or unknown encryption settings/i);
         }
       }
     });
@@ -103,7 +103,7 @@ describe('Protective Scrypt Work Cap and Memory Bounds on Encrypted Backups', ()
         expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.reason).toBe('invalid');
-          expect(res.message).toMatch(/invalid or unsafe key-derivation settings/i);
+          expect(res.message).toMatch(/unsafe or unknown encryption settings/i);
         }
       }
     });
@@ -146,7 +146,7 @@ describe('Protective Scrypt Work Cap and Memory Bounds on Encrypted Backups', ()
         expect(res.ok).toBe(false);
         if (!res.ok) {
           expect(res.reason).toBe('invalid');
-          expect(res.message).toMatch(/invalid or unsafe key-derivation settings/i);
+          expect(res.message).toMatch(/unsafe or unknown encryption settings/i);
         }
       }
     });
@@ -163,7 +163,7 @@ describe('Protective Scrypt Work Cap and Memory Bounds on Encrypted Backups', ()
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.reason).toBe('invalid');
-        expect(res.message).toMatch(/invalid or unsafe key-derivation settings/i);
+        expect(res.message).toMatch(/unsafe or unknown encryption settings/i);
       }
     });
 
@@ -174,7 +174,7 @@ describe('Protective Scrypt Work Cap and Memory Bounds on Encrypted Backups', ()
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.reason).toBe('invalid');
-        expect(res.message).toMatch(/invalid or unsafe key-derivation settings/i);
+        expect(res.message).toMatch(/unsafe or unknown encryption settings/i);
       }
     });
 

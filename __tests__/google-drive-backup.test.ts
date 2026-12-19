@@ -475,7 +475,7 @@ describe('Google Drive Cloud Backup Feature', () => {
 
       expect(result.status).toBe('error');
       const status = await getBackupStatus(mockStore);
-      expect(status.lastError).toMatch(/Google Drive storage quota exceeded/);
+      expect(status.lastError).toMatch(/Your Google Drive is full/);
     });
   });
 
@@ -483,13 +483,13 @@ describe('Google Drive Cloud Backup Feature', () => {
     it('maps HTTP 401 to auth_expired', async () => {
       const mockFetch = async () => new Response('Unauthorized', { status: 401 });
       await expect(findOrCreateBackupFolder('token', 'Personal Assistant Backups', mockFetch as any))
-        .rejects.toThrow('Google authorization has expired');
+        .rejects.toThrow('Google Drive sign-in expired');
     });
 
     it('maps HTTP 429 to rate_limited', async () => {
       const mockFetch = async () => new Response('Rate limit reached', { status: 429 });
       await expect(findOrCreateBackupFolder('token', 'Personal Assistant Backups', mockFetch as any))
-        .rejects.toThrow('Google Drive request limit reached');
+        .rejects.toThrow('Google Drive is busy');
     });
 
     it('maps network throws to network_error without unhandled rejection', async () => {

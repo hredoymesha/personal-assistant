@@ -385,7 +385,7 @@ describe('Atomic, validated, previewed restore with input limits', () => {
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.rolledBack).toBe(false);
-        expect(res.error).toContain('automated rollback failed');
+        expect(res.error).toContain('your old data could not be put back');
       }
       expect(memoryStore.map.has(RESTORE_STAGING_KEY)).toBe(false);
     });
@@ -524,7 +524,7 @@ describe('Atomic, validated, previewed restore with input limits', () => {
       expect(inspected.ok).toBe(false);
       if (inspected.ok) return;
       expect(inspected.reason).toBe('invalid');
-      expect(inspected.message).toContain('unsafe key-derivation settings');
+      expect(inspected.message).toContain('unsafe or unknown encryption settings');
     });
   });
 

@@ -502,7 +502,7 @@ export async function executeRestoreWithRollback(
   } catch (err) {
     return {
       ok: false,
-      error: `Failed to create secure pre-restore snapshot: ${err instanceof Error ? err.message : String(err)}. Restore aborted to prevent unrecoverable data loss.`,
+      error: `Could not save a safety copy first (${err instanceof Error ? err.message : String(err)}), so nothing was restored.`,
       rolledBack: false,
     };
   }
@@ -543,7 +543,7 @@ export async function executeRestoreWithRollback(
       await store.removeItem(RESTORE_STAGING_KEY).catch(() => {});
       return {
         ok: false,
-        error: rollbackSucceeded ? err : `Restore failed (${err}) and automated rollback failed. Check pre-restore snapshot.`,
+        error: rollbackSucceeded ? err : `Restore failed (${err}); your old data could not be put back. A copy was kept.`,
         rolledBack: rollbackSucceeded,
       };
     }
@@ -562,7 +562,7 @@ export async function executeRestoreWithRollback(
     const primaryMsg = err instanceof Error ? err.message : 'Restore failed midway; rolled back to prior data.';
     return {
       ok: false,
-      error: rollbackSucceeded ? primaryMsg : `Restore threw (${primaryMsg}) and automated rollback failed. Check pre-restore snapshot.`,
+      error: rollbackSucceeded ? primaryMsg : `Restore failed (${primaryMsg}); your old data could not be put back. A copy was kept.`,
       rolledBack: rollbackSucceeded,
     };
   }
@@ -582,7 +582,7 @@ export async function executeUndoWithCapture(
   if (!target) {
     return {
       ok: false,
-      error: 'Cannot undo: snapshot is missing, corrupted, or expired (> 24 hours).',
+      error: 'Cannot undo: the copy is missing, damaged or over 24 hours old.',
     };
   }
 

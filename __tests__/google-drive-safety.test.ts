@@ -271,7 +271,7 @@ describe('Google Drive backup safety', () => {
       // Restore must fail
       expect(result.ok).toBe(false);
       if (!result.ok) {
-        expect(result.error).toMatch(/Failed to create secure pre-restore snapshot/);
+        expect(result.error).toMatch(/Could not save a safety copy first/);
         expect(result.rolledBack).toBe(false); // Aborted before anything was touched
       }
 
@@ -469,7 +469,7 @@ describe('Google Drive backup safety', () => {
       const result = await executeUndoWithCapture(id, initialData, applyFn, store as any, vault);
       expect(result.ok).toBe(false);
       if (!result.ok) {
-        expect(result.error).toMatch(/Cannot undo: snapshot is missing, corrupted, or expired/);
+        expect(result.error).toMatch(/Cannot undo: the copy is missing, damaged or over 24 hours old/);
       }
       expect(applyCalled).toBe(false);
     });
@@ -767,7 +767,7 @@ describe('Google Drive backup safety', () => {
         await downloadBackupFile('token', 'file-123', mockFetch as any, undefined, { maxAttempts: 1 });
       } catch (err: any) {
         expect(err.kind).toBe('corrupt_file');
-        expect(err.message).toMatch(/integrity verification failed/);
+        expect(err.message).toMatch(/backup file is damaged or was changed/);
       }
     });
   });

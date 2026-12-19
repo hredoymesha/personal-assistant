@@ -29,7 +29,7 @@ async function ask(): Promise<void> {
   await asyncStorageStore.setItem(ON_TIME_ASKED_KEY, new Date().toISOString());
   Alert.alert(
     'Get reminders on time',
-    'To save battery, Android may deliver reminders a few minutes late. Turn on "Alarms & reminders" for Personal Assistant on the next screen to get them on the minute, even during a phone call.',
+    'Android may send reminders a few minutes late. Turn on "Alarms & reminders" on the next screen to get them on time, even during a call.',
     [
       { text: 'Not now', style: 'cancel' },
       { text: 'Turn on', onPress: () => { allowExactReminders().catch(() => {}); } },

@@ -100,7 +100,7 @@ export function DraftList({ drafts, onDone, onCancel }: { drafts: CommandDraft[]
               {[d.kind ? KIND_LABEL[d.kind] : null, d.kind === 'expense' ? d.category : null, d.date, d.kind === 'expense' ? null : d.time].filter(Boolean).join(' · ')}
             </Text>
             {d.assumptions.map((a, n) => <Text key={n} style={{ color: c.warn, fontSize: 14, marginTop: 4 }}>Assumption: {a}</Text>)}
-            {dup ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={`An identical expense already exists - ${formatMoney(dup.amountMinor, dup.currency)} on ${dup.date}. Saving will add another.`} /></View> : null}
+            {dup ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={`The same expense already exists (${formatMoney(dup.amountMinor, dup.currency)} on ${dup.date}). Saving adds another.`} /></View> : null}
 
             {editing ? <DraftEditor draft={d} issues={issues} today={today} onChange={(patch, field) => change(id, patch, field)} /> : (
               <>

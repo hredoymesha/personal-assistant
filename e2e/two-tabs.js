@@ -17,7 +17,7 @@ const srv = createStaticServer(root).listen(0, async () => {
     return raw !== null && JSON.parse(raw).tasks.some(task => task.title === 'Sample task from TAB A');
   });
   await add(B, 'Sample task from TAB B');
-  await B.getByRole('alert').getByText(/Data changed in another tab/).waitFor();
+  await B.getByRole('alert').getByText(/Changed in another tab/).waitFor();
   const titles = await A.evaluate(() => JSON.parse(localStorage.getItem('aio.data')).tasks.map(t => t.title));
   const firstWriteSurvived = titles.length === 1 && titles[0] === 'Sample task from TAB A';
   console.log(firstWriteSurvived ? 'PASS: stale tab did not overwrite the persisted task' : 'FAIL: unexpected persisted tasks', JSON.stringify(titles));

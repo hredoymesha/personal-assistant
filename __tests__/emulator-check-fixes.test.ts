@@ -56,7 +56,7 @@ describe('Cycle bill payment', () => {
 
   it('describes Safe to spend the way it is worked out', () => {
     expect(cycle).not.toContain("After reserving this month's unpaid bills.");
-    expect(cycle).toContain('the ones someone else paid that you owe back');
+    expect(cycle).toContain('paid or not, including ones you owe someone for');
   });
 });
 

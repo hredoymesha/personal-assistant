@@ -112,7 +112,7 @@ export function inspectBackup(text: string): InspectResult {
     || N * p > SCRYPT_KDF_BOUNDS.maxTotalWork
     || (128 * r * N) > SCRYPT_KDF_BOUNDS.maxEstimatedMemoryBytes
   ) {
-    return bad('invalid', 'The backup has invalid or unsafe key-derivation settings (backup uses unsupported/dangerous settings).');
+    return bad('invalid', 'This backup uses unsafe or unknown encryption settings and cannot be opened.');
   }
   const salt = typeof kdf.salt === 'string' ? base64Decode(kdf.salt) : null;
   if (!salt || salt.length !== 16) return bad('invalid', 'The backup is damaged (salt).');

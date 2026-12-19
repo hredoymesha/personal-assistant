@@ -172,7 +172,7 @@ export function ReminderSettingsCard() {
     <Card>
       <Text style={[typography.body, { color: c.sub, marginBottom: 12 }]}>
         {remindersUseSystemNotifications
-          ? 'Get a notification for tasks with a due date and for unpaid Cycle bills. Reminders are set on this phone only and update when you change, pay, finish or delete an item.'
+          ? 'Notifications for tasks with a due date and for unpaid Cycle bills. They are set on this phone only and update by themselves.'
           : 'In the browser, reminders show at the top of Home while the app is open. The phone app can also send notifications.'}
       </Text>
       {msg ? <View style={{ marginBottom: 12 }}><Banner tone={msg.tone} text={msg.text} /></View> : null}
@@ -208,7 +208,7 @@ export function ReminderSettingsCard() {
           {exact === false ? (
             <View style={{ gap: 8, marginBottom: 12 }}>
               <Text style={[typography.secondary, { color: c.sub }]}>
-                Android may deliver reminders a few minutes late to save battery. To get them on time, allow &quot;Alarms &amp; reminders&quot; for Personal Assistant.
+                Android may send reminders a few minutes late. For exact times, allow &quot;Alarms &amp; reminders&quot;.
               </Text>
               <Button kind="secondary" label="Allow on-time reminders" onPress={() => { allowExactReminders().catch(() => setMsg({ tone: 'danger', text: 'Could not open the Android setting. Open Settings > Apps > Personal Assistant > Alarms & reminders.' })); }} />
             </View>

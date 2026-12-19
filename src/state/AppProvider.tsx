@@ -164,7 +164,7 @@ const repo = new Repository(asyncStorageStore);
 const storageCoordinator = new StorageCoordinator();
 
 function saveFailureMessage(error: unknown): string {
-  if (error instanceof Error && error.message.startsWith('Data changed in another tab or app window.')) return error.message;
+  if (error instanceof Error && error.message.startsWith('Changed in another tab.')) return error.message;
   if (error instanceof Error && error.message.startsWith('Cannot save over unreadable data.')) return error.message;
   if (error instanceof Error && error.message.startsWith(TOO_LARGE_MESSAGE)) return error.message;
   return 'Could not save to this device. Your latest change may be lost.';
@@ -172,7 +172,7 @@ function saveFailureMessage(error: unknown): string {
 
 function shouldRetrySave(error: unknown): boolean {
   if (!(error instanceof Error)) return true;
-  return !error.message.startsWith('Data changed in another tab or app window.')
+  return !error.message.startsWith('Changed in another tab.')
     && !error.message.startsWith('Cannot save over unreadable data.')
     && !error.message.startsWith(TOO_LARGE_MESSAGE);
 }
@@ -439,7 +439,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!v.ok) return v.error;
         const total = dataRef.current.receiptAttachments.reduce((sum, item) => sum + item.sizeBytes, 0);
         if (total + rec.sizeBytes > MAX_RECEIPT_TOTAL_BYTES) {
-          return `Receipts can use up to ${MAX_RECEIPT_TOTAL_BYTES / 1024 / 1024} MB in total, so backups stay small enough to restore. Remove an old receipt first.`;
+          return `Receipts can use up to ${MAX_RECEIPT_TOTAL_BYTES / 1024 / 1024} MB in total, so backups can be restored. Remove an old one first.`;
         }
         return mutate((d) => ({ ...d, receiptAttachments: [...d.receiptAttachments, rec] }), 'Receipt attached', true);
       },
@@ -657,7 +657,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteDebt: (id) => {
         const linked = billsLinkedToDebt(dataRef.current, id);
         if (linked.length) {
-          setToast({ message: `This debt is linked to the Cycle bill "${linked[0].name}". Delete it from that bill in Cycle, where you can keep or remove the debt.` });
+          setToast({ message: `This debt belongs to the Cycle bill "${linked[0].name}". Delete it from that bill in Cycle.` });
           return;
         }
         void mutate((d) => {
@@ -760,7 +760,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (options?.paidThisMonth) {
           const monthKey = toDateStr(now).slice(0, 7);
           if (dataRef.current.cycleMonths?.some((m) => m.monthKey === monthKey && m.isClosed)) {
-            return 'Month is closed. Closed months are read-only to preserve financial records.';
+            return 'This month is closed. Reopen it to make changes.';
           }
           firstPayment = {
             id: newId('cpay'),
@@ -782,7 +782,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (rec.linkedDebtId) {
             const existingDebt = dataRef.current.debts.find((d) => d.id === rec.linkedDebtId);
             if (existingDebt && existingDebt.currency !== rec.currency) {
-              return `Currency mismatch: bill currency (${rec.currency}) does not match debt currency (${existingDebt.currency})`;
+              return `The bill is in ${rec.currency} but its debt is in ${existingDebt.currency}. Use the same currency.`;
             }
           } else {
             newDebt = newBillDebt(rec);
@@ -811,7 +811,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (linkedDebtId) {
           const debt = dataRef.current.debts.find((d) => d.id === linkedDebtId);
           if (debt && debt.currency !== updated.currency) {
-            return `Currency mismatch: bill currency (${updated.currency}) does not match linked debt currency (${debt.currency})`;
+            return `The bill is in ${updated.currency} but its debt is in ${debt.currency}. Use the same currency.`;
           }
         }
 
@@ -902,7 +902,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addCyclePayment: async (p) => {
         const d = dataRef.current;
         if (d.cycleMonths?.some((m) => m.monthKey === p.monthKey && m.isClosed)) {
-          return 'Month is closed. Closed months are read-only to preserve financial records.';
+          return 'This month is closed. Reopen it to make changes.';
         }
         const rec: CyclePayment = {
           ...p,
@@ -929,14 +929,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const p = dataRef.current.cyclePayments?.find((x) => x.id === paymentId);
         if (!p) return 'Payment record not found';
         if (dataRef.current.cycleMonths?.some((m) => m.monthKey === p.monthKey && m.isClosed)) {
-          return 'Month is closed. Closed months are read-only to preserve financial records.';
+          return 'This month is closed. Reopen it to make changes.';
         }
         return mutate((curr) => moveCyclePaymentToTrash(curr, paymentId), 'Payment moved to Trash', true);
       },
       addCycleIncome: async (inc) => {
         const d = dataRef.current;
         if (d.cycleMonths?.some((m) => m.monthKey === inc.monthKey && m.isClosed)) {
-          return 'Month is closed. Closed months are read-only to preserve financial records.';
+          return 'This month is closed. Reopen it to make changes.';
         }
         const rec: CycleIncome = {
           ...inc,
@@ -953,7 +953,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteCycleIncome: async (id) => {
         const inc = dataRef.current.cycleIncomes?.find((x) => x.id === id);
         if (inc && dataRef.current.cycleMonths?.some((m) => m.monthKey === inc.monthKey && m.isClosed)) {
-          return 'Month is closed. Closed months are read-only to preserve financial records.';
+          return 'This month is closed. Reopen it to make changes.';
         }
         return mutate((curr) => {
           const income = (curr.cycleIncomes ?? []).find((x) => x.id === id);
@@ -1100,30 +1100,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const current = dataRef.current;
         const payload = item.data as Record<string, unknown>;
         if (item.itemType === 'wallet_entry' && typeof payload.walletId === 'string' && !current.wallets.some((x) => x.id === payload.walletId)) {
-          return 'Cannot restore this wallet entry because its wallet is missing. Restore the wallet first.';
+          return 'Restore the wallet first; this entry belongs to it.';
         }
         if (item.itemType === 'wallet_transfer') {
           if (typeof payload.fromWalletId === 'string' && !current.wallets.some((x) => x.id === payload.fromWalletId)) {
-            return 'Cannot restore this transfer because its source wallet is missing. Restore the wallet first.';
+            return 'Restore the source wallet first; this transfer belongs to it.';
           }
           if (typeof payload.toWalletId === 'string' && !current.wallets.some((x) => x.id === payload.toWalletId)) {
-            return 'Cannot restore this transfer because its destination wallet is missing. Restore the wallet first.';
+            return 'Restore the destination wallet first; this transfer belongs to it.';
           }
         }
         if (item.itemType === 'mess_member' && typeof payload.groupId === 'string' && !current.messGroups.some((x) => x.id === payload.groupId)) {
-          return 'Cannot restore this member because its mess group is missing. Restore the group first.';
+          return 'Restore the mess group first; this member belongs to it.';
         }
         if (['mess_meal', 'mess_expense'].includes(item.itemType) && typeof payload.groupId === 'string' && !current.messGroups.some((x) => x.id === payload.groupId)) {
-          return 'Cannot restore this mess record because its group is missing. Restore the group first.';
+          return 'Restore the group first; this mess record belongs to it.';
         }
         if (item.itemType === 'mess_meal' && typeof payload.memberId === 'string' && !current.messMembers.some((x) => x.id === payload.memberId)) {
-          return 'Cannot restore this meal because its member is missing. Restore the member first.';
+          return 'Restore the member first; this meal belongs to them.';
         }
         if (item.itemType === 'mess_expense' && typeof payload.payerMemberId === 'string' && !current.messMembers.some((x) => x.id === payload.payerMemberId)) {
-          return 'Cannot restore this mess expense because its payer is missing. Restore the member first.';
+          return 'Restore the paying member first; this mess expense needs them.';
         }
         if (item.itemType === 'daily_expense' && typeof payload.sheetId === 'string' && !current.dailyExpenseSheets.some((x) => x.id === payload.sheetId)) {
-          return 'Cannot restore this daily expense because its sheet is missing. Restore the sheet first.';
+          return 'Restore the sheet first; this daily expense belongs to it.';
         }
         if (item.itemType === 'cycle_payment') {
           const blocked = cyclePaymentRestoreBlocker(current, item);

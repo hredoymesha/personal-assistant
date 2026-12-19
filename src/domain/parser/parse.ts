@@ -36,7 +36,7 @@ export interface CommandDraft {
 export type ParseResult = { ok: true; draft: CommandDraft } | { ok: false; error: string; original: string };
 
 export const MAX_COMMAND_LENGTH = 500;
-export const DATE_QUESTION = 'What date? I only fill it in when it is stated.';
+export const DATE_QUESTION = 'Which date?';
 export const SUPPORTED_HELP = 'Try "I spent 120 taka on transport yesterday", "Remind me to pay the bill tomorrow" or "Add a task to buy groceries".';
 
 const L = LETTER;
@@ -196,7 +196,7 @@ function extractTime(st: Scan, kind: CommandKind | null): { time: string | null;
   }
   for (const m of takeAll(st, isExpense ? EXPENSE_HOUR_TAY_RE : HOUR_TAY_RE)) {
     const h = Number(m[2]), mm = Number(m[3] ?? 0);
-    if (!m[1]) { found.push({ q: `"${m[0].trim()}" needs a time of day, such as সকাল / বিকাল / রাত or am/pm, so I don't guess.`, choices: /(?:টা|ta)$/iu.test(m[0].trim().normalize('NFC')) ? [] : bothHalves(h, mm) }); continue; }
+    if (!m[1]) { found.push({ q: `"${m[0].trim()}" needs সকাল / বিকাল / রাত or am/pm.`, choices: /(?:টা|ta)$/iu.test(m[0].trim().normalize('NFC')) ? [] : bothHalves(h, mm) }); continue; }
     const hh = periodHour(h, periodOf(m[1]));
     found.push(hh === null ? { q: `"${m[0].trim()}" doesn't look like a valid time for that part of the day.` } : hhmm(hh, mm));
   }
@@ -284,7 +284,7 @@ function categoryFrom(title: string): { category: string | null; question?: stri
   const hits = CATEGORY_RES.filter(([, re]) => re.test(title)).map(([c]) => c);
   if (hits.length === 1) return { category: hits[0] };
   if (hits.length > 1) return { category: null, question: `"${title}" could be ${hits.join(' or ')} - pick a category.` };
-  return { category: null, question: 'Which category is this? I only fill it in when it is clear.' };
+  return { category: null, question: 'Which category?' };
 }
 
 // ---------- main ----------
@@ -299,7 +299,7 @@ const TODAY_NOTE = 'No date was said, so today is used. Change it if needed.';
 const REMIND_WHEN = 'When should I remind you?';
 /** Only the plain "which day?" question; "kal" or midnight questions stay. */
 const dayOpen = (d: CommandDraft) => !d.date && (d.questions.date === DATE_QUESTION || d.questions.date === REMIND_WHEN);
-const KIND_QUESTION = 'No word like "spent", "task" or "remind" was found, so I don\'t guess. What should I create?';
+const KIND_QUESTION = 'Expense, task or reminder? No word like "spent", "task" or "remind" was found.';
 const NOT_TITLE_RES = [rxAll(REMINDER_WORDS, true), rxAll(EXPENSE_WORDS, true), rxAll(TASK_WORDS, true), rxAll(FILLER_WORDS)];
 
 /** What one part of a longer sentence takes over from the parts around it. */
@@ -332,7 +332,7 @@ export function readCommand(input: string, today: string, customCurrencies: read
 
   let priced = false;
   if (!candidates.length) {
-    if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `I didn't recognise that as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
+    if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `Not understood as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
     // "চা বিস্কুট ৪০ টাকা": a price on its own is money spent
     const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) || UNFINISHED_RE.test(text) ? null : extractAmount({ rest: text }, customCurrencies);
     // "রিকশায় ৫০০ না না ৬০০ টাকা" is a price even while it asks which one
@@ -370,7 +370,7 @@ export function readCommand(input: string, today: string, customCurrencies: read
   if (dateOut.bareKal) {
     if (kind === 'task' || kind === 'reminder') {
       date = addDays(today, 1);
-      assumptions.push('"কাল / kal" means both yesterday and tomorrow in Bangla. I read it as tomorrow because tasks and reminders are for the future - change it if you meant otherwise.');
+      assumptions.push('"কাল" can mean yesterday or tomorrow. Tomorrow is used for tasks and reminders. Change it if needed.');
     } else questions.date = '"কাল / kal" can mean yesterday or tomorrow - pick the date.';
   }
   if (dateOut.question) questions.date = dateOut.question;

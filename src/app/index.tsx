@@ -169,7 +169,7 @@ export default function Home() {
       <CommandEntry />
 
       {isEmpty ? (
-        <EmptyState title="Nothing here yet" hint="Add your first task or expense, or load a small labelled sample to look around."
+        <EmptyState title="Nothing here yet" hint="Add a task or expense, or load sample data to look around."
           action={<Button kind="secondary" label="Load sample data" onPress={loadSample} />} />
       ) : null}
 
@@ -253,7 +253,7 @@ export default function Home() {
         <EmergencySOSRow />
         <FoldRow last title="Your data stays on this device">
           <Text style={[typography.secondary, { color: c.sub }]}>
-            Personal Assistant has no accounts, no servers and no analytics. Nothing is uploaded unless you turn on Google Drive backup, which is encrypted and goes only to your own Google Drive.
+            No accounts, no servers, no analytics. Nothing is uploaded unless you turn on Google Drive backup, which is encrypted and goes only to your own Drive.
           </Text>
         </FoldRow>
       </Card>

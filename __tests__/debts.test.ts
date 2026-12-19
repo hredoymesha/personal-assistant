@@ -81,11 +81,11 @@ describe('oldest-first debt payments', () => {
 
     expect(applyDebtPayment(dated, 'first', 501)).toMatchObject({
       ok: false,
-      error: expect.stringContaining('exceeds the open principal'),
+      error: expect.stringContaining('more than what is still open'),
     });
     expect(applyDebtPayment([legacy], 'legacy', 101)).toMatchObject({
       ok: false,
-      error: expect.stringContaining('exceeds the open principal'),
+      error: expect.stringContaining('more than what is still open'),
     });
     expect(dated.map((item) => item.paidMinor)).toEqual([0, 0]);
   });

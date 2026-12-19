@@ -189,7 +189,7 @@ export class Repository {
   async save(data: AppData, expectedRaw?: string | null): Promise<string> {
     const currentRaw = await this.store.getItem(DATA_KEY);
     if (expectedRaw !== undefined && currentRaw !== expectedRaw) {
-      throw new Error('Data changed in another tab or app window. Reload before saving again.');
+      throw new Error('Changed in another tab. Reload before saving again.');
     }
 
     let stored = new Set<string>();

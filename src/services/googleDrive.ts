@@ -150,7 +150,7 @@ function handleHttpError(status: number, responseText: string): never {
 
   if (status === 401) {
     throw new DriveError(
-      'Google authorization has expired. Please reconnect Google Drive.',
+      'Google Drive sign-in expired. Connect it again.',
       'auth_expired',
       401,
     );
@@ -158,7 +158,7 @@ function handleHttpError(status: number, responseText: string): never {
 
   if (reason === 'storageQuotaExceeded') {
     throw new DriveError(
-      'Google Drive storage quota exceeded. Free up space in your Google Account.',
+      'Your Google Drive is full. Free up space and try again.',
       'quota_exceeded',
       status,
     );
@@ -170,7 +170,7 @@ function handleHttpError(status: number, responseText: string): never {
       responseText.toLowerCase().includes('storage')
     ) {
       throw new DriveError(
-        message || 'Google Drive storage quota exceeded. Free up space in your Google Account.',
+        message || 'Your Google Drive is full. Free up space and try again.',
         'quota_exceeded',
         status,
       );
@@ -188,7 +188,7 @@ function handleHttpError(status: number, responseText: string): never {
     status === 429
   ) {
     throw new DriveError(
-      message || 'Google Drive request limit reached. Please wait a moment before retrying.',
+      message || 'Google Drive is busy. Wait a moment and try again.',
       'rate_limited',
       status,
     );
@@ -204,7 +204,7 @@ function handleHttpError(status: number, responseText: string): never {
 
   if (status >= 500 && status < 600) {
     throw new DriveError(
-      message || `Google Drive server error (HTTP ${status}). Please try again later.`,
+      message || `Google Drive is not answering (${status}). Try again later.`,
       'server_error',
       status,
     );
@@ -503,7 +503,7 @@ export async function downloadBackupFile(
     const computed = await backupSha256Hex(content);
     if (computed.toLowerCase() !== targetSha256.toLowerCase()) {
       throw new DriveError(
-        'Backup file integrity verification failed (SHA-256 mismatch). File may be corrupted or tampered.',
+        'This backup file is damaged or was changed, so it was not restored.',
         'corrupt_file',
       );
     }

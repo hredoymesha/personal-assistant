@@ -54,7 +54,7 @@ export function syncBillDebt(debts: Debt[], before: CycleBill, after: CycleBill)
       bill: { ...bill, linkedDebtId: null },
       debts,
       // Paying it back is not undone by an edit, so the debt is left for the user to settle or delete.
-      note: linked ? `The debt to ${linked.person} stays in Debts. Delete it there if it is no longer owed.` : null,
+      note: linked ? `The debt to ${linked.person} stays in Debts; delete it there if no longer owed.` : null,
     };
   }
   if (!linked) {

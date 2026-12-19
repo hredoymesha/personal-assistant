@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { isInsideCache, MAX_PICKED_RECEIPT_BYTES, PICKED_TOO_BIG } from './files';
 
-export const CAMERA_DENIED = 'Camera access is off for Personal Assistant. Allow it in your phone settings, or use Attach receipt to pick a saved photo.';
+export const CAMERA_DENIED = 'The camera is off for this app. Allow it in phone settings, or use Attach receipt.';
 
 function photoName(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');

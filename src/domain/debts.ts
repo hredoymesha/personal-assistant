@@ -34,7 +34,7 @@ export function applyDebtPayment(debts: Debt[], selectedDebtId: string, amountMi
     throw error;
   }
   if (amountMinor > openMinor) {
-    return { ok: false, error: 'Payment exceeds the open principal available for this person, debt type, and currency.' };
+    return { ok: false, error: 'That is more than what is still open with this person in this currency.' };
   }
 
   let remaining = amountMinor;
@@ -110,15 +110,15 @@ export function buildDebtReminderText(options: DebtReminderOptions): string {
 
   if (direction === 'owed_to_me') {
     if (lang === 'bn') {
-      return `শুভেচ্ছা ${trimmedPerson}, Personal Assistant রেকর্ড অনুযায়ী আপনার কাছে ${formattedAmount} বাকি রয়েছে। সুবিধাজনক সময়ে পরিশোধের অনুরোধ জানাচ্ছি।`;
+      return `শুভেচ্ছা ${trimmedPerson}, আপনার কাছে ${formattedAmount} বাকি আছে। সুবিধামতো সময়ে দিয়ে দিলে ভালো হয়।`;
     }
-    return `Greetings ${trimmedPerson}, according to Personal Assistant records, there is an outstanding balance of ${formattedAmount} owed to me. Please settle when convenient.`;
+    return `Hi ${trimmedPerson}, a reminder that ${formattedAmount} is still due to me. Please pay when you can.`;
   }
 
   // direction === 'i_owe'
   if (lang === 'bn') {
-    return `শুভেচ্ছা ${trimmedPerson}, Personal Assistant রেকর্ড অনুযায়ী আপনার ${formattedAmount} আমার পরিশোধ করা বাকি রয়েছে। সুবিধাজনক সময়ে এটি সমন্বয় করার অনুরোধ জানাচ্ছি।`;
+    return `শুভেচ্ছা ${trimmedPerson}, আপনার ${formattedAmount} আমার দেওয়া বাকি আছে। কবে মেটাতে পারি জানাবেন।`;
   }
-  return `Greetings ${trimmedPerson}, according to Personal Assistant records, I have an outstanding balance of ${formattedAmount} to pay you. Please let me know when we can settle this.`;
+  return `Hi ${trimmedPerson}, I still owe you ${formattedAmount}. Let me know when we can settle it.`;
 }
 

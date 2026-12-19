@@ -17,7 +17,7 @@ describe('screen text', () => {
 
   it('shows one example in the Quick command help', () => {
     const source = readFileSync(join(__dirname, '..', 'src', 'ui', 'CommandEntry.tsx'), 'utf8');
-    expect(source).toContain('for example &quot;I spent 120 taka on transport&quot;. It is read on this device');
+    expect(source).toContain('e.g. &quot;I spent 120 taka on transport&quot;. Nothing is saved until you confirm.');
     expect(source.match(/A local command parser/g)).toBeNull();
   });
 });

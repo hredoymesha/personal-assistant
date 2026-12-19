@@ -127,7 +127,7 @@ function MonthExportCard({ monthKey }: { monthKey: string }) {
     <Card>
       <SectionTitle>{`Export ${monthKey}`}</SectionTitle>
       <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-        Bills, payments and income for this month. Receipts are listed by date with their amounts; the Excel file and the PDF include the photos.
+        Bills, payments and income for this month. Excel and PDF include receipt photos.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button size="compact" label="Export CSV" style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('csv')} disabled={busy} />
@@ -397,7 +397,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     if (parsed > remainingMinor) {
       setPayError(remainingMinor === 0
         ? 'Nothing is left to pay on this bill this month.'
-        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due.${canChangeMonth(bill) ? ' If the bill really was higher this month, tap More and use "Change this month" first.' : ''}`);
+        : `That is more than the ${displayMoney(remainingMinor, bill.currency)} still due.${canChangeMonth(bill) ? ' If this month\'s bill was higher, use More > "Change this month" first.' : ''}`);
       return;
     }
 
@@ -459,7 +459,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>{editingBill ? 'Edit Recurring Bill' : 'Add Recurring Bill'}</Text>
       {editingBill ? (
         <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
-          Changes update the recurring bill. Use &quot;Change this month&quot; when only one month should be different.
+          This changes every month. For one month only, use &quot;Change this month&quot;.
         </Text>
       ) : monthKey < today.slice(0, 7) ? (
         <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
@@ -479,7 +479,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       ) : (
         <View style={{ marginBottom: 12 }}>
           <Text style={[typography.caption, { color: c.sub, marginBottom: 4 }]}>
-            Group: <Text style={{ fontStyle: 'italic' }}>No custom groups created yet. Bill will have no group - create one in &apos;Groups&apos;.</Text>
+            Group: <Text style={{ fontStyle: 'italic' }}>none yet. Create one in Groups.</Text>
           </Text>
         </View>
       )}
@@ -517,7 +517,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       {paidBy !== 'self' ? (
         <View style={{ gap: 8, marginTop: 4, padding: 8, backgroundColor: c.card, borderRadius: 6, borderWidth: 1, borderColor: c.border }}>
           <Text style={{ color: c.sub, fontSize: 12 }}>
-            ℹ️ When paid by an external party, this bill is counted as paid in monthly cash-flow and a linked liability entry is recorded in Debts.
+            ℹ️ When someone else pays, the bill counts as paid and what you owe them is added to Debts.
           </Text>
           <Field
             label="Payer / lender name"
@@ -584,10 +584,10 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         Delete Bill Linked to Debt
       </Text>
       <Text style={{ color: c.text, fontSize: 13, marginBottom: 8 }}>
-        Bill &quot;{debtDeleteBill.name}&quot; was paid externally by &quot;{debtDeleteBill.payerName || debtDeleteBill.paidBy}&quot; and has a linked debt record of {formatMoney(debtDeleteBill.expectedAmountMinor, debtDeleteBill.currency)}.
+        {debtDeleteBill.payerName || debtDeleteBill.paidBy} paid &quot;{debtDeleteBill.name}&quot;, so you owe them {formatMoney(debtDeleteBill.expectedAmountMinor, debtDeleteBill.currency)} in Debts.
       </Text>
       <Text style={{ color: c.sub, fontSize: 12, marginBottom: 12 }}>
-        Would you like to keep the debt record or delete both the bill and the debt?
+        Keep that debt, or delete it with the bill?
       </Text>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Button
@@ -650,9 +650,9 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
       <View style={{ backgroundColor: c.card, borderColor: c.border, borderWidth: 1, borderRadius: 8, padding: compact ? 12 : 10 }}>
         <Text style={[typography.caption, { color: c.sub, lineHeight: 19, textAlign: 'left' }]}>
-          <Text style={[typography.caption, { color: c.text, fontWeight: '700' }]}>Reminders:</Text> <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>DUE</Text> badges appear 3 days before a bill, and <Text style={[typography.caption, { color: c.danger, fontWeight: '700' }]}>OVERDUE</Text> badges appear after the due date. {remindersUseSystemNotifications
-            ? 'For a phone notification before a bill is due, turn on Reminders in Settings.'
-            : 'Turn on Reminders in Settings to see due bills at the top of Home. The phone app can also send notifications.'}
+          <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>DUE</Text>: 3 days before. <Text style={[typography.caption, { color: c.danger, fontWeight: '700' }]}>OVERDUE</Text>: after the due date. {remindersUseSystemNotifications
+            ? 'Notifications: Settings > Reminders.'
+            : 'Show them on Home: Settings > Reminders.'}
         </Text>
       </View>
 
@@ -660,7 +660,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         <Card style={{ borderColor: c.primary, borderWidth: 1 }}>
           <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Custom bill groups</Text>
           <Text style={[typography.caption, { color: c.sub, marginBottom: 10 }]}>
-            Create and organize categories. Bills may also stay ungrouped.
+            Group your bills. A bill can also have no group.
           </Text>
 
           <View style={{ flexDirection: compact ? 'column' : 'row', gap: 8, alignItems: compact ? 'stretch' : 'center', marginBottom: 10 }}>
@@ -905,7 +905,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                 <Text style={[typography.caption, { color: linkedDebt ? c.sub : c.danger }]}>
                                   {linkedDebt
                                     ? `${formatMoney(linkedDebt.paidMinor, linkedDebt.currency)} repaid of ${formatMoney(linkedDebt.amountMinor, linkedDebt.currency)}, in the Debts list`
-                                    : 'No linked debt in the Debts list. Edit the bill and save it to add one.'}
+                                    : 'No debt for this in Debts. Edit and save the bill to add it.'}
                                 </Text>
                               </View>
                             ) : null}
@@ -1197,7 +1197,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
       ) : null}
 
       {incomes.length === 0 ? (
-        <EmptyState title="No income recorded" hint="Add your salary or other money you expect this month to see how much is safe to spend." />
+        <EmptyState title="No income recorded" hint="Add this month's income to see how much is safe to spend." />
       ) : (
         incomes.map((inc) => (
           <Card key={inc.id}>
@@ -1239,7 +1239,7 @@ function HistorySection({ monthKey, userId, isClosed }: { monthKey: string; user
       <SectionTitle>{`Payment history · ${monthKey}`}</SectionTitle>
 
       {payments.length === 0 ? (
-        <EmptyState title="No payments made yet" hint="When you mark bills as paid or partially paid, audit logs will appear here." />
+        <EmptyState title="No payments made yet" hint="Payments you record will show here." />
       ) : (
         payments.map((p) => {
           const b = billMap.get(p.billId);
@@ -1301,7 +1301,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
       <Card style={{ backgroundColor: c.card, borderColor: summary.safeToSpendMinor >= 0 ? c.primary : c.danger, borderWidth: 2 }}>
         {summaryCurrency === null ? (
           <Text style={[typography.caption, { color: c.danger, marginBottom: 6 }]}>
-            Mixed currencies cannot be added into one month total. Review bills and income separately.
+            Different currencies can&apos;t be added into one total. See bills and income separately.
           </Text>
         ) : null}
         <Text style={[typography.secondary, { color: c.sub, fontWeight: '600' }]}>
@@ -1322,7 +1322,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
         </Text>
         <Text style={[typography.caption, { color: c.sub, marginTop: 4 }]}>
           {summary.safeToSpendMinor >= 0
-            ? "Income minus all of this month's bills: the ones you paid, the unpaid ones, and the ones someone else paid that you owe back."
+            ? "Income minus all of this month's bills, paid or not, including ones you owe someone for."
             : 'Recorded income is lower than the total due this month.'}
         </Text>
       </Card>
@@ -1390,8 +1390,8 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
         <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Month status</Text>
         <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
           {summary.isClosed
-            ? 'Locked. Bills, payments, income, and overrides are read-only.'
-            : 'Lock a completed month to prevent accidental edits or double payments.'}
+            ? 'Locked. Nothing in this month can be changed.'
+            : 'Lock a finished month so nothing changes by mistake.'}
         </Text>
         <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
           Only someone using this device can lock or reopen a month.

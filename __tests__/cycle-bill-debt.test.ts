@@ -73,7 +73,7 @@ describe('syncBillDebt', () => {
     expect(result.debts).toBe(debts);
     expect(result.bill.linkedDebtId).toBeNull();
     expect('repayStatus' in result.bill).toBe(false);
-    expect(result.note).toBe('The debt to Karim stays in Debts. Delete it there if it is no longer owed.');
+    expect(result.note).toBe('The debt to Karim stays in Debts; delete it there if no longer owed.');
   });
 
   test('a self-paid bill with no debt stays as it is', () => {

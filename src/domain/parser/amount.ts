@@ -238,7 +238,7 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
     return {
       amountText: '', currency: shared, choices: bothWays(corrected ? choices.reverse() : choices),
       question: written.length
-        ? `More than one amount was found (${found}). Pick the one to save.`
+        ? (all.length === 2 ? `Two amounts were found (${found}). Pick one.` : `More than one amount was found (${found}). Pick the one to save.`)
         : `More than one number was found (${found}). Pick the amount to save.`,
     };
   }

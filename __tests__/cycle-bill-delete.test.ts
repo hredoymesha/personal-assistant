@@ -77,7 +77,7 @@ describe('deleting a Cycle bill', () => {
       ...deleted,
       cycleMonths: [...deleted.cycleMonths!, { id: 'm', userId: 'default_user', monthKey, isClosed: true }],
     };
-    expect(cycleBillRestoreBlocker(closed, item)).toContain(`Reopen ${monthKey}`);
+    expect(cycleBillRestoreBlocker(closed, item)).toContain(`${monthKey} is closed. Reopen it`);
   });
 
   it('deletes the linked debt too when asked, and restores only after the debt is back', () => {
@@ -85,7 +85,7 @@ describe('deleting a Cycle bill', () => {
     if (!result.ok) throw new Error(result.error);
     expect(result.data.debts.some((debt) => debt.id === 'sample_d2')).toBe(false);
     const billItem = result.data.trash.find((t) => t.itemType === 'cycle_bill')!;
-    expect(cycleBillRestoreBlocker(result.data, billItem)).toContain('Restore the debt first');
+    expect(cycleBillRestoreBlocker(result.data, billItem)).toContain('Restore the linked debt first');
   });
 
   it('keeps the linked debt when only the bill is deleted', () => {

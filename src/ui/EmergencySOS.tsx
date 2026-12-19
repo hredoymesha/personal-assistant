@@ -59,7 +59,7 @@ export function EmergencySOSButton() {
       accessibilityLabel={`Call ${number}`}
       onPress={() => Platform.OS === 'web'
         ? confirmAction('Emergency SOS', `Open your phone app to call ${number}?`, `Call ${number}`, () => { void callEmergencyServices(number); })
-        : Alert.alert('Emergency SOS', `Call ${number}, or send your location to someone you choose. ${number} does not receive your location from this app.`, [
+        : Alert.alert('Emergency SOS', `Call ${number}, or send your location to someone you choose. ${number} does not get your location from this app.`, [
           { text: 'Cancel', style: 'cancel' },
           { text: `Call ${number}`, onPress: () => { void callEmergencyServices(number); } },
           { text: 'Send my location to someone', onPress: () => { void shareCurrentLocation(); } },
@@ -83,7 +83,7 @@ function EmergencySOSContent() {
   return (
     <View style={{ gap: 12 }}>
       <Text style={[typography.secondary, { color: c.sub }]}>
-        Call {number} to reach emergency services. &quot;Send my location to someone&quot; opens the share menu so you can send a map link to a person you choose, for example family. {number} does not receive it, and the app does not save it.
+        Call {number} for emergency services. &quot;Send my location to someone&quot; lets you share a map link with a person you choose. {number} does not get it, and the app does not save it.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button kind="danger" label={`Call ${number}`} onPress={() => { void callEmergencyServices(number); }} />

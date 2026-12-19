@@ -103,7 +103,7 @@ export default function ContactsSync() {
         if (isMountedRef.current) {
           setMessage({
             tone: 'danger',
-            text: 'Contacts permission was not granted. The existing local cache was kept unchanged.',
+            text: 'Contacts permission was not given. Saved contacts were not changed.',
           });
         }
         return;
@@ -198,7 +198,7 @@ export default function ContactsSync() {
           });
           setMessage({
             tone: 'danger',
-            text: 'The local contacts cache changed while reviewing. Candidates were revalidated against latest data. Please review the updated plan before confirming.',
+            text: 'Your saved contacts changed meanwhile. The list was updated; check it again before importing.',
           });
         }
         return;
@@ -232,7 +232,7 @@ export default function ContactsSync() {
         setCandidateFilter('');
         setMessage({
           tone: 'info',
-          text: `Import complete: added ${addedCount} new, updated ${updatedCount} existing.${skippedConflictCount ? ` Skipped ${skippedConflictCount} conflicting contacts to protect existing records.` : ''} Total cached contacts: ${merged.length}. Unselected records were preserved.`,
+          text: `Added ${addedCount}, updated ${updatedCount}${skippedConflictCount ? `, skipped ${skippedConflictCount} that did not match` : ''}. ${merged.length} contacts saved.`,
         });
       }
     } catch (err) {
@@ -286,15 +286,14 @@ export default function ContactsSync() {
       {Platform.OS === 'web' ? (
         <Card>
           <Text style={[typography.body, { color: c.sub }]}>
-            The phone address book is available only in the mobile app (iOS and Android). Contacts restored from a backup can be viewed, searched, and managed here. They do not sync between devices automatically.
+            Phone contacts can only be read in the phone app. Contacts from a restored backup show here; they do not sync by themselves.
           </Text>
         </Card>
       ) : (
         <Card>
           <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>
-            Refresh reads names, phone numbers, emails and photos from your phone&apos;s contacts. Your
-            phone asks for permission the first time. Contacts stay on this phone, and they are read
-            only when you tap the button.
+            Refresh reads names, numbers, emails and photos from your contacts, only when you tap it.
+            They stay on this phone.
           </Text>
           {!stagedPlan ? (
             <Button
@@ -467,7 +466,7 @@ export default function ContactsSync() {
                 setCandidateFilter('');
                 setMessage({
                   tone: 'info',
-                  text: 'Import review cancelled. Existing cached contacts were preserved.',
+                  text: 'Import cancelled. Saved contacts were not changed.',
                 });
               }}
             />
@@ -527,7 +526,7 @@ export default function ContactsSync() {
                       ? { tone: 'danger', text: `Could not clear cached contacts: ${error}` }
                       : {
                           tone: 'info',
-                          text: "Personal Assistant's local contact cache was cleared. Phone contacts were not changed.",
+                          text: "Saved contacts cleared. Your phone's contacts were not changed.",
                         },
                   );
                 }}
