@@ -5,7 +5,7 @@ import * as Linking from 'expo-linking';
 import { buildDebtReminderText, normalizeWhatsAppNumber, whatsAppNumberProblem, whatsappLink } from '../domain/debts';
 import { formatMoney } from '../domain/money';
 import type { Debt, SyncedContact } from '../domain/types';
-import { Button, Card, Field, SectionTitle } from './components';
+import { Button, Card, Field, pressedOnWeb, SectionTitle } from './components';
 import { radius, space, type as typography, useTheme } from './theme';
 
 export interface DebtReminderModalProps {
@@ -154,6 +154,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
                         key={`${mc.id}-${idx}`}
                         accessibilityRole="button"
                         accessibilityState={{ selected: phone === p }}
+                        {...pressedOnWeb(phone === p)}
                         onPress={() => setPhone(p)}
                         style={[styles.chip, { backgroundColor: phone === p ? c.primary : c.chip }]}>
                         <Text style={{ color: phone === p ? c.onPrimary : c.text, fontSize: 12 }}>
@@ -172,6 +173,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: lang === 'bn' }}
+                  {...pressedOnWeb(lang === 'bn')}
                   onPress={() => {
                     setLang('bn');
                     setEditedText(null);
@@ -182,6 +184,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: lang === 'en' }}
+                  {...pressedOnWeb(lang === 'en')}
                   onPress={() => {
                     setLang('en');
                     setEditedText(null);

@@ -301,6 +301,9 @@ export function Field({ label, error, inline, ...p }: TextInputProps & { label: 
   );
 }
 
+// react-native-web drops accessibilityState.selected, so on the web a picked chip sounds like any other button.
+export const pressedOnWeb = (on: boolean) => (Platform.OS === 'web' ? { 'aria-pressed': on } : {});
+
 export function Chips<T extends string>({
   options,
   value,
@@ -326,6 +329,7 @@ export function Chips<T extends string>({
               key={o}
               accessibilityRole="button"
               accessibilityState={{ selected: sel }}
+              {...pressedOnWeb(sel)}
               onPress={() => onChange(o)}
               hitSlop={2}
               style={({ pressed }) => [
