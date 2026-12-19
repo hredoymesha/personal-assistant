@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { normalizeDigits } from '../domain/money';
 import { CalendarPicker } from './CalendarPicker';
 import { Button, Field } from './components';
 
@@ -14,7 +15,7 @@ export function DateField({ label = 'Date - YYYY-MM-DD', value, onChange, today,
   const [open, setOpen] = useState(false);
   return (
     <View>
-      <Field label={label} value={value} onChangeText={onChange} maxLength={10} placeholder={today} error={error} />
+      <Field label={label} value={value} onChangeText={(text) => onChange(normalizeDigits(text))} maxLength={10} placeholder={today} error={error} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -6, marginBottom: 12 }}>
         <Button size="compact" kind="secondary" label={open ? 'Hide calendar' : 'Pick on calendar'} onPress={() => setOpen((v) => !v)} />
         <Button size="compact" kind="secondary" label="Today" onPress={() => { onChange(today); setOpen(false); }} />

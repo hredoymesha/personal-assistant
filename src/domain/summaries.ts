@@ -28,8 +28,16 @@ export function upcomingTasks(tasks: Task[], today: string, days = 7): Task[] {
     .sort((a, b) => (a.dueDate! + (a.dueTime ?? '')).localeCompare(b.dueDate! + (b.dueTime ?? '')));
 }
 
+// newId() puts Date.now() in base 36 (8 characters) right after the prefix. Sample and older ids give ''.
+const addedAt = (id: string) => /_([0-9a-z]{8})[0-9a-z]+$/.exec(id)?.[1] ?? '';
+
+/** Latest date first; on the same day the one added last comes first, also after an Undo or a Trash restore. */
+export function newestFirst(expenses: Expense[]): Expense[] {
+  return [...expenses].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.id).localeCompare(addedAt(a.id)));
+}
+
 export function recentExpenses(expenses: Expense[], n = 5): Expense[] {
-  return [...expenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, n);
+  return newestFirst(expenses).slice(0, n);
 }
 
 /** Regular expenses plus mess expenses paid from one of the user's wallets. */

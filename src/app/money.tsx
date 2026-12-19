@@ -3,7 +3,7 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { addMonths, isValidDateStr } from '../domain/dates';
 import { decimalsFor, formatMoney, parseMoney, toDecimalString } from '../domain/money';
-import { categoryTotals, goalProgress, monthTotals, netDebt, trackedExpensesForTotals } from '../domain/summaries';
+import { categoryTotals, goalProgress, monthTotals, netDebt, newestFirst, trackedExpensesForTotals } from '../domain/summaries';
 import type { Debt, DebtDirection } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
@@ -52,13 +52,14 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
   const [date, setDate] = useState(initial.date);
   const [error, setError] = useState<string | null>(null);
   const [ackSig, setAckSig] = useState<string | null>(null);
+  const [dupError, setDupError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
   async function save() {
     if (savingRef.current) return;
     const minor = parseMoney(amount, currency);
-    if (minor === null || minor === 0) return setError(`Enter an amount greater than 0 with at most ${decimalsFor(currency)} decimals, e.g. 250 or 250.50.`);
+    if (minor === null || minor === 0) return setError(decimalsFor(currency) ? `Enter an amount greater than 0 with at most ${decimalsFor(currency)} decimals, e.g. 250 or 250.50.` : 'Enter a whole amount greater than 0, e.g. 250.');
     if (!isValidDateStr(date)) return setError('Date must be a real date like 2026-10-10.');
     // Same rule as Quick command. An older expense already dated ahead can still be edited.
     if (date > today && date !== initial.date) return setError('An expense cannot be dated in the future.');
@@ -68,7 +69,8 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
     const dup = findDuplicateExpense(data.expenses.filter((e) => e.id !== editingId), candidate);
     if (dup && ackSig !== sig) {
       setAckSig(sig);
-      return setError(`Same as an existing expense (${formatMoney(dup.amountMinor, dup.currency)}, ${dup.category}, ${dup.date}). Press "${editingId ? 'Save anyway' : 'Add anyway'}" to keep both.`);
+      setError(null);
+      return setDupError(`Same as an existing expense (${formatMoney(dup.amountMinor, dup.currency)}, ${dup.category}, ${dup.date}). Press "${editingId ? 'Save anyway' : 'Add anyway'}" to keep both.`);
     }
     savingRef.current = true;
     setSaving(true);
@@ -91,6 +93,8 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
 
   const liveSig = JSON.stringify({ amountMinor: parseMoney(amount, currency), currency, category, note: note.trim(), date, walletId });
   const currencyWallets = data.wallets.filter((wallet) => wallet.currency === currency);
+  // The duplicate warning only stands while the form still matches the expense it warned about.
+  const shownError = error ?? (ackSig === liveSig ? dupError : null);
   const saveLabel = saving ? 'Saving…' : ackSig === liveSig ? (editingId ? 'Save anyway' : 'Add anyway') : (editingId ? 'Save changes' : 'Save expense');
   return (
     <>
@@ -108,7 +112,7 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
       <Chips label="Category" options={categoryOptions(category)} value={category} onChange={setCategory} />
       <Field label="Note - optional" value={note} onChangeText={setNote} maxLength={500} />
       <DateField value={date} onChange={setDate} today={today} />
-      {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
+      {shownError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{shownError}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button label={saveLabel} disabled={saving} onPress={save} style={{ flex: 1 }} />
         <Button kind="secondary" label="Cancel" disabled={saving} onPress={onDone} style={{ flex: 1 }} />
@@ -167,12 +171,13 @@ function Expenses() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [paging, setPaging] = useState(() => firstPage(''));
 
-  const sorted = [...data.expenses].sort((a, b) => b.date.localeCompare(a.date));
+  const sorted = newestFirst(data.expenses);
   const page = pageOf(sorted, limitFor(paging, ''), 'expense');
   const trackedExpenses = trackedExpensesForTotals(data);
   const month = Object.entries(monthTotals(trackedExpenses, today));
   const monthItems = trackedExpenses.filter((e) => e.date.startsWith(today.slice(0, 7)));
   const breakdown = categoryTotals(monthItems, cur);
+  const includesMess = monthItems.length > data.expenses.filter((e) => e.date.startsWith(today.slice(0, 7))).length;
 
   return (
     <>
@@ -180,7 +185,7 @@ function Expenses() {
         <Text style={[typography.secondary, { color: c.sub }]}>This month - {monthItems.length} {monthItems.length === 1 ? 'expense' : 'expenses'}</Text>
         {month.length ? month.map(([k, v]) => <Text key={k} style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(v, k)}</Text>) : <Text style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(0, cur)}</Text>}
         {breakdown.map((b) => <Text key={b.category} style={[typography.body, { color: c.sub }]}>{b.category}: {formatMoney(b.total, cur)}</Text>)}
-        <Text style={[typography.caption, { color: c.sub, marginTop: 6 }]}>Includes mess expenses paid from your wallets; details are in the Mess section.</Text>
+        {includesMess ? <Text style={[typography.caption, { color: c.sub, marginTop: 6 }]}>Includes mess expenses paid from your wallets; details are in the Mess section.</Text> : null}
       </Card>
       {open ? (
         <Card>

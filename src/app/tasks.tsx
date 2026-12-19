@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { addDays, dayOf, isValidDateStr, parseTimeInput, withDay } from '../domain/dates';
+import { normalizeDigits } from '../domain/money';
 import { countOf } from '../domain/plural';
 import { firstPage, limitFor, pageOf, showMore, withKey } from '../domain/paging';
 import { repeatDayOptions, repeatDayUnsure } from '../domain/recurrence';
@@ -135,7 +136,7 @@ export default function Tasks() {
         <Card>
           <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} />
           <Field label="Notes - optional" value={notes} onChangeText={setNotes} multiline maxLength={2000} />
-          <Field label="Due date - YYYY-MM-DD, optional" value={dueDate} onChangeText={changeDueDate} keyboardType="numbers-and-punctuation" maxLength={10} />
+          <Field label="Due date - YYYY-MM-DD, optional" value={dueDate} onChangeText={(text) => changeDueDate(normalizeDigits(text))} keyboardType="numbers-and-punctuation" maxLength={10} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             <Button kind="secondary" label="Today" onPress={() => changeDueDate(today)} />
             <Button kind="secondary" label="Tomorrow" onPress={() => changeDueDate(addDays(today, 1))} />
