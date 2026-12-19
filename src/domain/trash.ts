@@ -4,6 +4,7 @@ import type {
   Wallet, WalletEntry, WalletTransfer, DailyExpenseField, DailyExpenseSheet,
 } from './types';
 import { newId } from './ids';
+import { formatMoney } from './money';
 
 export type TrashValidationResult = { ok: true; value: TrashRecord } | { ok: false; error: string };
 
@@ -42,6 +43,13 @@ export function validateTrashRecord(value: unknown): TrashValidationResult {
       | MessGroup | MessMember | MessMeal | MessExpense | DailyExpenseField | DailyExpenseSheet
       | DailyExpenseEntry | CycleGroup | CycleBill | CycleIncome | CyclePayment,
   });
+}
+
+/** The name Settings shows. An expense is saved under its category, so its amount is added from the saved record. */
+export function trashTitle(item: TrashRecord): string {
+  const expense = item.data as Partial<Expense>;
+  if (item.itemType !== 'expense' || !Number.isSafeInteger(expense.amountMinor) || typeof expense.currency !== 'string') return item.title;
+  return `${formatMoney(expense.amountMinor as number, expense.currency)} · ${item.title}`;
 }
 
 export function createTrashRecord(

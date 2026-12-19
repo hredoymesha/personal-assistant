@@ -1,4 +1,4 @@
-import { createTrashRecord, daysRemainingInTrash, isTrashExpired, purgeExpiredTrash, validateTrashRecord } from '../src/domain/trash';
+import { createTrashRecord, daysRemainingInTrash, isTrashExpired, purgeExpiredTrash, trashTitle, validateTrashRecord } from '../src/domain/trash';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -16,6 +16,15 @@ describe('trash lifecycle helpers', () => {
     expect(daysRemainingInTrash(recent.deletedAt, now)).toBe(14);
     expect(isTrashExpired(expired.deletedAt, now)).toBe(true);
     expect(purgeExpiredTrash([recent, expired], now)).toEqual([recent]);
+  });
+
+  it('shows the amount of a deleted expense next to its category', () => {
+    const expense = createTrashRecord('expense', { id: 'exp-1', amountMinor: 20000, currency: 'BDT', category: 'Food' }, 'exp-1', 'Food', '2026-12-20');
+    const yen = createTrashRecord('expense', { id: 'exp-2', amountMinor: 1500, currency: 'JPY', category: 'Food' }, 'exp-2', 'Food');
+    const odd = createTrashRecord('expense', { id: 'exp-3', amountMinor: 'x', currency: 'BDT' }, 'exp-3', 'Food');
+    const task = createTrashRecord('task', { id: 'task-1', amountMinor: 5 }, 'task-1', 'Buy milk');
+    expect([expense, yen, odd, task].map(trashTitle)).toEqual(['৳200.00 · Food', '¥1,500 · Food', 'Food', 'Buy milk']);
+    expect(expense.title).toBe('Food');
   });
 
   it('rejects malformed records', () => {

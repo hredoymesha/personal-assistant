@@ -32,7 +32,7 @@ import { EmergencyNumberSettings } from '../ui/EmergencySOS';
 import { ReminderSettingsCard } from '../ui/Reminders';
 import { type as typography, useTheme } from '../ui/theme';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
-import { daysRemainingInTrash } from '../domain/trash';
+import { daysRemainingInTrash, trashTitle } from '../domain/trash';
 import { countOf } from '../domain/plural';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 
@@ -596,7 +596,7 @@ export default function Settings() {
             {trashErrorText ? <View style={{ marginBottom: 10 }}><Banner tone="danger" text={trashErrorText} /></View> : null}
             {data.trash.map((item) => (
               <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 10, gap: 6 }}>
-                <Text style={[typography.cardTitle, { color: c.text }]}>{item.title}</Text>
+                <Text style={[typography.cardTitle, { color: c.text }]}>{trashTitle(item)}</Text>
                 <Text style={[typography.caption, { color: c.sub }]}>
                   {TRASH_TYPE_LABELS[item.itemType]} · {daysRemainingInTrash(item.deletedAt)} days remaining
                 </Text>
@@ -605,14 +605,14 @@ export default function Settings() {
                     kind="secondary"
                     size="compact"
                     label="Restore"
-                    accessibilityLabel={`Restore ${item.title}`}
+                    accessibilityLabel={`Restore ${trashTitle(item)}`}
                     onPress={() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); }}
                     style={{ flex: 1 }}
                   />
                   <ConfirmButton
                     size="compact"
                     label="Delete permanently"
-                    accessibilityLabel={`Delete ${item.title} forever`}
+                    accessibilityLabel={`Delete ${trashTitle(item)} forever`}
                     confirmLabel="Tap again to delete forever"
                     onConfirm={() => { void app.deleteTrashItem(item.id); }}
                     style={{ flex: 1 }}

@@ -67,7 +67,7 @@ describe('Screen reader names on list buttons', () => {
     ['src/ui/Wallets.tsx', ['`Edit ${movement.text}', '`Delete ${movement.text}', 'Delete wallet ${wallet.name}']],
     ['src/ui/DailyExpenseSheet.tsx', ['Edit entry', 'Delete entry', 'Remove column']],
     ['src/ui/ReceiptAttachments.tsx', ['Remove receipt']],
-    ['src/app/settings.tsx', ['`Restore ${item.title}', 'forever`']],
+    ['src/app/settings.tsx', ['`Restore ${trashTitle(item)}', 'forever`']],
   ])('%s', (file, labels) => {
     const text = source(file);
     for (const label of labels) expect(text).toContain(label);
