@@ -192,6 +192,5 @@ export const COUNTED_ITEM_WORDS: Record<string, string[]> = {
   Shopping: ['dress', 'ড্রেস', 'জুতা', 'শাড়ি', 'পাঞ্জাবি'],
   Education: ['pen', 'pens', 'notebook', 'কলম', 'খাতা'],
 };
-/** "bazar" is groceries or general shopping, so it is deliberately listed in both so it stays ambiguous. */
+/** "bazar" can be any shopping, but it is mostly food, so it is Food. */
 EXPENSE_CATEGORY_WORDS.Food.push('bazar', 'বাজার');
-EXPENSE_CATEGORY_WORDS.Shopping.push('bazar', 'বাজার');

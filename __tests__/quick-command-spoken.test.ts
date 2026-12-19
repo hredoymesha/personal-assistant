@@ -191,8 +191,8 @@ describe('amounts in words', () => {
     expect(parse('Add a task to buy two hundred bricks').title).toBe('Buy two hundred bricks');
   });
 
-  it('takes the amount said after "no"', () => {
-    expect(parse('spent fifty, no sixty taka on tea today')).toMatchObject({ amountText: '60', currency: 'BDT', amountChoices: [] });
+  it('asks which amount after "no", the later one first', () => {
+    expect(parse('spent fifty, no sixty taka on tea today')).toMatchObject({ amountText: '', amountChoices: [{ amountText: '60', currency: 'BDT' }, { amountText: '50', currency: 'BDT' }] });
   });
 
   it('reads a price as an expense, but asks about a bill still to pay', () => {

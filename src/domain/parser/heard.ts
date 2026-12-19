@@ -9,7 +9,7 @@ const MAX_AMOUNTS = 3;
 const MAX_GUESSES = 9;
 /** Speech services write "$500 taka" for "five hundred taka", "নানা ৬০০" for "না না, ৬০০", and "৪ :০০" for a time. */
 const DOLLAR_BY_TAKA_RE = /\$\s*(?=\d[\d,.]*\s*(?:taka|tk)(?![a-z]))/gi;
-const JOINED_NO_RE = new RegExp(`(?<=(?:[\\d০-৯]|টাকা).*\\s)নানা(?=\\s+(?:[\\d০-৯]|${WORD}))`, 'gu');
+const JOINED_NO_RE = new RegExp(`(?<=(?:[\\d০-৯]|টাকা).*\\s)নানা,?(?=\\s+(?:[\\d০-৯]|${WORD}))`, 'gu');
 const LOOSE_COLON_RE = /(?<=[\d০-৯])\s+:(?=[\d০-৯]{2})/g;
 /** "seventy taka" can come back as "17 taco". */
 const HEARD_TAKA_RE = /(?<=\d\s*)(?:tacos?|talk of|talker|tucker|takka)(?![a-z])/gi;

@@ -71,8 +71,11 @@ describe('several entries in one sentence', () => {
     expect(brief('বাসে চল্লিশ আর দুপুরে দুইশো টাকা খরচ')).toEqual(['expense | বাসে | BDT 40 | 2026-12-16', 'expense | দুপুরে | BDT 200 | 2026-12-16']);
   });
 
-  it('takes the corrected amount of one entry', () => {
-    expect(brief('lunch 150 taka, sorry 160 taka')).toEqual(['expense | Lunch | BDT 160 | 2026-12-16']);
+  it('asks which amount of one entry was meant after a correction', () => {
+    const drafts = read('lunch 150 taka, sorry 160 taka');
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({ kind: 'expense', title: 'Lunch', amountText: '' });
+    expect(drafts[0].amountChoices.map((x) => x.amountText)).toEqual(['160', '150']);
   });
 
   it('splits an unclear list once the user says it is an expense', () => {

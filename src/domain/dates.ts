@@ -12,6 +12,9 @@ export function toLocalStamp(d: Date): string {
   return `${toDateStr(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** "HH:MM" on the phone's clock. */
+export const timeNow = () => toLocalStamp(new Date()).slice(11);
+
 /** A stored UTC timestamp shown on the phone's clock. */
 export function localStampOf(iso: string): string {
   const d = new Date(iso);

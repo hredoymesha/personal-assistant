@@ -1,4 +1,5 @@
 import { readHeard } from '../src/domain/parser/heard';
+import { fillDay } from '../src/domain/parser/parse';
 import { parseCommands } from '../src/domain/parser/split';
 
 const TODAY = '2026-12-16'; // a Wednesday
@@ -58,7 +59,7 @@ describe('everyday sentences', () => {
 
   it('does not keep an amount that was taken back', () => {
     expect(read('taxi five hundred, no wait, four fifty taka')[0]).toMatchObject({ amountText: '', amountChoices: [] });
-    expect(read('taxi 500, no wait, 450 taka')[0]).toMatchObject({ amountText: '450', currency: 'BDT' });
+    expect(read('taxi 500, no wait, 450 taka')[0].amountChoices.map((x) => x.amountText)).toEqual(['450', '500']);
     expect(read('spent 500 taka on lunch, no receipt')[0]).toMatchObject({ amountText: '500', currency: 'BDT' });
   });
 
@@ -74,7 +75,7 @@ describe('everyday sentences', () => {
 describe('amounts in words before আর', () => {
   it.each([
     ['দুপুরে তিনশো আর রাতে সাড়ে চারশো টাকা খরচ', ['expense | BDT 300 | 2026-12-16', 'expense | BDT 450 | 2026-12-16']],
-    ['ওষুধে পাঁচশো আর বাজারে এক হাজার টাকা খরচ', ['expense | BDT 500 | 2026-12-16 | Health', 'expense | BDT 1000 | 2026-12-16']],
+    ['ওষুধে পাঁচশো আর বাজারে এক হাজার টাকা খরচ', ['expense | BDT 500 | 2026-12-16 | Health', 'expense | BDT 1000 | 2026-12-16 | Food']],
     ['বাসে তিনশো আর রিকশায় পঞ্চাশ টাকা খরচ', ['expense | BDT 300 | 2026-12-16 | Transport', 'expense | BDT 50 | 2026-12-16 | Transport']],
   ])('%s', (s, want) => expect(brief(s)).toEqual(want));
 });
@@ -101,5 +102,53 @@ describe('more words the service mishears', () => {
 
   it('leaves শোয়া alone when no number follows', () => {
     expect(readHeard(['শোয়া ঘুমানো'], TODAY).text).toBe('শোয়া ঘুমানো');
+  });
+});
+
+describe('the day the card fills in', () => {
+  const one = (s: string) => read(s)[0];
+
+  it.each([['20:00', '2026-12-16', 'today'], ['22:30', '2026-12-17', 'tomorrow'], ['22:00', '2026-12-17', 'tomorrow']])('a reminder at 22:00 said at %s is for %s', (now, date, word) => {
+    const d = fillDay(one('রাত দশটায় আব্বুকে ফোন করার কথা মনে করিয়ে দিও'), TODAY, now);
+    expect(d).toMatchObject({ kind: 'reminder', date, time: '22:00' });
+    expect(d.questions.date).toBeUndefined();
+    expect(d.assumptions.join(' ')).toContain(word);
+  });
+
+  it('leaves a reminder without a time, and one with an unclear day, to the user', () => {
+    expect(fillDay(one('remind me to call mom'), TODAY, '09:00').date).toBeNull();
+    expect(fillDay(one('kal 9 pm e mone koriye dio meeting'), TODAY, '09:00').date).toBe('2026-12-17');
+    expect(fillDay(one('remind me to sleep at midnight'), TODAY, '09:00').date).toBe('2026-12-17'); // the next midnight
+  });
+
+  it('uses today once Expense is picked for a card that asked what to create', () => {
+    const asked = one('আব্বু পনেরোশো টাকা পাঠাইছে');
+    expect(asked.date).toBeNull();
+    const d = fillDay({ ...asked, kind: 'expense', questions: { ...asked.questions, kind: undefined } }, TODAY, '09:00');
+    expect(d.date).toBe(TODAY);
+    expect(d.questions.date).toBeUndefined();
+  });
+
+  it('uses the next 22:00 once Reminder is picked', () => {
+    const asked = one('আব্বু পনেরোশো টাকা পাঠাইছে');
+    const d = fillDay({ ...asked, kind: 'reminder', time: '22:00', questions: { ...asked.questions, kind: undefined } }, TODAY, '23:00');
+    expect(d.date).toBe('2026-12-17');
+  });
+
+  it('does not touch a task', () => {
+    expect(fillDay(one('add a task to clean the fan'), TODAY, '09:00').date).toBeNull();
+  });
+});
+
+describe('a correction between two amounts', () => {
+  const one = (s: string) => read(s)[0];
+
+  it('asks which one, the later first, and still sees the price as an expense', () => {
+    expect(one('রিকশায় ৫০০ না না ৬০০ টাকা')).toMatchObject({ kind: 'expense', category: 'Transport', amountText: '' });
+    expect(one('রিকশায় ৫০০ না না ৬০০ টাকা').amountChoices.map((x) => x.amountText)).toEqual(['600', '500']);
+  });
+
+  it('still asks what a plain list of two prices is', () => {
+    expect(one('Rahim 500 taka, Karim 300 taka today').kind).toBeNull();
   });
 });

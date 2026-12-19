@@ -55,6 +55,7 @@ describe('amounts with hundred, thousand and lakh', () => {
 
 describe('more than one possible amount', () => {
   it.each([
+    ['spent 500 tk on food today, sorry 600', ['600', '500']],
     ['আজ বাজারে ৫০০ টাকা খরচ, না ৬০০', ['600', '500']],
     ['spent 200 to 300 taka on food today', ['200', '300']],
     ['aj 2-3 hajar taka khoroch', ['2000', '3000']],
@@ -70,10 +71,6 @@ describe('more than one possible amount', () => {
     expect(offered(s)).toEqual(choices);
     expect(d.amountText).toBe('');
     expect(checkDraft(d, TODAY).action).toBeNull();
-  });
-
-  it('takes the amount after a correction and says which one', () => {
-    expect(parse('spent 500 tk on food today, sorry 600')).toMatchObject({ amountText: '600', currency: 'BDT', assumptions: ['You corrected 500 tk to 600.'] });
   });
 
   it('keeps the currency, so one choice completes the draft', () => {

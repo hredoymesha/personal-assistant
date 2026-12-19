@@ -232,9 +232,6 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
     return { amountText: '', currency: shared, question: `"${left}" with ${all[0].raw} can be read two ways. Pick the right one.`, choices: bothWays([half, all[0].amountText].map((amountText) => ({ amountText, currency: shared }))) };
   }
   if (left) return { amountText: '', currency: shared, question: `Part of the amount is in words ("${left}"). Enter it in digits.`, choices: [] };
-  if (all.length === 2 && all[1].currency && !dollarSign && TAKE_BACK_RE.test(rest.slice(all[0].at, all[1].at))) {
-    return { amountText: all[1].amountText, currency: all[1].currency, choices: [], note: `You corrected ${all[0].raw} to ${all[1].raw}.` };
-  }
   if (all.length > 1) {
     const choices = offer([...maybe, ...(spaced ? [spaced.replace(/ /g, '')] : [])]);
     const found = all.map((x) => x.raw).join(', ');

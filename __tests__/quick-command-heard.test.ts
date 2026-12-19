@@ -54,8 +54,7 @@ describe('spoken quick command', () => {
   it('hears "নানা ৬০০" as a correction', () => {
     const { drafts } = heard('আজ খাবারে ৫০০ টাকা খরচ নানা ৬০০ টাকা');
     expect(drafts).toHaveLength(1);
-    expect(drafts[0]).toMatchObject({ amountText: '600', currency: 'BDT' });
-    expect(drafts[0].assumptions).toContain('You corrected 500 টাকা to 600 টাকা.');
+    expect(drafts[0].amountChoices.map((x) => x.amountText)).toEqual(['600', '500']);
     expect(heard('আজ নানাকে নিয়ে খাবারে ৬০০ টাকা খরচ').text).toContain('নানাকে');
   });
 
@@ -209,7 +208,8 @@ describe('words the service mishears', () => {
   });
 
   it('hears নানা as a correction before number words, but not as grandfather', () => {
-    expect(heard('আজ খাবারে ৫০০ টাকা খরচ নানা ছয়শ টাকা').only.amountText).toBe('600');
+    expect(heard('আজ খাবারে ৫০০ টাকা খরচ নানা ছয়শ টাকা').only.amountChoices.map((x) => x.amountText)).toEqual(['600', '500']);
+    expect(heard('খরচ হয়েছে ৪০০ নানা, ৫০০ টাকা').only.amountChoices.map((x) => x.amountText)).toEqual(['500', '400']);
     expect(heard('আজ আমার নানা এক হাজার টাকা খরচ করেছে').only.amountText).toBe('1000');
   });
 

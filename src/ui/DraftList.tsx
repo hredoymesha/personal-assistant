@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from './Text';
-import { addDays } from '../domain/dates';
+import { addDays, timeNow } from '../domain/dates';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { CURRENCY_QUESTION, type AmountChoice } from '../domain/parser/amount';
 import { checkDraft, type CommandAction } from '../domain/parser/draft';
-import { DATE_QUESTION, type CommandDraft, type DraftField } from '../domain/parser/parse';
+import { DATE_QUESTION, fillDay, type CommandDraft, type DraftField } from '../domain/parser/parse';
 import { countOf } from '../domain/plural';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
@@ -35,7 +35,11 @@ export function DraftList({ drafts, onDone, onCancel }: { drafts: CommandDraft[]
   const noun = kinds.size === 1 && items[0].draft.kind ? items[0].draft.kind : 'item';
 
   const change = (id: number, patch: Partial<CommandDraft>, field?: DraftField) =>
-    setItems((list) => list.map((x) => (x.id === id ? { ...x, draft: changeDraft(x.draft, patch, field) } : x)));
+    setItems((list) => list.map((x) => {
+      if (x.id !== id) return x;
+      const draft = changeDraft(x.draft, patch, field);
+      return { ...x, draft: patch.kind ? fillDay(draft, today, timeNow()) : draft };
+    }));
 
   /** The same day or currency goes to the other expenses that were left open in the same way. */
   function answer(id: number, field: 'date' | 'currency', apply: (d: CommandDraft) => CommandDraft) {

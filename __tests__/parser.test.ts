@@ -121,9 +121,10 @@ describe('never invents missing financial details', () => {
   });
   it('asks for a category when it is unclear or unknown', () => {
     expect(checkDraft(parse('I spent 120 taka on stuff yesterday'), TODAY).issues.category).toBeDefined();
-    const bazar = parse('spent ৳250 on bazar yesterday');
-    expect(bazar.category).toBeNull();
-    expect(bazar.questions.category).toMatch(/Food or Shopping/);
+    expect(parse('spent ৳250 on bazar yesterday').category).toBe('Food');
+    const gift = parse('spent ৳3000 on a shirt gift yesterday');
+    expect(gift.category).toBeNull();
+    expect(gift.questions.category).toMatch(/Shopping or Family/);
   });
   it('asks for an amount when only a category is given', () => {
     expect(checkDraft(parse('I spent money on lunch yesterday'), TODAY).issues.amount).toBeDefined();

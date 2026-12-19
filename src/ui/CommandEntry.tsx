@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Text } from './Text';
+import { timeNow } from '../domain/dates';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { checkDraft } from '../domain/parser/draft';
 import { readParts } from '../domain/parser/heard';
-import { SUPPORTED_HELP, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
+import { SUPPORTED_HELP, fillDay, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
 import { parseCommands, type SplitResult } from '../domain/parser/split';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Field } from './components';
@@ -49,8 +50,9 @@ export function CommandEntry() {
     setSeveral(null);
     if (!r.ok) { setRejected(r.error); return; }
     setRejected(null);
-    if (r.drafts.length > 1) { setSeveral({ key: ++reviews.current, drafts: r.drafts }); return; }
-    const [only] = r.drafts;
+    const drafts = r.drafts.map((d) => fillDay(d, today, timeNow()));
+    if (drafts.length > 1) { setSeveral({ key: ++reviews.current, drafts }); return; }
+    const [only] = drafts;
     parsed.current = only;
     setDraft(only);
     setEditing(needsEditor(only, today, customCurrencies));
@@ -64,7 +66,7 @@ export function CommandEntry() {
 
   function acceptKind(kind: CommandKind) {
     if (!draft) return;
-    const next = { ...draft, kind, questions: { ...draft.questions, kind: undefined } };
+    const next = fillDay({ ...draft, kind, questions: { ...draft.questions, kind: undefined } }, today, timeNow());
     setDraft(next);
     setEditing(needsEditor(next, today, customCurrencies));
   }
@@ -72,9 +74,9 @@ export function CommandEntry() {
   function edit(patch: Partial<CommandDraft>, field?: DraftField) {
     if (patch.kind === 'expense' && draft && !draft.kind && draft === parsed.current) {
       const r = parseCommands(draft.original, today, customCurrencies, 'expense');
-      if (r.ok && r.drafts.length > 1) { setDraft(null); setSeveral({ key: ++reviews.current, drafts: r.drafts }); return; }
+      if (r.ok && r.drafts.length > 1) { setDraft(null); setSeveral({ key: ++reviews.current, drafts: r.drafts.map((d) => fillDay(d, today, timeNow())) }); return; }
     }
-    setDraft((d) => d && changeDraft(d, patch, field));
+    setDraft((d) => d && (patch.kind ? fillDay(changeDraft(d, patch, field), today, timeNow()) : changeDraft(d, patch, field)));
   }
 
   function cancel() { setDraft(null); setSeveral(null); setRejected(null); setEditing(false); setSaveError(null); }

@@ -4,7 +4,7 @@ import { extractAmount, type AmountChoice, type AmountOut } from './amount';
 import { kindDoubt } from './doubt';
 import {
   COUNTED_ITEM_WORDS, DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
-  LETTER, NOUN_ENDING, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS, STILL_TO_PAY_WORDS, TASK_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
+  LETTER, NOUN_ENDING, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS, STILL_TO_PAY_WORDS, TAKE_BACK_WORDS, TASK_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
 } from './lexicon';
 import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
@@ -289,13 +289,16 @@ function categoryFrom(title: string): { category: string | null; question?: stri
 
 // ---------- main ----------
 const KIND_RES = { reminder: rx(REMINDER_WORDS, true), expense: rx(EXPENSE_WORDS, true), task: rx(TASK_WORDS, true) };
-const STILL_TO_PAY_RE = rx(STILL_TO_PAY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS);
+const STILL_TO_PAY_RE = rx(STILL_TO_PAY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS), TAKE_BACK_RE = rx(TAKE_BACK_WORDS);
 /** "বিল ১৫০০ টাকা দিতে" lost its last word (হবে) to the speech service: not money spent yet. */
 const UNFINISHED_RE = new RegExp(`(?<![${L}])(?:দিতে|করতে|কিনতে|dite|korte|kinte)\\s*$`.normalize('NFC'), 'iu');
 /** "সুমনের কাছ থেকে" can be heard as "কাজ থেকে": a bare কাজ next to a price is not clearly a task. */
 const LOOSE_TASK_RE = rx(['কাজ', 'kaaj', 'kaj'], true), TASK_NAME_RE = rx(TASK_WORDS.filter((w) => !['কাজ', 'kaaj', 'kaj'].includes(w)), true);
 export const PRICE_NOTE = 'Read as an expense because a price was said.';
 const TODAY_NOTE = 'No date was said, so today is used. Change it if needed.';
+const REMIND_WHEN = 'When should I remind you?';
+/** Only the plain "which day?" question; "kal" or midnight questions stay. */
+const dayOpen = (d: CommandDraft) => !d.date && (d.questions.date === DATE_QUESTION || d.questions.date === REMIND_WHEN);
 const KIND_QUESTION = 'No word like "spent", "task" or "remind" was found, so I don\'t guess. What should I create?';
 const NOT_TITLE_RES = [rxAll(REMINDER_WORDS, true), rxAll(EXPENSE_WORDS, true), rxAll(TASK_WORDS, true), rxAll(FILLER_WORDS)];
 
@@ -332,7 +335,8 @@ export function readCommand(input: string, today: string, customCurrencies: read
     if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `I didn't recognise that as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
     // "চা বিস্কুট ৪০ টাকা": a price on its own is money spent
     const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) || UNFINISHED_RE.test(text) ? null : extractAmount({ rest: text }, customCurrencies);
-    priced = !!price?.amountText && !!price.currency;
+    // "রিকশায় ৫০০ না না ৬০০ টাকা" is a price even while it asks which one
+    priced = !!price?.currency && (!!price.amountText || (price.choices.length === 2 && TAKE_BACK_RE.test(text)));
     candidates = priced ? ['expense'] : ['expense', 'task'];
     if (priced) kind = 'expense';
     else questions.kind = KIND_QUESTION;
@@ -390,7 +394,7 @@ export function readCommand(input: string, today: string, customCurrencies: read
   }
   if (priced && kind === 'expense') assumptions.unshift(PRICE_NOTE);
   if (!title) questions.title = kind === 'expense' ? undefined : 'What is the task or reminder about?';
-  if (!date && !questions.date) questions.date = kind === 'reminder' ? 'When should I remind you?' : kind === 'task' ? undefined : DATE_QUESTION;
+  if (!date && !questions.date) questions.date = kind === 'reminder' ? REMIND_WHEN : kind === 'task' ? undefined : DATE_QUESTION;
 
   const draft: CommandDraft = {
     original: input, kind, candidates, title,
@@ -403,7 +407,19 @@ export function readCommand(input: string, today: string, customCurrencies: read
 
 /** Money is mostly noted the day it is spent, so an expense without a date is for today. */
 export function spentToday(d: CommandDraft, today: string): CommandDraft {
-  if (d.kind !== 'expense' || d.date || d.questions.date !== DATE_QUESTION) return d;
+  if (d.kind !== 'expense' || !dayOpen(d)) return d;
   const { date: _asked, ...questions } = d.questions;
   return { ...d, date: today, questions, assumptions: [...d.assumptions, TODAY_NOTE] };
 }
+
+/** "রাত দশটায় মনে করিয়ে দিও": the next time the clock shows 22:00. `now` is "HH:MM". */
+export function nextTime(d: CommandDraft, today: string, now: string): CommandDraft {
+  if (d.kind !== 'reminder' || !d.time || !dayOpen(d)) return d;
+  const { date: _asked, ...questions } = d.questions;
+  const later = d.time > now;
+  const note = `No day was said, so ${later ? 'today' : 'tomorrow'} is used because ${d.time} is ${later ? 'still ahead' : 'already past'}. Change it if needed.`;
+  return { ...d, date: later ? today : addDays(today, 1), questions, assumptions: [...d.assumptions, note] };
+}
+
+/** The dates the card fills in by itself, also after the kind is picked on the card. */
+export const fillDay = (d: CommandDraft, today: string, now: string) => nextTime(spentToday(d, today), today, now);
