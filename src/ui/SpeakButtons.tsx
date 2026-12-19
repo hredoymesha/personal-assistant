@@ -6,7 +6,11 @@ import { Text } from './Text';
 import { Banner, Button } from './components';
 import { useTheme } from './theme';
 
-const LANGUAGES = [{ code: 'en-IN', label: 'English' }, { code: 'bn-BD', label: 'বাংলা' }];
+/** Words the speech service should expect. Only Android 13 and later use them; browsers ignore them. */
+const LANGUAGES = [
+  { code: 'en-IN', label: 'English', hints: ['taka', 'task', 'add task', 'add a task', 'to do', 'remind me', 'spent', 'rickshaw', 'CNG'] },
+  { code: 'bn-BD', label: 'বাংলা', hints: ['টাকা', 'টাস্ক', 'টাস্ক যোগ করো', 'খরচ', 'মনে করিয়ে দিও', 'রিকশা'] },
+];
 type Language = (typeof LANGUAGES)[number];
 
 const isWeb = Platform.OS === 'web';
@@ -139,13 +143,13 @@ export function SpeakButtons({ onHeard }: { onHeard: (parts: string[][]) => void
     return loudest.current < QUIET_DB ? NO_SOUND : NO_WORDS;
   }
 
-  function listen({ code }: Language): boolean {
+  function listen({ code, hints }: Language): boolean {
     session.current = parts.current.length;
     latest.current = null;
     lastWords.current = Date.now();
     try {
       Speech.start({
-        lang: code, interimResults: true, maxAlternatives: 5,
+        lang: code, interimResults: true, maxAlternatives: 5, contextualStrings: hints,
         androidRecognitionServicePackage: googleService(), androidIntentOptions: KEEP_LISTENING,
         volumeChangeEventOptions: { enabled: true, intervalMillis: 300 },
       });

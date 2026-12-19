@@ -17,7 +17,7 @@ const AMOUNT_ON = `(?:[৳$]\\s?\\d[\\d,.]*|\\d[\\d,.]*\\s*(?:${CURRENCY}))\\s+(
 /** Voice typing writes no commas, so a finished command also ends the part. */
 const DONE = '(?:করেছি|করছি|করলাম|হয়েছে|হইছে|হলো|korechi|korchi|korsi|korlam|hoyeche|hoise|hoyese|holo)';
 const COMMAND_END = `(?:খরচ|khoroch)(?:\\s+${DONE})?|(?:মনে\\s+করিয়ে|mone\\s+koriye)\\s+(?:দিও|দাও|দিন|dio|dao|din)`.normalize('NFC');
-const ADD_TASK = `(?:add|create?|make)\\s+(?:(?:a|an|another|one|new)\\s+)*(?:task|to-?do)(?![${L}])`;
+const ADD_TASK = `(?:add|create?|make)\\s+(?:(?:a|an|another|one|new)\\s+)*(?:task|to[\\s-]?do)(?![${L}])`;
 const CUT_RE = new RegExp(
   `\\s*(?:[;।\\n]|,(?!\\d)|(?<!\\d),|(?<=[\\p{L}\\p{M}]{3}|\\d|[ap]\\.?m)\\.(?=\\s+\\p{L})|(?<=\\s)[&+](?=\\s))+\\s*(?:${JOINER}\\s+)?|\\s+${JOINER}\\s+` +
   `|\\s+(?=${AMOUNT_ON}|remind\\s+me\\s|${ADD_TASK})|(?<=(?<![${L}])(?:${COMMAND_END}))\\s+(?!${DONE})`.normalize('NFC'), 'giu',
@@ -33,13 +33,14 @@ const EXPENSE_RE = rx(EXPENSE_WORDS, true), REMINDER_RE = rx(REMINDER_WORDS, tru
 const KIND_RE = rx([...EXPENSE_WORDS, ...REMINDER_WORDS, ...TASK_WORDS], true);
 /** "finish the task" is a title, "add a task to" is a command. */
 const NEW_TASK_RE = new RegExp(
-  `^\\s*(?:(?:please|pls|also|and|then|new|a|another|one)\\s+)*(?:task|to-?do)(?![${L}])|(?<![${L}])${ADD_TASK}|(?<![${L}])(?:টাস্ক|task|to-?do)\\s+(?:যোগ|যুক্ত|jog|add|koro|করো)(?![${L}])`, 'iu',
+  `^\\s*(?:(?:please|pls|also|and|then|new|a|another|one)\\s+)*(?:task|to[\\s-]?do)(?![${L}])|(?<![${L}])${ADD_TASK}|(?<![${L}])(?:টাস্ক|task|to[\\s-]?do)\\s+(?:যোগ|যুক্ত|jog|add|koro|করো)(?![${L}])`, 'iu',
 );
 const NOISE_RE = rxAll([...EXPENSE_WORDS, ...FILLER_WORDS, ...Object.values(DATE_WORDS).flat()]);
 const PERIOD_RE = rxAll([PERIOD_WORDS, ENGLISH_PERIOD_WORDS].flatMap((x) => Object.values(x).flat()));
 const VERBS_RE = rxAll([...REMINDER_WORDS, ...EXPENSE_WORDS], true);
 const CURRENCY_RE = new RegExp(`(?<![${L}])\\d*(?:${CURRENCY})(?![${L}])|[৳$€£]`, 'iu');
-const LOOSE_AMOUNT_RE = new RegExp(`(?<![${L}.,])\\d[\\d,]*(?:\\.\\d+)?\\s*(?:$|(?:on|for)(?![${L}]))`, 'iu');
+/** "দুপুরে তিনশো" is still "3 শো" here. */
+const LOOSE_AMOUNT_RE = new RegExp(`(?<![${L}.,])\\d[\\d,]*(?:\\.\\d+)?\\s*(?:(?:${words(SCALE_WORDS.flatMap(([, ws]) => ws))})(?:ের|র|ে)?\\s*)?(?:$|(?:on|for)(?![${L}]))`.normalize('NFC'), 'iu');
 const PAID_AMOUNT_RE = new RegExp(`(?<![${L}])(?:paid|spent|spend)\\s+\\d`, 'iu');
 
 /** `hard`: punctuation or a finished command stands in front of it, not just "and". */

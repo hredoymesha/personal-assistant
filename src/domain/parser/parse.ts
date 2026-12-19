@@ -47,7 +47,7 @@ const MINUTE_BODY = MINUTES.slice(1).reverse().join('|').replace(/ /g, '[\\s-]+'
 /** "eight pm", "seven thirty p.m.", "at eight tomorrow", but not "at five star hotel". */
 const HOUR_WORD_RE = new RegExp(
   `(?<![\\p{L}\\p{M}\\p{N}-])(at\\s+)?(?<!(?:${MINUTE_BODY}|${HOURS.join('|')}|oh)[\\s-]+)(${HOURS.join('|')})(?:[\\s-]+(${MINUTE_BODY}))?` +
-  `(?=(\\s*(?:[ap]\\.?\\s?m|o\\s?'?\\s?clock)(?![\\p{L}\\p{N}]))|\\s*(?:$|[.,]|(?:today|tonight|tomorrow|in\\s+the|every)(?![\\p{L}])))`, 'giu',
+  `(?=(\\s*(?:[ap]\\.?\\s?m|o\\s?'?\\s?clock)(?![\\p{L}\\p{N}]))|\\s*(?:$|[.,]|(?:today|tonight|tomorrow|in\\s+the|every)(?![\\p{L}]))|\\s+(?:to|for|about|and)\\s+(?!(?:${HOURS.join('|')})(?![\\p{L}])))`, 'giu',
 );
 /** "eight seventeen pm", "রাত আটটায়", "sokal dosh tay": a time, but not one that is read. */
 const WORD_TIME_RE = new RegExp(
@@ -57,11 +57,16 @@ const WORD_TIME_RE = new RegExp(
   'iu',
 );
 
+/** "সোয়া-৩০০", the way voice typing writes it. */
+const HALF_DASH_RE = new RegExp(`(${HALF_WORDS.flatMap(([, ws]) => ws).join('|')})-(?=\\d)`.normalize('NFC'), 'giu');
+
 function normalizeInput(s: string): string {
   return normalizeDigits(s.normalize('NFC'))
+    .replace(/(?<=\p{L})’(?=\p{L})/gu, "'") // don’t
     .replace(/[।!?;"“”‘’()]/g, ' ')
     // ".5" typed on a phone keypad means 0.5; "10.30" and "Rs.5" are left alone.
     .replace(/(^|\s|[৳$€£₹¥])\.(\d)/gu, '$10.$2')
+    .replace(HALF_DASH_RE, '$1 ')
     .replace(HOUR_WORD_RE, (m, at: string | undefined, h: string, min: string | undefined, half: string | undefined) => {
       if (!at && !half) return m;
       const minute = MINUTES.indexOf((min ?? '').toLowerCase().replace(/[\s-]+/, ' ')) * 5;
@@ -98,6 +103,8 @@ const SPLIT_TIME_RE = new RegExp(
   `|(?<![${L}])${PERIOD_BODY}\\s+[\\p{L}\\p{M}]+(?:টায়|tay)(?![${L}])`.normalize('NFC'),
   'iu',
 );
+/** "at eleven" that was not read: a reminder must not lose it without a word. */
+const AT_HOUR_WORD_RE = new RegExp(`(?<![${L}])at\\s+(?:${HOURS.join('|')})(?![${L}])`, 'iu');
 const MIDNIGHT_RE = new RegExp(`${alt(PERIOD_WORDS.night)}\\s*(?:12|baro|বারো)`, 'iu');
 const PERIOD_BY_WORD = new Map([PERIOD_WORDS, ENGLISH_PERIOD_WORDS].flatMap((list) =>
   (Object.entries(list) as [Period, string[]][]).flatMap(([p, ws]) => ws.map((w) => [w.normalize('NFC').toLowerCase(), p] as const))));
@@ -171,8 +178,10 @@ function extractTime(st: Scan, kind: CommandKind | null): { time: string | null;
     if (h < 1 || h > 12) found.push({ q: `"${m[0].trim()}" is not a valid 12-hour time.` });
     else found.push(hhmm((h % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0), mm));
   }
-  st.rest = st.rest.replace(PERIOD_FIRST_RE, (m, word, h, min) => clockIn(word, h, min, m));
-  st.rest = st.rest.replace(mayBeAmount ? PERIOD_LAST_BY_MONEY_RE : PERIOD_LAST_RE, (m, h, min, day, w1, w2) => `${clockIn(w1 ?? w2, h, min, m)}${day ?? ''} `);
+  // "this evening at 7" also says the day
+  const thisDay = (m: string) => (/(?<![\p{L}])this\s/iu.test(m) ? 'today ' : '');
+  st.rest = st.rest.replace(PERIOD_FIRST_RE, (m, word, h, min) => `${clockIn(word, h, min, m)}${thisDay(m)}`);
+  st.rest = st.rest.replace(mayBeAmount ? PERIOD_LAST_BY_MONEY_RE : PERIOD_LAST_RE, (m, h, min, day, w1, w2) => `${clockIn(w1 ?? w2, h, min, m)}${day ?? thisDay(m)} `);
   for (const m of takeAll(st, CLOCK_RE)) {
     const h = Number(m[1]), word = st.rest.match(ANY_PERIOD_RE)?.[0];
     // "at 8:00 to attend the evening class" does not say which 8 it is.
@@ -196,6 +205,8 @@ function extractTime(st: Scan, kind: CommandKind | null): { time: string | null;
     // Valid "at 10:30" / "at 10.30" were taken above, so minutes left here mean the time is impossible.
     found.push({ q: m[2] ? `"${m[0].trim()}" is not a real time. Use 24-hour time like 17:00, or add am or pm.` : `"${m[0].trim()}" is ambiguous. Add am or pm, or use 24-hour time like 17:00.`, choices: m[2] ? [] : bothHalves(Number(m[1])) });
   }
+  const unread = isExpense || found.length ? null : AT_HOUR_WORD_RE.exec(st.rest);
+  if (unread) found.push({ q: `"${unread[0].trim()}" - write the time in digits, like 20:30 or 8:30 pm.` });
   if (!found.length) return { time: null };
   const q = found.find((f): f is { q: string; choices?: string[] } => typeof f !== 'string');
   if (q) return { time: null, question: q.q, choices: found.length === 1 ? q.choices : [] };
@@ -279,6 +290,10 @@ function categoryFrom(title: string): { category: string | null; question?: stri
 // ---------- main ----------
 const KIND_RES = { reminder: rx(REMINDER_WORDS, true), expense: rx(EXPENSE_WORDS, true), task: rx(TASK_WORDS, true) };
 const STILL_TO_PAY_RE = rx(STILL_TO_PAY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS);
+/** "বিল ১৫০০ টাকা দিতে" lost its last word (হবে) to the speech service: not money spent yet. */
+const UNFINISHED_RE = new RegExp(`(?<![${L}])(?:দিতে|করতে|কিনতে|dite|korte|kinte)\\s*$`.normalize('NFC'), 'iu');
+/** "সুমনের কাছ থেকে" can be heard as "কাজ থেকে": a bare কাজ next to a price is not clearly a task. */
+const LOOSE_TASK_RE = rx(['কাজ', 'kaaj', 'kaj'], true), TASK_NAME_RE = rx(TASK_WORDS.filter((w) => !['কাজ', 'kaaj', 'kaj'].includes(w)), true);
 export const PRICE_NOTE = 'Read as an expense because a price was said.';
 const TODAY_NOTE = 'No date was said, so today is used. Change it if needed.';
 const KIND_QUESTION = 'No word like "spent", "task" or "remind" was found, so I don\'t guess. What should I create?';
@@ -316,13 +331,18 @@ export function readCommand(input: string, today: string, customCurrencies: read
   if (!candidates.length) {
     if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `I didn't recognise that as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
     // "চা বিস্কুট ৪০ টাকা": a price on its own is money spent
-    const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) ? null : extractAmount({ rest: text }, customCurrencies);
+    const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) || UNFINISHED_RE.test(text) ? null : extractAmount({ rest: text }, customCurrencies);
     priced = !!price?.amountText && !!price.currency;
     candidates = priced ? ['expense'] : ['expense', 'task'];
     if (priced) kind = 'expense';
     else questions.kind = KIND_QUESTION;
   } else if (candidates.length === 1) kind = candidates[0];
   else questions.kind = 'This mentions both an expense and a task/reminder. What should I create?';
+  if (kind === 'task' && LOOSE_TASK_RE.test(text) && !TASK_NAME_RE.test(text) && extractAmount({ rest: text }, customCurrencies).currency) {
+    kind = null;
+    candidates = ['task', 'expense'];
+    questions.kind = 'This has a price in it. Should it be a task or an expense?';
+  }
 
   const st: Scan = { rest: text };
   const timeOut = extractTime(st, kind);

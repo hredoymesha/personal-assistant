@@ -15,7 +15,13 @@ const LOOSE_COLON_RE = /(?<=[\d০-৯])\s+:(?=[\d০-৯]{2})/g;
 const HEARD_TAKA_RE = /(?<=\d\s*)(?:tacos?|talk of|talker|tucker|takka)(?![a-z])/gi;
 const TEEN_RE = /(?<![\d.,])1[3-9](?![\d.,])/;
 
-const tidy = (text: string) => text.normalize('NFC').replace(DOLLAR_BY_TAKA_RE, '').replace(HEARD_TAKA_RE, 'taka').replace(JOINED_NO_RE, 'না না').replace(LOOSE_COLON_RE, ':').trim();
+/** "$75 to go": the service turned taka into a dollar sign and two words. */
+const DOLLAR_GARBLED_TAKA_RE = /\$\s*(\d[\d,.]*)\s+(?:to go|parker|a gallon|attack)(?![a-z])/gi;
+/** "সোয়া ৩০০" can come back as "শোয়া-৩০০". */
+const HEARD_QUARTER_RE = new RegExp('শোয়া(?=[\\s-]*[\\d০-৯])'.normalize('NFC'), 'gu');
+/** "টাস্ক যোগ করো" comes back as "ডাস্ট যোগ করো", "তাস জোক কর". */
+const HEARD_TASK_RE = /^(?:ডাস্ট|জাস্ট|তাস|টাস|ডাস্ক)\s+(?:যোগ|জোক|জগ)\s+(?=কর)/u;
+const tidy = (text: string) => text.normalize('NFC').replace(DOLLAR_GARBLED_TAKA_RE, '$1 taka').replace(DOLLAR_BY_TAKA_RE, '').replace(HEARD_TAKA_RE, 'taka').replace(JOINED_NO_RE, 'না না').replace(LOOSE_COLON_RE, ':').replace(HEARD_TASK_RE, 'টাস্ক যোগ ').replace(HEARD_QUARTER_RE, 'সোয়া'.normalize('NFC')).trim();
 
 const toValue = (amount: string) => Number(amount.replace(/,/g, ''));
 const amountsOf = (d: CommandDraft) => (d.amountText ? [d.amountText] : d.amountChoices.map((x) => x.amountText));

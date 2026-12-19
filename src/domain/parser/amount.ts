@@ -180,6 +180,8 @@ const PRICE_EACH_RE = new RegExp(`${alt(EACH_WORDS)}|${MARK}\\s*(?:per|kore|ক�
 
 const ASIDE_ANYWHERE_RE = rx(ASIDE_WORDS);
 const TAKE_BACK_RE = rx(TAKE_BACK_WORDS);
+/** "500, no wait, four fifty taka": the new amount was said but could not be read. */
+const TAKEN_BACK_RE = new RegExp(`${TAKE_BACK_RE.source}[^\\d]*(?<![${L}])(?:${CUR_WORDS})(?![${L}])`, 'iu');
 const WORD_BETWEEN_RE = new RegExp(`${MARK}\\s+([^\\s,\\d]+)\\s+(${CUR_WORDS})(?![${L}])`, 'iu');
 
 function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
@@ -245,6 +247,12 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   }
 
   const only = all[0];
+  if (/^0\d/.test(only.amountText)) { // "০০৫০" from the speech service, said as 650
+    return { amountText: '', currency: only.currency, question: `"${only.raw}" is not clear. Enter the amount in digits.`, choices: [] };
+  }
+  if (!only.currency && TAKEN_BACK_RE.test(rest.slice(only.at))) {
+    return { amountText: '', currency: null, question: `${only.raw} was taken back and the new amount is not clear. Enter it in digits.`, choices: [] };
+  }
   if (maybe.length) return { amountText: '', currency: only.currency, question: 'The amount can be read two ways. Pick the right one.', choices: bothWays(offer(maybe).reverse()) };
   const line = written.length ? rest : rest.replace(only.raw, MARK);
   const between = written.length ? null : line.match(WORD_BETWEEN_RE);

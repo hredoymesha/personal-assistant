@@ -27,7 +27,7 @@ export const rx = (words: string[], prefix: boolean | string = false, flags = 'i
 export const rxAll = (words: string[], prefix = false) => rx(words, prefix, 'giu');
 
 export const REMINDER_WORDS = [
-  'remind me', 'reminder', 'remind', 'রিমাইন্ডার', 'মনে করিয়ে দাও', 'মনে করিয়ে দিও', 'মনে করিয়ে দিন', 'মনে করিয়ে',
+  'remind me', 'reminder', 'remind', "don't let me forget", 'dont let me forget', 'do not let me forget', 'রিমাইন্ডার', 'মনে করিয়ে দাও', 'মনে করিয়ে দিও', 'মনে করিয়ে দিন', 'মনে করিয়ে',
   'mone koriye dao', 'mone koriye dio', 'mone koriye din', 'mone koriye', 'mone korie dao', 'mone korie',
   'মনে করায় দি', 'মনে করাই দি', 'মনে করাইয়া দি', 'মনে করাইও', 'মনে করাইবা', 'mone koray dio', 'mone koraiya dio', 'mone koraio',
 ];
@@ -42,7 +42,7 @@ export const STILL_TO_PAY_WORDS = [
   'dite hobe', 'dite hbe', 'korte hobe', 'kinte hobe', 'lagbe', 'dibo', 'debo', 'baki',
   'দিতে হবে', 'করতে হবে', 'কিনতে হবে', 'লাগবে', 'দিব', 'দিবো', 'দেব', 'দেবো', 'বাকি',
 ];
-export const TASK_WORDS = ['to-do', 'todo', 'task', 'টাস্ক', 'কাজ', 'kaaj', 'kaj'];
+export const TASK_WORDS = ['add to do', 'add a to do', 'new to do', 'to do list', 'to-do', 'todo', 'task', 'টাস্ক', 'টুডু', 'কাজ', 'kaaj', 'kaj'];
 
 /** Command filler removed from the description (never from the middle of a sentence's content words). */
 export const FILLER_WORDS = [
@@ -127,14 +127,16 @@ export const SAME_MONEY_WORDS = [
 /** Money that came in or moved. Such a part must not become an expense because of a "spent" elsewhere. */
 export const OTHER_MONEY_WORDS = [
   'got', 'get', 'earned', 'earn', 'received', 'salary', 'income', 'sold', 'gave', 'sent', 'withdrew', 'deposited', 'saved', 'transferred', 'won',
-  'beton', 'bikri', 'pelam', 'pailam', 'dilo', 'nilam', 'tullam', 'jomalam', 'ay', 'বেতন', 'বিক্রি', 'পেলাম', 'পেয়েছি', 'দিলো', 'দিল', 'নিলাম', 'তুললাম', 'জমালাম', 'আয়',
+  'beton', 'bikri', 'pelam', 'pailam', 'dilo', 'nilam', 'tullam', 'jomalam', 'ay', 'pathalo', 'pathaise', 'pathaiche', 'pathiyeche', 'pathalam', 'pathailam',
+  'বেতন', 'বিক্রি', 'পেলাম', 'পেয়েছি', 'দিলো', 'দিল', 'নিলাম', 'তুললাম', 'জমালাম', 'আয়',
+  'পাঠালো', 'পাঠাল', 'পাঠাইলো', 'পাঠাইছে', 'পাঠিয়েছে', 'পাঠালাম', 'পাঠাইলাম', 'পাঠিয়েছি',
 ];
 /** One plan with a start and an end, or one that repeats, not two reminders. */
 export const SPAN_WORDS = ['from', 'between', 'until', 'till', 'ends', 'closes', 'finishes', 'every', 'daily', 'theke', 'porjonto', 'protidin', 'থেকে', 'পর্যন্ত', 'শেষ', 'প্রতিদিন', 'রোজ'];
 
 export const DATE_WORDS = {
-  today: ['today', 'tonight', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],
-  yesterday: ['yesterday', 'gotokal', 'gotkal', 'gato kal', 'গতকাল', 'গত কাল'],
+  today: ['today', 'tonight', 'this morning', 'this afternoon', 'this evening', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],
+  yesterday: ['yesterday', 'last night', 'gotokal', 'gotkal', 'gato kal', 'গতকাল', 'গত কাল'],
   tomorrow: ['tomorrow', 'tmrw', 'agamikal', 'agami kal', 'agamikaal', 'আগামীকাল', 'আগামী কাল', 'আগামিকাল'],
   dayAfterTomorrow: ['day after tomorrow'],
   /** "কাল" means BOTH yesterday and tomorrow in Bangla; "পরশু" is day-after-tomorrow or day-before-yesterday. */
@@ -170,17 +172,19 @@ const HOUSE_RENT = [
   ...['basa', 'basha', 'basar', 'bari', 'barir', 'ghor', 'ghorer', 'dokan', 'dokaner'].flatMap((w) => [`${w} vara`, `${w} bhara`]),
 ];
 /** What a Bangla noun may end in here. "বাসা" (home) must not count as "বাস" (bus). */
-export const NOUN_ENDING = '(?:(?:টা|টি|গুলো|গুলি)?(?:য়ের|ের|য়ে|ে|র|তে|য়|কে)?|ভাড়া|পত্র|দাবার)';
+export const NOUN_ENDING = '(?:(?:টা|টি|গুলো|গুলি)?(?:য়ের|ের|য়ে|ে|র|তে|য়|কে|ত)?|ভাড়া|পত্র|দাবার)';
 export const EXPENSE_CATEGORY_WORDS: Record<string, string[]> = {
   Food: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'grocery', 'groceries', 'meal', 'tea', 'coffee', 'restaurant', 'khabar', 'nasta', 'খাবার', 'খাবারের', 'খাওয়া', 'নাস্তা', 'নাস্তার',
-    'cha', 'rice', 'fish', 'meat', 'chicken', 'vegetables', 'milk', 'কফি', 'মাছ', 'মাংস', 'সবজি', 'দুধ', 'ফলমূল',
+    'cha', 'rice', 'fish', 'meat', 'chicken', 'vegetables', 'milk', 'cake', 'sweets', 'juice', 'biryani', 'samosa', 'singara',
+    'কফি', 'মাছ', 'মাংস', 'সবজি', 'দুধ', 'ফলমূল', 'ভাত', 'বিরিয়ানি', 'লাঞ্চ', 'ডিনার', 'রেস্টুরেন্ট', 'মিষ্টি', 'কেক', 'সিঙ্গারা', 'জুস',
     'khailam', 'khaisi', 'khelam', 'kheyechi', 'খাইলাম', 'খাইছি', 'খেলাম', 'খেয়েছি'],
-  Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'সিএনজি', 'উবার', 'পাঠাও', 'ট্রেন', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়', 'রিক্সা', 'রিক্সায়'],
+  Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'ট্যাক্সি', 'বাইক', 'সিএনজি', 'উবার', 'পাঠাও', 'ট্রেন', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়', 'রিক্সা', 'রিক্সায়'],
   Bills: ['bill', 'bills', 'electricity', 'gas', 'water', 'internet', 'wifi', 'rent', 'recharge', 'রিচার্জ', 'bidyut', 'biddut', ...HOUSE_RENT, 'বিল', 'বিদ্যুৎ', 'ইন্টারনেট'],
-  Shopping: ['shopping', 'clothes', 'shirt', 'shoes', 'kenakata', 'কেনাকাটা', 'শপিং', 'জামা'],
+  Shopping: ['shopping', 'clothes', 'shirt', 'shoes', 'laptop', 'fridge', 'kenakata', 'কেনাকাটা', 'শপিং', 'জামা', 'শার্ট', 'প্যান্ট', 'ল্যাপটপ', 'ফ্রিজ'],
   Health: ['medicine', 'doctor', 'hospital', 'pharmacy', 'oshudh', 'ousudh', 'ওষুধ', 'ঔষধ', 'ডাক্তার'],
   Education: ['tuition', 'school', 'book', 'books', 'course', 'photocopy', 'বই', 'বইমেলা', 'টিউশন', 'ফটোকপি'],
-  Family: ['family', 'gift', 'পরিবার'],
+  Family: ['family', 'gift', 'ammu', 'abbu', 'amma', 'abba', 'পরিবার', 'উপহার', 'আম্মু', 'আব্বু', 'আম্মা', 'আব্বা'],
+  Other: ['haircut', 'salon', 'movie', 'cinema', 'সেলুন', 'সিনেমা', 'চুল কাটা'],
 };
 /** Things bought by the piece: they name the category, but "20 eggs" stays a count, not a price. */
 export const COUNTED_ITEM_WORDS: Record<string, string[]> = {
