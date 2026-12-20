@@ -27,6 +27,13 @@ describe('trash lifecycle helpers', () => {
     expect(expense.title).toBe('Food');
   });
 
+  it('shows the full amount of a deleted debt next to the person', () => {
+    const debt = createTrashRecord('debt', { id: 'debt-1', person: 'রহিম', amountMinor: 50000, paidMinor: 20000, currency: 'BDT' }, 'debt-1', 'রহিম', 'BDT');
+    const goal = createTrashRecord('goal', { id: 'goal-1', name: 'Bike', targetMinor: 900000, amountMinor: 100, currency: 'BDT' }, 'goal-1', 'Bike', 'BDT');
+    expect([debt, goal].map(trashTitle)).toEqual(['৳500.00 · রহিম', 'Bike']);
+    expect(debt.title).toBe('রহিম');
+  });
+
   it('rejects malformed records', () => {
     expect(validateTrashRecord({ id: 'x', itemType: 'unknown' })).toEqual({
       ok: false,

@@ -45,11 +45,11 @@ export function validateTrashRecord(value: unknown): TrashValidationResult {
   });
 }
 
-/** The name Settings shows. An expense is saved under its category, so its amount is added from the saved record. */
+/** The name Settings shows. Expenses and debts are saved under a category or a person, so the amount is added from the saved record. */
 export function trashTitle(item: TrashRecord): string {
-  const expense = item.data as Partial<Expense>;
-  if (item.itemType !== 'expense' || !Number.isSafeInteger(expense.amountMinor) || typeof expense.currency !== 'string') return item.title;
-  return `${formatMoney(expense.amountMinor as number, expense.currency)} · ${item.title}`;
+  const record = item.data as Partial<Pick<Expense, 'amountMinor' | 'currency'>>;
+  if ((item.itemType !== 'expense' && item.itemType !== 'debt') || !Number.isSafeInteger(record.amountMinor) || typeof record.currency !== 'string') return item.title;
+  return `${formatMoney(record.amountMinor as number, record.currency)} · ${item.title}`;
 }
 
 export function createTrashRecord(
