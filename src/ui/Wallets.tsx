@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
 import { formatMoney, parseMoney, toDecimalString } from '../domain/money';
-import { latestActivity } from '../domain/summaries';
+import { countRecords, latestActivity } from '../domain/summaries';
 import type { WalletEntryDirection } from '../domain/types';
 import { walletBalance, walletIsReferenced, walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
@@ -134,7 +134,7 @@ export default function Wallets() {
             <Text style={[typography.cardTitle, { color: c.text }]}>Your wallet overview</Text>
             <Text style={[typography.caption, { color: c.sub, marginTop: 3 }]}>Balances are calculated from opening amounts and saved movements.</Text>
           </View>
-          <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>{countOf(movements.length, 'movement')}</Text>
+          <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>{countOf(countRecords(movements), 'movement')}</Text>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <StatTile label="Wallets" value={`${app.data.wallets.length}`} detail="Tracked accounts" tone="primary" />

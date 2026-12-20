@@ -1,9 +1,6 @@
 import { countOf } from './plural';
+import { deletedTogether } from './trash';
 import type { AppData, DailyExpenseEntry, DailyExpenseSheet, TrashRecord } from './types';
-
-// A deleted sheet and its entries share one deletedAt. Trash made before that stamped each
-// record on its own, a few milliseconds apart, so a short window still pairs them.
-const SAME_DELETE_MS = 1000;
 
 export function nextFreeSheetName(sheets: DailyExpenseSheet[], name: string): string {
   const taken = new Set(sheets.map((s) => s.name.toLowerCase()));
@@ -19,9 +16,7 @@ export function nextFreeSheetName(sheets: DailyExpenseSheet[], name: string): st
 function deletedWithSheet(sheetItem: TrashRecord, item: TrashRecord): boolean {
   if (item.itemType !== 'daily_expense') return false;
   const entry = item.data as Partial<DailyExpenseEntry> | null;
-  if (entry?.sheetId !== sheetItem.originalId) return false;
-  const gap = Math.abs(Date.parse(item.deletedAt) - Date.parse(sheetItem.deletedAt));
-  return gap <= SAME_DELETE_MS;
+  return entry?.sheetId === sheetItem.originalId && deletedTogether(sheetItem, item);
 }
 
 export interface DailySheetRestore {

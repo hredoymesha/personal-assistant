@@ -468,7 +468,9 @@ const s = StyleSheet.create({
   },
   chip: {
     minHeight: 40,
+    maxWidth: '100%',
     paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',

@@ -10,6 +10,7 @@ import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
 import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailySheetTrash';
+import { messGroupRestoreBlocker, restoreMessGroup } from '../domain/messTrash';
 import {
   billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
   moveCyclePaymentToTrash, otherPaymentInMonth, restoreCycleBill, restoreCyclePayment,
@@ -341,7 +342,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         case 'wallet_entry': return d.walletEntries.some((x) => x.id === item.originalId) ? d : { ...d, walletEntries: [...d.walletEntries, record as AppData['walletEntries'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'wallet_transfer': return d.walletTransfers.some((x) => x.id === item.originalId) ? d : { ...d, walletTransfers: [...d.walletTransfers, record as AppData['walletTransfers'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
-        case 'mess_group': return d.messGroups.some((x) => x.id === item.originalId) ? d : { ...d, messGroups: [...d.messGroups, record as AppData['messGroups'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
+        case 'mess_group': return restoreMessGroup(d, item);
         case 'mess_member': return d.messMembers.some((x) => x.id === item.originalId) ? d : { ...d, messMembers: [...d.messMembers, record as AppData['messMembers'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'mess_meal': return d.messMeals.some((x) => x.id === item.originalId) ? d : { ...d, messMeals: [...d.messMeals, record as AppData['messMeals'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'mess_expense': return d.messExpenses.some((x) => x.id === item.originalId) ? d : { ...d, messExpenses: [...d.messExpenses, record as AppData['messExpenses'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
@@ -1117,6 +1118,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             return 'Restore the destination wallet first; this transfer belongs to it.';
           }
         }
+        if (item.itemType === 'mess_group') {
+          const blocked = messGroupRestoreBlocker(current, item);
+          if (blocked) return blocked;
+        }
         if (item.itemType === 'mess_member' && typeof payload.groupId === 'string' && !current.messGroups.some((x) => x.id === payload.groupId)) {
           return 'Restore the mess group first; this member belongs to it.';
         }
@@ -1128,6 +1133,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (item.itemType === 'mess_expense' && typeof payload.payerMemberId === 'string' && !current.messMembers.some((x) => x.id === payload.payerMemberId)) {
           return 'Restore the paying member first; this mess expense needs them.';
+        }
+        if (['expense', 'mess_expense'].includes(item.itemType) && typeof payload.walletId === 'string' && !current.wallets.some((x) => x.id === payload.walletId)) {
+          return 'Restore the wallet first; this expense was paid from it.';
         }
         if (item.itemType === 'daily_expense' && typeof payload.sheetId === 'string' && !current.dailyExpenseSheets.some((x) => x.id === payload.sheetId)) {
           return 'Restore the sheet first; this daily expense belongs to it.';

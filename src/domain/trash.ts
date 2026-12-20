@@ -90,6 +90,13 @@ export function createTrashRecord(
   };
 }
 
+// Records deleted together share one deletedAt. Trash made before that stamped each
+// record on its own, a few milliseconds apart, so a short window still pairs them.
+const SAME_DELETE_MS = 1000;
+
+export const deletedTogether = (a: TrashRecord, b: TrashRecord): boolean =>
+  Math.abs(Date.parse(a.deletedAt) - Date.parse(b.deletedAt)) <= SAME_DELETE_MS;
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function daysRemainingInTrash(deletedAt: string, now: Date = new Date(), retentionDays = 30): number {

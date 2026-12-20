@@ -32,14 +32,17 @@ export function upcomingTasks(tasks: Task[], today: string, days = 7): Task[] {
 const addedAt = (id: string) => /_([0-9a-z]{8})[0-9a-z]+$/.exec(id)?.[1] ?? '';
 
 /** Latest date first; on the same day the one added last comes first, also after an Undo or a Trash restore. */
-export function newestFirst(expenses: Expense[]): Expense[] {
-  return [...expenses].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.id).localeCompare(addedAt(a.id)));
+export function newestFirst<T extends { date: string; id: string }>(items: T[]): T[] {
+  return [...items].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.id).localeCompare(addedAt(a.id)));
 }
 
 /** Wallet activity in the same order as Expenses, so something just added is never cut off by the limit. */
 export function latestActivity<T extends { date: string; recordId: string }>(items: T[], limit: number): T[] {
   return [...items].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.recordId).localeCompare(addedAt(a.recordId))).slice(0, limit);
 }
+
+// A transfer shows in both of its wallets but is one record.
+export const countRecords = (items: { recordId: string }[]): number => new Set(items.map((item) => item.recordId)).size;
 
 /** Oldest first, so a goal restored from Trash goes back to its place. */
 export function goalsOldestFirst(goals: Goal[]): Goal[] {

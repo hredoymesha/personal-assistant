@@ -4,6 +4,7 @@ import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
 import { allocateByMeals, allocateEqually, findSameNamedMember, mealCountLabel, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
 import { formatMoney, parseMoney } from '../domain/money';
+import { newestFirst } from '../domain/summaries';
 import type { MessAllocation, MessAllocationMode } from '../domain/types';
 import { walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
@@ -55,6 +56,7 @@ export default function Mess() {
   const memberLabels = Object.fromEntries(members.map((member) => [member.id, member.isSelf ? `${member.name} - you` : member.name]));
   const groupWallets = group ? walletsInCurrency(app.data.wallets, group.currency) : [];
   const payer = members.find((member) => member.id === payerMemberId) ?? self;
+  const expenseWallet = groupWallets.find((wallet) => wallet.id === expenseWalletId) ?? groupWallets[0];
   const availableContacts = app.data.syncedContacts.filter((contact) => {
     const query = contactSearch.trim().toLocaleLowerCase();
     return query && `${contact.fullName} ${contact.phones.join(' ')}`.toLocaleLowerCase().includes(query);
@@ -133,7 +135,7 @@ export default function Mess() {
     const amountMinor = parseMoney(expenseAmount, group.currency);
     if (amountMinor === null || amountMinor === 0) return setExpenseError(`Enter an amount greater than zero in ${group.currency}.`);
     if (!isValidDateStr(expenseDate)) return setExpenseError('Enter a real date in YYYY-MM-DD format.');
-    const walletId = payer.isSelf ? expenseWalletId : null;
+    const walletId = payer.isSelf ? expenseWallet?.id ?? null : null;
     if (payer.isSelf && !walletId) return setExpenseError('Choose the wallet used for this payment.');
     let allocations: MessAllocation[];
     try { allocations = makeAllocations(amountMinor); }
@@ -243,7 +245,7 @@ export default function Mess() {
             {mealError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{mealError}</Text> : null}
             <Button label="Record meals" onPress={() => { void createMeal(); }} />
           </Card>
-          {app.data.messMeals.filter((meal) => meal.groupId === group.id && meal.date >= startDate && meal.date <= endDate).map((meal) => (
+          {newestFirst(app.data.messMeals.filter((meal) => meal.groupId === group.id && meal.date >= startDate && meal.date <= endDate)).map((meal) => (
             <Card key={meal.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
               <Text style={[typography.secondary, { color: c.text, flex: compact ? undefined : 1 }]}>{members.find((member) => member.id === meal.memberId)?.name ?? 'Member'} · {mealCountLabel(meal.halfMealUnits)} · {meal.date}</Text>
               <ConfirmButton label="Delete" accessibilityLabel={`Delete meals of ${members.find((member) => member.id === meal.memberId)?.name ?? 'member'} on ${meal.date}`} onConfirm={() => app.deleteMessMeal(meal.id)} />
@@ -257,9 +259,9 @@ export default function Mess() {
               <DateField value={expenseDate} onChange={setExpenseDate} today={app.today} />
               <Field label="Category" value={expenseCategory} onChangeText={setExpenseCategory} maxLength={40} />
               <Field label="Note - optional" value={expenseNote} onChangeText={setExpenseNote} maxLength={500} />
-              {members.length ? <Chips label="Paid by" options={memberOptions} labels={memberLabels} value={members.some((item) => item.id === payerMemberId) ? payerMemberId : members[0].id} onChange={(id) => { setPayerMemberId(id); if (!members.find((member) => member.id === id)?.isSelf) setExpenseWalletId(''); else if (!expenseWalletId) setExpenseWalletId(groupWallets[0]?.id ?? ''); }} /> : null}
+              {members.length ? <Chips label="Paid by" options={memberOptions} labels={memberLabels} value={payer?.id ?? members[0].id} onChange={(id) => { setPayerMemberId(id); if (!members.find((member) => member.id === id)?.isSelf) setExpenseWalletId(''); else if (!expenseWalletId) setExpenseWalletId(groupWallets[0]?.id ?? ''); }} /> : null}
               {payer?.isSelf ? (
-                groupWallets.length ? <Chips label="Paid from - required for your payment" options={groupWallets.map((wallet) => wallet.id)} labels={Object.fromEntries(groupWallets.map((wallet) => [wallet.id, wallet.name]))} value={groupWallets.some((wallet) => wallet.id === expenseWalletId) ? expenseWalletId : groupWallets[0].id} onChange={setExpenseWalletId} /> : <Text style={{ color: c.danger, marginBottom: 8 }}>Create a {group.currency} wallet before recording an expense paid by you.</Text>
+                groupWallets.length ? <Chips label="Paid from - required for your payment" options={groupWallets.map((wallet) => wallet.id)} labels={Object.fromEntries(groupWallets.map((wallet) => [wallet.id, wallet.name]))} value={expenseWallet.id} onChange={setExpenseWalletId} /> : <Text style={{ color: c.danger, marginBottom: 8 }}>Create a {group.currency} wallet before recording an expense paid by you.</Text>
               ) : null}
               <Chips label="Split method - shares freeze when saved" options={['meals', 'equal', 'custom'] as const} labels={{ meals: 'By meals', equal: 'Equal', custom: 'Custom amounts' }} value={allocationMode} onChange={setAllocationMode} />
               {allocationMode === 'meals' ? <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Uses meal counts from {startDate} through {endDate} and stores the resulting shares.</Text> : null}
@@ -273,7 +275,7 @@ export default function Mess() {
               </View>
             </Card>
           )}
-          {app.data.messExpenses.filter((expense) => expense.groupId === group.id && expense.date >= startDate && expense.date <= endDate).sort((a, b) => b.date.localeCompare(a.date)).map((expense) => (
+          {newestFirst(app.data.messExpenses.filter((expense) => expense.groupId === group.id && expense.date >= startDate && expense.date <= endDate)).map((expense) => (
             <Card key={expense.id}>
               <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
                 <View style={{ flex: compact ? undefined : 1 }}>
