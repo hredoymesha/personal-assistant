@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { addMonths, isValidDateStr } from '../domain/dates';
-import { decimalsFor, formatMoney, parseMoney, toDecimalString } from '../domain/money';
+import { amountHint, decimalsFor, formatMoney, parseMoney, toDecimalString } from '../domain/money';
 import { categoryTotals, goalProgress, goalsOldestFirst, monthTotals, netDebt, newestFirst, trackedExpensesForTotals } from '../domain/summaries';
 import { debtsOldestFirst } from '../domain/debts';
 import type { Debt, DebtDirection } from '../domain/types';
@@ -226,8 +226,6 @@ function Expenses() {
     </>
   );
 }
-
-const amountHint = (currency: string) => (decimalsFor(currency) ? 'Enter an amount, e.g. 500.50.' : 'Enter an amount, e.g. 500.');
 
 function Savings() {
   const { data, addGoal, contributeToGoal, updateGoal, deleteGoal } = useApp();

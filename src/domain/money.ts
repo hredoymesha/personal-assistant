@@ -75,6 +75,8 @@ export function decimalsFor(currency: string): number {
   return isSupportedCurrency(currency) ? CURRENCIES[currency].decimals : 2;
 }
 
+export const amountHint = (currency: string) => (decimalsFor(currency) ? 'Enter an amount, e.g. 500.50.' : 'Enter an amount, e.g. 500.');
+
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 
 /** Convert Bangla digits to ASCII so "৫০০" parses like "500". */

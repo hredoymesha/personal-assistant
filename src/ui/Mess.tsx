@@ -3,7 +3,7 @@ import { useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
 import { allocateByMeals, allocateEqually, findSameNamedMember, mealCountLabel, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
-import { formatMoney, parseMoney } from '../domain/money';
+import { amountHint, formatMoney, parseMoney } from '../domain/money';
 import { newestFirst } from '../domain/summaries';
 import type { MessAllocation, MessAllocationMode } from '../domain/types';
 import { walletsInCurrency } from '../domain/wallets';
@@ -133,7 +133,7 @@ export default function Mess() {
     if (!group) return setExpenseError('Choose a mess group.');
     if (!payer) return setExpenseError('Choose who paid.');
     const amountMinor = parseMoney(expenseAmount, group.currency);
-    if (amountMinor === null || amountMinor === 0) return setExpenseError(`Enter an amount greater than zero in ${group.currency}.`);
+    if (amountMinor === null || amountMinor === 0) return setExpenseError(amountHint(group.currency));
     if (!isValidDateStr(expenseDate)) return setExpenseError('Enter a real date in YYYY-MM-DD format.');
     const walletId = payer.isSelf ? expenseWallet?.id ?? null : null;
     if (payer.isSelf && !walletId) return setExpenseError('Choose the wallet used for this payment.');

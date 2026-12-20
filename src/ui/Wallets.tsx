@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
-import { formatMoney, parseMoney, toDecimalString } from '../domain/money';
+import { amountHint, formatMoney, parseMoney, toDecimalString } from '../domain/money';
 import { countRecords, latestActivity } from '../domain/summaries';
 import type { WalletEntryDirection } from '../domain/types';
 import { walletBalance, walletIsReferenced, walletsInCurrency } from '../domain/wallets';
@@ -47,7 +47,7 @@ export default function Wallets() {
   async function saveEntryEdit(currency: string) {
     if (!editEntry) return;
     const amountMinor = parseMoney(editEntry.amount, currency);
-    if (amountMinor === null || amountMinor === 0) return setEditEntryError(`Enter an amount greater than zero in ${currency}.`);
+    if (amountMinor === null || amountMinor === 0) return setEditEntryError(amountHint(currency));
     if (!isValidDateStr(editEntry.date)) return setEditEntryError('Enter a real date in YYYY-MM-DD format.');
     const error = await app.updateWalletEntry(editEntry.id, { direction: editEntry.direction, amountMinor, date: editEntry.date, note: editEntry.note.trim() });
     if (error) return setEditEntryError(error);
@@ -75,7 +75,7 @@ export default function Wallets() {
     const wallet = app.data.wallets.find((item) => item.id === entryWalletId);
     if (!wallet) return setEntryError('Choose a wallet.');
     const amountMinor = parseMoney(entryAmount, wallet.currency);
-    if (amountMinor === null || amountMinor === 0) return setEntryError(`Enter an amount greater than zero in ${wallet.currency}.`);
+    if (amountMinor === null || amountMinor === 0) return setEntryError(amountHint(wallet.currency));
     if (!isValidDateStr(entryDate)) return setEntryError('Enter a real date in YYYY-MM-DD format.');
     const error = await app.addWalletEntry({ walletId: wallet.id, direction: entryDirection, amountMinor, date: entryDate, note: entryNote.trim() });
     if (error) return setEntryError(error);
@@ -88,7 +88,7 @@ export default function Wallets() {
     if (!from || !to) return setTransferError('Choose both wallets.');
     if (from.id === to.id || from.currency !== to.currency) return setTransferError('Choose two different wallets with the same currency.');
     const amountMinor = parseMoney(transferAmount, from.currency);
-    if (amountMinor === null || amountMinor === 0) return setTransferError(`Enter an amount greater than zero in ${from.currency}.`);
+    if (amountMinor === null || amountMinor === 0) return setTransferError(amountHint(from.currency));
     if (!isValidDateStr(transferDate)) return setTransferError('Enter a real date in YYYY-MM-DD format.');
     const error = await app.addWalletTransfer({ fromWalletId: from.id, toWalletId: to.id, amountMinor, date: transferDate, note: transferNote.trim() });
     if (error) return setTransferError(error);

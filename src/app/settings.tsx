@@ -32,7 +32,7 @@ import { EmergencyNumberSettings } from '../ui/EmergencySOS';
 import { ReminderSettingsCard } from '../ui/Reminders';
 import { type as typography, useTheme } from '../ui/theme';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
-import { daysRemainingInTrash, trashTitleWith, walletsForTrash } from '../domain/trash';
+import { daysRemainingInTrash, messForTrash, trashTitleWith, walletsForTrash } from '../domain/trash';
 import { countOf } from '../domain/plural';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 
@@ -94,7 +94,7 @@ export default function Settings() {
   const [trashError, setTrashError] = useState<{ itemId: string; text: string } | null>(null);
   // Only while that item is still in Trash; once it is deleted for good the reason no longer applies.
   const trashErrorText = trashError && data.trash.some((item) => item.id === trashError.itemId) ? trashError.text : null;
-  const trashTitle = trashTitleWith(walletsForTrash(data.wallets, data.trash));
+  const trashTitle = trashTitleWith(walletsForTrash(data.wallets, data.trash), messForTrash(data.messGroups, data.messMembers, data.trash));
   const [storageMsg, setStorageMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [paste, setPaste] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
