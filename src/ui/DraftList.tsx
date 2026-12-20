@@ -28,7 +28,7 @@ export function DraftList({ drafts, onDone, onCancel }: { drafts: CommandDraft[]
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
 
-  const checks = items.map((x) => checkDraft(x.draft, today, customCurrencies));
+  const checks = items.map((x) => checkDraft(x.draft, today, customCurrencies, timeNow()));
   const actions = checks.flatMap((x) => (x.action ? [x.action] : []));
   const ready = actions.length === items.length;
   const kinds = new Set(items.map((x) => x.draft.kind));

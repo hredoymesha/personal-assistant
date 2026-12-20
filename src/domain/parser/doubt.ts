@@ -9,7 +9,7 @@ const RECEIVED = re(
   `${alt(['paid me', 'gave me', 'sent me', 'got paid', 'received', 'cashback', 'pelam', 'pailam', 'peyechi', 'paisi', 'পেলাম', 'পাইলাম', 'পেয়েছি', 'পাইছি'])}` +
   `|${alt(['amake', 'amare', 'আমাকে', 'আমারে'])}.*${alt(['dilo', 'dil', 'diyeche', 'diyechhe', 'dise', 'disey', 'diche', 'দিল', 'দিলো', 'দিয়েছে', 'দিছে'])}`,
 );
-const LOAN = rx(['loan', 'lent', 'borrowed', 'refund', 'refunded', 'dhar', 'ferot', 'ধার', 'ঋণ', 'লোন', 'কর্জ', 'ফেরত']);
+const LOAN = rx(['paid back', 'loan', 'lent', 'borrowed', 'refund', 'refunded', 'dhar', 'ferot', 'ধার', 'ঋণ', 'লোন', 'কর্জ', 'ফেরত']);
 const NOT_SPENT = re(
   `(?<![${L}])(?:did\\s+not|didn['\\s]?t|never|not)\\s+(?:spend|spent|pay|paid|buy|bought)(?![${L}])` +
   `|${alt(['kori nai', 'korinai', 'kori ni', 'korini', 'hoy nai', 'hoyni', 'hoy ni', 'kinini', 'kini nai', 'করি নাই', 'করিনাই', 'করি নি', 'করিনি', 'হয় নাই', 'হয়নি', 'হয় নি', 'কিনিনি', 'কিনি নাই'])}`,

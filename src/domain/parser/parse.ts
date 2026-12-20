@@ -1,6 +1,6 @@
-import { addDays, isValidDateStr } from '../dates';
+import { addDays, isValidDateStr, parseTimeInput } from '../dates';
 import { normalizeDigits } from '../money';
-import { extractAmount, type AmountChoice, type AmountOut } from './amount';
+import { extractAmount, plainTaka, type AmountChoice, type AmountOut } from './amount';
 import { kindDoubt } from './doubt';
 import {
   COUNTED_ITEM_WORDS, DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
@@ -8,6 +8,7 @@ import {
 } from './lexicon';
 import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
+import { takeWrittenDates } from './writtenDates';
 
 export type CommandKind = 'expense' | 'task' | 'reminder';
 export type DraftField = 'kind' | 'title' | 'amount' | 'currency' | 'date' | 'time' | 'category';
@@ -61,7 +62,7 @@ const WORD_TIME_RE = new RegExp(
 const HALF_DASH_RE = new RegExp(`(${HALF_WORDS.flatMap(([, ws]) => ws).join('|')})-(?=\\d)`.normalize('NFC'), 'giu');
 
 function normalizeInput(s: string): string {
-  return normalizeDigits(s.normalize('NFC'))
+  return plainTaka(normalizeDigits(s.normalize('NFC')))
     .replace(/(?<=\p{L})’(?=\p{L})/gu, "'") // don’t
     .replace(/[।!?;"“”‘’()]/g, ' ')
     // ".5" typed on a phone keypad means 0.5; "10.30" and "Rs.5" are left alone.
@@ -215,29 +216,26 @@ function extractTime(st: Scan, kind: CommandKind | null): { time: string | null;
 }
 
 // ---------- dates ----------
-const ISO_DATE_RE = /(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])/gu;
 const IN_DAYS_RE = new RegExp(`(?:(?<![${L}])in\\s+(\\d{1,3})\\s+days?(?![${L}])|(?<![${L}\\d])(\\d{1,3})\\s*(?:দিন|din)\\s*(?:পরে|পর|pore|por)(?![${L}]))`, 'giu');
-const DAY_AFTER_TOMORROW_RE = rx(DATE_WORDS.dayAfterTomorrow), YESTERDAY_RE = rx(DATE_WORDS.yesterday), TOMORROW_RE = rx(DATE_WORDS.tomorrow), TODAY_RE = rx(DATE_WORDS.today);
+const DAY_AFTER_TOMORROW_RE = rx(DATE_WORDS.dayAfterTomorrow), DAY_BEFORE_YESTERDAY_RE = rx(DATE_WORDS.dayBeforeYesterday), YESTERDAY_RE = rx(DATE_WORDS.yesterday), TOMORROW_RE = rx(DATE_WORDS.tomorrow), TODAY_RE = rx(DATE_WORDS.today);
 const PORSHU_RE = rx(DATE_WORDS.porshu), BARE_KAL_RE = rx(DATE_WORDS.bareKal);
 const weekdays = (before: string) => WEEKDAYS.map((names) => new RegExp(`(?:(?<![${L}])(${before}on|next|this|coming)\\s+)?${alt(names, true)}[${L}]*`, 'iu'));
 const WEEKDAY_RES = weekdays(''), PAST_WEEKDAY_RES = weekdays('last|goto|গত|');
 
 interface DateOut { date: string | null; bareKal: boolean; question?: string; assumption?: string }
 
-function extractDate(st: Scan, today: string, isExpense: boolean): DateOut {
-  const dates = new Set<string>();
-  const notes: string[] = [];
-  let bareKal = false, unclear: string | null = null;
+function extractDate(st: Scan, today: string, kind: CommandKind | null): DateOut {
+  const isExpense = kind === 'expense';
+  const written = takeWrittenDates(st, today, isExpense || kind === null);
+  const dates = new Set(written.dates), { notes } = written;
+  let bareKal = false, { unclear } = written;
   const add = (d: string) => dates.add(d);
 
-  for (const m of takeAll(st, ISO_DATE_RE)) {
-    const s = `${m[1]}-${m[2]}-${m[3]}`;
-    if (isValidDateStr(s)) add(s); else unclear = `"${s}" is not a real calendar date.`;
-  }
   for (const m of takeAll(st, IN_DAYS_RE)) {
     add(addDays(today, Number(m[1] ?? m[2])));
   }
   if (take(st, DAY_AFTER_TOMORROW_RE)) add(addDays(today, 2));
+  if (take(st, DAY_BEFORE_YESTERDAY_RE)) add(addDays(today, -2));
   if (take(st, YESTERDAY_RE)) add(addDays(today, -1));
   if (take(st, TOMORROW_RE)) add(addDays(today, 1));
   if (take(st, TODAY_RE)) add(today);
@@ -302,6 +300,13 @@ const dayOpen = (d: CommandDraft) => !d.date && (d.questions.date === DATE_QUEST
 const KIND_QUESTION = 'Expense, task or reminder? No word like "spent", "task" or "remind" was found.';
 const NOT_TITLE_RES = [rxAll(REMINDER_WORDS, true), rxAll(EXPENSE_WORDS, true), rxAll(TASK_WORDS, true), rxAll(FILLER_WORDS)];
 
+/** The price in a sentence that names no kind. Digits of a date next to it are not a second amount. */
+function priceIn(text: string, today: string, customCurrencies: readonly string[]): AmountOut {
+  const st: Scan = { rest: text };
+  takeWrittenDates(st, today, true);
+  return extractAmount(st, customCurrencies);
+}
+
 /** What one part of a longer sentence takes over from the parts around it. */
 export interface Context { kind: CommandKind; date: string | null }
 
@@ -334,7 +339,7 @@ export function readCommand(input: string, today: string, customCurrencies: read
   if (!candidates.length) {
     if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `Not understood as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
     // "চা বিস্কুট ৪০ টাকা": a price on its own is money spent
-    const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) || UNFINISHED_RE.test(text) ? null : extractAmount({ rest: text }, customCurrencies);
+    const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) || UNFINISHED_RE.test(text) ? null : priceIn(text, today, customCurrencies);
     // "রিকশায় ৫০০ না না ৬০০ টাকা" is a price even while it asks which one
     priced = !!price?.currency && (!!price.amountText || (price.choices.length === 2 && TAKE_BACK_RE.test(text)));
     candidates = priced ? ['expense'] : ['expense', 'task'];
@@ -350,7 +355,7 @@ export function readCommand(input: string, today: string, customCurrencies: read
 
   const st: Scan = { rest: text };
   const timeOut = extractTime(st, kind);
-  const dateOut = extractDate(st, today, kind === 'expense');
+  const dateOut = extractDate(st, today, kind);
   if (priced && dateOut.date && dateOut.date > today) { // a price for a later day is a bill to pay, or a plan
     priced = false;
     kind = null;
@@ -414,10 +419,11 @@ export function spentToday(d: CommandDraft, today: string): CommandDraft {
 
 /** "রাত দশটায় মনে করিয়ে দিও": the next time the clock shows 22:00. `now` is "HH:MM". */
 export function nextTime(d: CommandDraft, today: string, now: string): CommandDraft {
-  if (d.kind !== 'reminder' || !d.time || !dayOpen(d)) return d;
+  const time = d.time && parseTimeInput(d.time);
+  if (d.kind !== 'reminder' || !time || !dayOpen(d)) return d;
   const { date: _asked, ...questions } = d.questions;
-  const later = d.time > now;
-  const note = `No day was said, so ${later ? 'today' : 'tomorrow'} is used because ${d.time} is ${later ? 'still ahead' : 'already past'}. Change it if needed.`;
+  const later = time > now;
+  const note = `No day was said, so ${later ? 'today' : 'tomorrow'} is used because ${time} is ${later ? 'still ahead' : 'already past'}. Change it if needed.`;
   return { ...d, date: later ? today : addDays(today, 1), questions, assumptions: [...d.assumptions, note] };
 }
 

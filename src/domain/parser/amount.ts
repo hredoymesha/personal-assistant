@@ -33,19 +33,23 @@ for (const [code, ws] of Object.entries(CURRENCY_WORDS)) for (const w of ws) CUR
 const CUR_WORDS = [...CUR_BY_WORD.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|');
 const SYMS = Object.keys(CURRENCY_SYMBOLS).map(escapeRe).join('');
 const AMOUNT_RE = new RegExp(
-  `(?<![${L}.,])(-\\s*)?(${NUM})\\s*(?:(${CUR_WORDS})(?![${L}])|([${SYMS}])(?!\\d))` + // 250 taka | 250৳
+  `(?<![${L}.,])(-)?(${NUM})\\s*(?:(${CUR_WORDS})(?![${L}])|([${SYMS}])(?!\\d))` + // 250 taka | 250৳
   `|([${SYMS}])\\s*(-\\s*)?(${NUM})(?![${L}]|[.,]\\d)(?:\\s*(${CUR_WORDS})(?![${L}]))?` + // ৳250 | $250 taka
-  `|(?<![${L}])(${CUR_WORDS})\\s+(-\\s*)?(${NUM})(?![${L}]|[.,]\\d)`, // tk 250
+  `|(?<![${L}])(${CUR_WORDS})(?:\\s+(-\\s*)?)?(${NUM})(?![${L}]|[.,]\\d)`, // tk 250 | tk250
   'giu',
 );
 const SPACED_RE = new RegExp(`(?<![${L}.,])\\d{1,2}(?: \\d{3})+(?=\\s*(?:(?:${CUR_WORDS})(?![${L}])|[${SYMS}]))`, 'iu');
+
+/** "500/-" and "500/=" are the usual way to write whole taka. */
+const TAKA_END_RE = new RegExp(`(?<![${L}.,])((?:(?:${CUR_WORDS})\\.?\\s*|[${SYMS}]\\s*)?)(${NUM})\\s?/[-–=](?!\\d)(\\s*(?:(?:${CUR_WORDS})(?![${L}])|[${SYMS}]))?`, 'giu');
+export const plainTaka = (s: string) => s.replace(TAKA_END_RE, (_m, before, n, after) => (before || after ? `${before}${n}${after ?? ''} ` : `${n} taka `));
 
 // Custom currencies are only matched as written codes ("5 kwd", "KWD 5"), never guessed.
 function customAmountRe(codes: readonly string[]): RegExp | null {
   if (!codes.length) return null;
   const body = codes.map(escapeRe).join('|');
   return new RegExp(
-    `(?<![${L}.,])(-\\s*)?(${NUM})\\s*(${body})(?![${L}])` +
+    `(?<![${L}.,])(-)?(${NUM})\\s*(${body})(?![${L}])` +
     `|(?<![${L}])(${body})\\s+(-\\s*)?(${NUM})(?![${L}.,])`,
     'giu',
   );
@@ -129,7 +133,7 @@ function expandScales(s: string): { text: string; maybe: string[] } {
 const MARK = '¤';
 const MARK_RE = new RegExp(MARK, 'g');
 const UNIT = alt(UNIT_WORDS).replace(`(?<![${L}])`, '');
-const NUMBER_RE = new RegExp(`(?<![${L}.,:])((?<!\\d)(?<!\\d\\s)-\\s*)?(${NUM})(?:${NUM_END}|(?=${UNIT}))`, 'giu');
+const NUMBER_RE = new RegExp(`(?<![${L}.,:])((?<!\\d)(?<!\\d\\s)-)?(${NUM})(?:${NUM_END}|(?=${UNIT}))`, 'giu');
 const word = (ws: string[], prefix = false) => new RegExp(`^${alt(ws, prefix)}$`, 'iu');
 const UNIT_RE = new RegExp(`^(?:%|${alt(UNIT_WORDS, true)})`, 'iu');
 const RANGE_JOIN_RE = new RegExp(`([\\d${MARK}])\\s*(?:to|or|theke|ba|থেকে|বা)\\s*(?=[\\d${MARK}])`, 'giu');

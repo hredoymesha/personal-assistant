@@ -1,4 +1,4 @@
-import { isValidDateStr, isValidTimeStr } from '../dates';
+import { isValidDateStr, parseTimeInput } from '../dates';
 import { isKnownCurrency, parseMoney } from '../money';
 import type { Expense, Task } from '../types';
 import { EXPENSE_CATEGORIES } from '../types';
@@ -21,9 +21,9 @@ export interface DraftCheck {
 
 /**
  * Single source of truth for "can this draft be saved?". Called on the initial parse and after
- * every edit, so the preview, the Confirm button and the saved record can never disagree.
+ * every edit, so the preview, the Confirm button and the saved record can never disagree. `now` is "HH:MM".
  */
-export function checkDraft(d: CommandDraft, today: string, customCurrencies: readonly string[] = []): DraftCheck {
+export function checkDraft(d: CommandDraft, today: string, customCurrencies: readonly string[] = [], now?: string): DraftCheck {
   const issues: DraftCheck['issues'] = {};
   const q = (f: DraftField, fallback: string) => d.questions[f] ?? fallback;
 
@@ -38,7 +38,8 @@ export function checkDraft(d: CommandDraft, today: string, customCurrencies: rea
   if (d.date === null && d.questions.date) issues.date = d.questions.date;
   if (d.kind !== 'expense' && d.time === null && d.questions.time) issues.time = d.questions.time;
   if (d.date !== null && !isValidDateStr(d.date)) issues.date = 'Use a real date like 2026-10-31.';
-  if (d.time !== null && !isValidTimeStr(d.time)) issues.time = 'Use 24-hour time like 17:30.';
+  const time = d.time === null ? null : parseTimeInput(d.time);
+  if (d.time !== null && !time) issues.time = 'Use 24-hour time like 17:30.';
   if (d.time !== null && d.date === null) issues.time = 'A time needs a date.';
 
   let amountMinor: number | null = null;
@@ -57,6 +58,7 @@ export function checkDraft(d: CommandDraft, today: string, customCurrencies: rea
   } else if (d.kind === 'reminder') {
     if (!d.date) issues.date = q('date', 'A reminder needs a date.');
     else if (isValidDateStr(d.date) && d.date < today) issues.date = 'A reminder cannot be in the past.';
+    else if (d.date === today && time && now && time <= now) issues.time = 'A reminder cannot be in the past.';
   }
 
   if (Object.keys(issues).length) return { issues, action: null };
@@ -67,7 +69,7 @@ export function checkDraft(d: CommandDraft, today: string, customCurrencies: rea
     const v = validateExpense({ ...value, id: 'preview', sample: false }, customCurrencies);
     return v.ok ? { issues, action: { type: 'addExpense', value } } : { issues: { form: v.error }, action: null };
   }
-  const value: NewTaskInput = { title, notes: '', dueDate: d.date, dueTime: d.time, priority: d.priority, category: 'Personal', recurrence: 'none', originalText: d.original };
+  const value: NewTaskInput = { title, notes: '', dueDate: d.date, dueTime: time, priority: d.priority, category: 'Personal', recurrence: 'none', originalText: d.original };
   const v = validateTask({ ...value, id: 'preview', done: false, deletedAt: null, sample: false, createdAt: '' });
   return v.ok ? { issues, action: { type: 'addTask', value } } : { issues: { form: v.error }, action: null };
 }

@@ -103,11 +103,13 @@ export const UNIT_WORDS = [
   'টা', 'টি', 'কেজি', 'কিলো', 'গ্রাম', 'লিটার', 'জন', 'পিস', 'ডজন', 'হালি', 'প্যাকেট', 'কাপ', 'প্লেট', 'বোতল', 'ব্যাগ', 'টিকিট', 'জোড়া', 'বার',
   'দিন', 'সপ্তাহ', 'মাস', 'বছর', 'ঘণ্টা', 'ঘন্টা', 'মিনিট', 'তারিখ',
 ];
-export const MONTH_WORDS = [
-  'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december',
-  'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
-  'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর',
+/** Index 0 is January. */
+export const MONTHS: string[][] = [
+  ['january', 'januari', 'jan', 'জানুয়ারি', 'জানুয়ারী'], ['february', 'februari', 'feb', 'ফেব্রুয়ারি', 'ফেব্রুয়ারী'], ['march', 'mar', 'মার্চ'], ['april', 'apr', 'এপ্রিল'],
+  ['may', 'মে'], ['june', 'jun', 'জুন'], ['july', 'jul', 'জুলাই'], ['august', 'agost', 'aug', 'আগস্ট', 'অগাস্ট'],
+  ['september', 'septembor', 'sep', 'sept', 'সেপ্টেম্বর'], ['october', 'oktober', 'oktobor', 'oct', 'অক্টোবর'], ['november', 'novembor', 'nov', 'নভেম্বর'], ['december', 'disember', 'disembor', 'dec', 'ডিসেম্বর'],
 ];
+export const MONTH_WORDS = MONTHS.flat();
 /** A number after one of these is a label: room 12, road 27. */
 export const PLACE_WORDS = ['number', 'room', 'road', 'house', 'flat', 'sector', 'block', 'table', 'level', 'floor', 'class', 'নম্বর', 'নাম্বার', 'রোড', 'বাসা', 'রুম', 'সেক্টর'];
 export const JOIN_WORDS = ['and', 'or', 'to', 'then', 'plus', 'ar', 'aar', 'r', 'ebong', 'theke', 'ba', 'tarpor', 'আর', 'এবং', 'ও', 'থেকে', 'বা', 'তারপর'];
@@ -138,7 +140,8 @@ export const DATE_WORDS = {
   today: ['today', 'tonight', 'this morning', 'this afternoon', 'this evening', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],
   yesterday: ['yesterday', 'last night', 'gotokal', 'gotkal', 'gato kal', 'গতকাল', 'গত কাল'],
   tomorrow: ['tomorrow', 'tmrw', 'agamikal', 'agami kal', 'agamikaal', 'আগামীকাল', 'আগামী কাল', 'আগামিকাল'],
-  dayAfterTomorrow: ['day after tomorrow'],
+  dayAfterTomorrow: ['day after tomorrow', 'agami porshu', 'আগামী পরশু'],
+  dayBeforeYesterday: ['day before yesterday', 'gato porshu', 'goto porshu', 'গত পরশু', 'গতপরশু'],
   /** "কাল" means BOTH yesterday and tomorrow in Bangla; "পরশু" is day-after-tomorrow or day-before-yesterday. */
   bareKal: ['kal', 'kaal', 'kalke', 'কাল', 'কালকে'],
   porshu: ['porshu', 'parshu', 'পরশু'],

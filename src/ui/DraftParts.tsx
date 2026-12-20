@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import { Text } from './Text';
-import { addDays } from '../domain/dates';
-import { formatMoney, parseMoney } from '../domain/money';
+import { addDays, timeNow } from '../domain/dates';
+import { formatMoney, normalizeDigits, parseMoney } from '../domain/money';
 import type { AmountChoice } from '../domain/parser/amount';
 import { checkDraft, type DraftCheck } from '../domain/parser/draft';
 import type { CommandDraft, CommandKind, DraftField } from '../domain/parser/parse';
@@ -34,7 +34,7 @@ export function settledByButton(d: CommandDraft): string[] {
 
 /** The editor opens by itself unless buttons can settle everything that is missing. */
 export const needsEditor = (d: CommandDraft, today: string, customCurrencies: readonly string[], byButton = settledByButton(d)) =>
-  Object.keys(checkDraft(d, today, customCurrencies).issues).some((f) => !byButton.includes(f));
+  Object.keys(checkDraft(d, today, customCurrencies, timeNow()).issues).some((f) => !byButton.includes(f));
 
 export function AmountButtons({ draft: d, issues, onPick }: { draft: CommandDraft; issues: DraftCheck['issues']; onPick: (x: AmountChoice) => void }) {
   const isChosen = (x: AmountChoice) => d.amountText === x.amountText && !issues.currency && (!x.currency || d.currency === x.currency);
@@ -75,7 +75,7 @@ export function DraftEditor({ draft, issues, today, onChange }: {
     <View style={{ marginTop: 12 }}>
       <Chips label="Create a…" options={['Expense', 'Task', 'Reminder']} value={draft.kind ? KIND_LABEL[draft.kind] : ('' as 'Expense')}
         onChange={(v) => onChange({ kind: KIND_BY_LABEL[v] }, 'kind')} />
-      <Field label={draft.kind === 'expense' ? 'Description - optional' : 'Title'} value={draft.title} onChangeText={(t) => onChange({ title: t }, 'title')} maxLength={500} />
+      <Field label={draft.kind === 'expense' ? 'Description - optional' : 'Title'} value={draft.title} onChangeText={(t) => onChange({ title: t }, 'title')} maxLength={500} error={issue('title')} />
       {draft.kind === 'expense' ? (
         <>
           <Field label="Amount" value={draft.amountText} onChangeText={(t) => onChange({ amountText: t }, 'amount')} keyboardType="decimal-pad" error={issue('amount')} />
@@ -85,7 +85,7 @@ export function DraftEditor({ draft, issues, today, onChange }: {
           {issue('category') ? <Text style={{ color: c.danger, marginBottom: 8 }}>{issue('category')}</Text> : null}
         </>
       ) : null}
-      <Field label="Date - YYYY-MM-DD" value={draft.date ?? ''} onChangeText={(t) => onChange({ date: t.trim() ? t.trim() : null }, 'date')} maxLength={10} error={issue('date')} />
+      <Field label="Date - YYYY-MM-DD" value={draft.date ?? ''} onChangeText={(t) => onChange({ date: normalizeDigits(t).trim() || null }, 'date')} maxLength={10} error={issue('date')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
         <Button kind="secondary" label="Yesterday" onPress={() => onChange({ date: addDays(today, -1) }, 'date')} />
         <Button kind="secondary" label="Today" onPress={() => onChange({ date: today }, 'date')} />
@@ -94,7 +94,7 @@ export function DraftEditor({ draft, issues, today, onChange }: {
       </View>
       {draft.kind !== 'expense' ? (
         <>
-          <Field label="Time - HH:mm, optional" value={draft.time ?? ''} onChangeText={(t) => onChange({ time: t.trim() ? t.trim() : null }, 'time')} maxLength={5} error={issue('time')} />
+          <Field label="Time - HH:mm, optional" value={draft.time ?? ''} onChangeText={(t) => onChange({ time: t.trim() ? t : null }, 'time')} maxLength={8} error={issue('time')} />
           <Chips label="Priority" options={['low', 'medium', 'high'] as const} value={draft.priority} onChange={(p) => onChange({ priority: p })} />
         </>
       ) : null}

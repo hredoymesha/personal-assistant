@@ -3,8 +3,9 @@ import {
   ASIDE_WORDS, CURRENCY_WORDS, DATE_WORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_WORDS, FILLER_WORDS, LETTER, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS,
   SAME_MONEY_WORDS, SCALE_WORDS, SPAN_WORDS, TASK_WORDS, escapeRe, rx, rxAll,
 } from './lexicon';
+import { plainTaka } from './amount';
 import { WORD, numbersFromWords } from './numberWords';
-import { parseCommand, readCommand, spentToday, type CommandDraft, type CommandKind, type ParseResult } from './parse';
+import { DATE_QUESTION, parseCommand, readCommand, spentToday, type CommandDraft, type CommandKind, type ParseResult } from './parse';
 
 export type SplitResult = { ok: true; drafts: CommandDraft[] } | Extract<ParseResult, { ok: false }>;
 
@@ -38,7 +39,7 @@ const NEW_TASK_RE = new RegExp(
 const NOISE_RE = rxAll([...EXPENSE_WORDS, ...FILLER_WORDS, ...Object.values(DATE_WORDS).flat()]);
 const PERIOD_RE = rxAll([PERIOD_WORDS, ENGLISH_PERIOD_WORDS].flatMap((x) => Object.values(x).flat()));
 const VERBS_RE = rxAll([...REMINDER_WORDS, ...EXPENSE_WORDS], true);
-const CURRENCY_RE = new RegExp(`(?<![${L}])\\d*(?:${CURRENCY})(?![${L}])|[৳$€£]`, 'iu');
+const CURRENCY_RE = new RegExp(`(?<![${L}])(?:\\d*(?:${CURRENCY})|(?:${CURRENCY})\\d+)(?![${L}])|[৳$€£]`, 'iu');
 /** "দুপুরে তিনশো" is still "3 শো" here. */
 const LOOSE_AMOUNT_RE = new RegExp(`(?<![${L}.,])\\d[\\d,]*(?:\\.\\d+)?\\s*(?:(?:${words(SCALE_WORDS.flatMap(([, ws]) => ws))})(?:ের|র|ে)?\\s*)?(?:$|(?:on|for)(?![${L}]))`.normalize('NFC'), 'iu');
 const PAID_AMOUNT_RE = new RegExp(`(?<![${L}])(?:paid|spent|spend)\\s+\\d`, 'iu');
@@ -60,7 +61,7 @@ export function parseCommands(input: string, today: string, customCurrencies: re
 }
 
 function split(input: string, today: string, customCurrencies: readonly string[], chosen?: 'expense'): CommandDraft[] | null {
-  const text = normalizeDigits(input.normalize('NFC'));
+  const text = plainTaka(normalizeDigits(input.normalize('NFC')));
   const read = (s: string, kind: CommandKind, date: string | null = null) => {
     const r = readCommand(s, today, customCurrencies, { kind, date });
     return r.ok ? r.draft : null;
@@ -198,6 +199,10 @@ function shareDates(list: Entry[], reread: (e: Entry, date: string) => CommandDr
     }
     const draft = date ? reread(e, date) : null;
     if (draft) e.draft = draft;
+    else if (e.kind === 'expense') { // "kal bus 20, lunch 150": the open day is asked for both
+      const asked = (before ? [before] : list.slice(i + 1).filter((x) => together(x, e))).map((x) => x.draft.questions.date).find((q) => q && q !== DATE_QUESTION);
+      if (asked) e.draft = { ...e.draft, questions: { ...e.draft.questions, date: asked } };
+    }
   }
 }
 

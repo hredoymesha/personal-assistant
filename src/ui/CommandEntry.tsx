@@ -33,18 +33,20 @@ export function CommandEntry() {
   const [speech] = useState(canSpeak);
   const busy = useRef(false); // blocks a double-tap from saving twice
   const reviews = useRef(0);
+  const reviewed = useRef(''); // newer text typed under an open card is kept after saving
   const parsed = useRef<CommandDraft | null>(null); // the draft as it was read, before any edit
 
-  const check = draft ? checkDraft(draft, today, customCurrencies) : null;
+  const check = draft ? checkDraft(draft, today, customCurrencies, timeNow()) : null;
   const dup = check?.action?.type === 'addExpense' ? findDuplicateExpense(data.expenses, check.action.value) : null;
 
   function hear(parts: string[][]) {
     const heard = readParts(parts, today, customCurrencies);
     setText(heard.text);
-    show(heard.result);
+    show(heard.result, heard.text);
   }
 
-  function show(r: SplitResult) {
+  function show(r: SplitResult, from: string) {
+    reviewed.current = from;
     setSaveError(null);
     setDraft(null);
     setSeveral(null);
@@ -79,6 +81,7 @@ export function CommandEntry() {
     setDraft((d) => d && (patch.kind ? fillDay(changeDraft(d, patch, field), today, timeNow()) : changeDraft(d, patch, field)));
   }
 
+  function finish() { setText((t) => (t === reviewed.current ? '' : t)); cancel(); }
   function cancel() { setDraft(null); setSeveral(null); setRejected(null); setEditing(false); setSaveError(null); }
 
   async function confirm() {
@@ -89,7 +92,7 @@ export function CommandEntry() {
       const a = check.action;
       const err = a.type === 'addExpense' ? await addExpense(a.value) : await addTask(a.value);
       if (err) { setSaveError(err); return; }
-      setText(''); cancel();
+      finish();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save this entry.');
     } finally {
@@ -117,7 +120,7 @@ export function CommandEntry() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Field inline label="Type or paste a command" value={text} onChangeText={(t) => { setText(t); if (rejected) setRejected(null); }}
             multiline maxLength={500} placeholder="Type a command" />
-          <Button label="Review" disabled={!text.trim()} onPress={() => show(parseCommands(text, today, customCurrencies))} />
+          <Button label="Review" disabled={!text.trim()} onPress={() => show(parseCommands(text, today, customCurrencies), text)} />
         </View>
         {speech ? <SpeakButtons onHeard={hear} /> : null}
         <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>
@@ -127,7 +130,7 @@ export function CommandEntry() {
         {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes(SUPPORTED_HELP) ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
       </Card>
 
-      {several ? <DraftList key={several.key} drafts={several.drafts} onDone={() => { setText(''); cancel(); }} onCancel={cancel} /> : null}
+      {several ? <DraftList key={several.key} drafts={several.drafts} onDone={finish} onCancel={cancel} /> : null}
 
       {draft && check ? (
         <Card style={{ borderColor: c.primary, borderWidth: 1.5 }}>
