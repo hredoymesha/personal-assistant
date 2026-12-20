@@ -8,6 +8,7 @@ import { CURRENCY_QUESTION, type AmountChoice } from '../domain/parser/amount';
 import { checkDraft, type CommandAction } from '../domain/parser/draft';
 import { DATE_QUESTION, fillDay, type CommandDraft, type DraftField } from '../domain/parser/parse';
 import { countOf } from '../domain/plural';
+import { RECURRENCE_LABELS } from '../domain/recurrence';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Chips } from './components';
@@ -97,7 +98,8 @@ export function DraftList({ drafts, onDone, onCancel }: { drafts: CommandDraft[]
               {d.kind === 'expense' && amount ? <Text style={{ color: c.text, fontSize: 18, fontWeight: '800' }}>{amount}</Text> : null}
             </View>
             <Text style={{ color: c.sub, fontSize: 14, marginTop: 2 }}>
-              {[d.kind ? KIND_LABEL[d.kind] : null, d.kind === 'expense' ? d.category : null, d.date, d.kind === 'expense' ? null : d.time].filter(Boolean).join(' · ')}
+              {[d.kind ? KIND_LABEL[d.kind] : null, d.kind === 'expense' ? d.category : null, d.date,
+                ...(d.kind === 'expense' ? [] : [d.time, d.recurrence === 'none' ? null : RECURRENCE_LABELS[d.recurrence], d.priority === 'medium' ? null : `${d.priority} priority`])].filter(Boolean).join(' · ')}
             </Text>
             {d.assumptions.map((a, n) => <Text key={n} style={{ color: c.warn, fontSize: 14, marginTop: 4 }}>Assumption: {a}</Text>)}
             {dup ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={`The same expense already exists (${formatMoney(dup.amountMinor, dup.currency)} on ${dup.date}). Saving adds another.`} /></View> : null}

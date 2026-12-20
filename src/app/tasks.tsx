@@ -5,7 +5,7 @@ import { addDays, dayOf, isValidDateStr, parseTimeInput, withDay } from '../doma
 import { normalizeDigits } from '../domain/money';
 import { countOf } from '../domain/plural';
 import { firstPage, limitFor, pageOf, showMore, withKey } from '../domain/paging';
-import { repeatDayOptions, repeatDayUnsure } from '../domain/recurrence';
+import { RECURRENCES, RECURRENCE_LABELS, repeatDayOptions, repeatDayUnsure } from '../domain/recurrence';
 import { activeTasks, isOverdueTask } from '../domain/summaries';
 import type { Priority, Recurrence, Task } from '../domain/types';
 import { TASK_CATEGORIES } from '../domain/types';
@@ -14,9 +14,7 @@ import { Button, Card, Chips, EmptyState, Field, Loading, Screen } from '../ui/c
 import { MIN_TOUCH, space, type as typography, useTheme } from '../ui/theme';
 
 const PRIORITIES: readonly Priority[] = ['low', 'medium', 'high'];
-const RECURRENCES: readonly Recurrence[] = ['none', 'daily', 'weekly', 'monthly'];
 const PRIORITY_LABELS: Record<Priority, string> = { low: 'Low', medium: 'Medium', high: 'High' };
-const RECURRENCE_LABELS: Record<Recurrence, string> = { none: 'None', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
 
 function repeatText(t: Task): string {
   if (t.recurrence === 'none') return '';

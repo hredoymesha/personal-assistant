@@ -6,8 +6,9 @@ import { findDuplicateExpense } from '../domain/duplicates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { checkDraft } from '../domain/parser/draft';
 import { readParts } from '../domain/parser/heard';
-import { SUPPORTED_HELP, fillDay, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
+import { SUPPORTED_HELP, asPlanned, fillDay, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
 import { parseCommands, type SplitResult } from '../domain/parser/split';
+import { RECURRENCE_LABELS } from '../domain/recurrence';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Field } from './components';
 import { DraftList } from './DraftList';
@@ -77,6 +78,10 @@ export function CommandEntry() {
     if (patch.kind === 'expense' && draft && !draft.kind && draft === parsed.current) {
       const r = parseCommands(draft.original, today, customCurrencies, 'expense');
       if (r.ok && r.drafts.length > 1) { setDraft(null); setSeveral({ key: ++reviews.current, drafts: r.drafts.map((d) => fillDay(d, today, timeNow())) }); return; }
+    }
+    if (patch.kind && patch.kind !== 'expense' && draft && !draft.kind && draft === parsed.current) {
+      const planned = asPlanned(draft, patch.kind, today);
+      if (planned) return setDraft(fillDay(planned, today, timeNow()));
     }
     setDraft((d) => d && (patch.kind ? fillDay(changeDraft(d, patch, field), today, timeNow()) : changeDraft(d, patch, field)));
   }
@@ -161,6 +166,9 @@ export function CommandEntry() {
               {draft.kind ? row('Date', draft.date ?? (draft.kind === 'task' && !issue('date') ? 'None' : null), 'date') : null}
               {draft.time || issue('time') ? row('Time', draft.time, 'time') : null}
               {draft.kind ? <TimeButtons draft={draft} onPick={(time) => settle(changeDraft(draft, { time }, 'time'))} /> : null}
+
+              {draft.kind && draft.kind !== 'expense' && draft.recurrence !== 'none' ? row('Repeat', RECURRENCE_LABELS[draft.recurrence]) : null}
+              {draft.kind && draft.kind !== 'expense' && draft.priority !== 'medium' ? row('Priority', draft.priority === 'high' ? 'High' : 'Low') : null}
 
               {draft.assumptions.map((a, i) => <Text key={i} style={{ color: c.warn, fontSize: 14, marginTop: 4 }}>Assumption: {a}</Text>)}
               {Object.entries(check.issues).filter(([f]) => !['kind', 'title', 'amount', 'currency', 'category', 'date', 'time'].includes(f)).map(([f, m]) => <Text key={f} style={{ color: c.danger, marginTop: 4 }}>{m}</Text>)}

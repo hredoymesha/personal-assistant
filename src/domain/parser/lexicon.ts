@@ -133,8 +133,10 @@ export const OTHER_MONEY_WORDS = [
   'বেতন', 'বিক্রি', 'পেলাম', 'পেয়েছি', 'দিলো', 'দিল', 'নিলাম', 'তুললাম', 'জমালাম', 'আয়',
   'পাঠালো', 'পাঠাল', 'পাঠাইলো', 'পাঠাইছে', 'পাঠিয়েছে', 'পাঠালাম', 'পাঠাইলাম', 'পাঠিয়েছি',
 ];
-/** One plan with a start and an end, or one that repeats, not two reminders. */
-export const SPAN_WORDS = ['from', 'between', 'until', 'till', 'ends', 'closes', 'finishes', 'every', 'daily', 'theke', 'porjonto', 'protidin', 'থেকে', 'পর্যন্ত', 'শেষ', 'প্রতিদিন', 'রোজ'];
+/** One plan with a start and an end, not two reminders. */
+export const SPAN_WORDS = ['from', 'between', 'until', 'till', 'ends', 'closes', 'finishes', 'theke', 'porjonto', 'থেকে', 'পর্যন্ত', 'শেষ'];
+/** "every day at 8 am and 9 pm to drink water" is one plan too. */
+export const REPEAT_WORDS = ['every', 'daily', 'protidin', 'প্রতিদিন', 'রোজ'];
 
 export const DATE_WORDS = {
   today: ['today', 'tonight', 'this morning', 'this afternoon', 'this evening', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],

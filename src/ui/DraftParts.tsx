@@ -5,6 +5,7 @@ import { formatMoney, normalizeDigits, parseMoney } from '../domain/money';
 import type { AmountChoice } from '../domain/parser/amount';
 import { checkDraft, type DraftCheck } from '../domain/parser/draft';
 import type { CommandDraft, CommandKind, DraftField } from '../domain/parser/parse';
+import { RECURRENCES, RECURRENCE_LABELS } from '../domain/recurrence';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { Button, Chips, Field } from './components';
 import { CurrencyPicker } from './CurrencyPicker';
@@ -96,6 +97,7 @@ export function DraftEditor({ draft, issues, today, onChange }: {
         <>
           <Field label="Time - HH:mm, optional" value={draft.time ?? ''} onChangeText={(t) => onChange({ time: t.trim() ? t : null }, 'time')} maxLength={8} error={issue('time')} />
           <Chips label="Priority" options={['low', 'medium', 'high'] as const} value={draft.priority} onChange={(p) => onChange({ priority: p })} />
+          <Chips label="Repeat" options={RECURRENCES} labels={RECURRENCE_LABELS} value={draft.recurrence} onChange={(recurrence) => onChange({ recurrence })} />
         </>
       ) : null}
     </View>

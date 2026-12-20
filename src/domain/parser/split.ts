@@ -1,7 +1,7 @@
 import { normalizeDigits } from '../money';
 import {
-  ASIDE_WORDS, CURRENCY_WORDS, DATE_WORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_WORDS, FILLER_WORDS, LETTER, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS,
-  SAME_MONEY_WORDS, SCALE_WORDS, SPAN_WORDS, TASK_WORDS, escapeRe, rx, rxAll,
+  ASIDE_WORDS, CURRENCY_WORDS, DATE_WORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_WORDS, FILLER_WORDS, LETTER, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS, REPEAT_WORDS,
+  SAME_MONEY_WORDS, SCALE_WORDS, SPAN_WORDS, STILL_TO_PAY_WORDS, TASK_WORDS, escapeRe, rx, rxAll,
 } from './lexicon';
 import { plainTaka } from './amount';
 import { WORD, numbersFromWords } from './numberWords';
@@ -18,7 +18,7 @@ const AMOUNT_ON = `(?:[৳$]\\s?\\d[\\d,.]*|\\d[\\d,.]*\\s*(?:${CURRENCY}))\\s+(
 /** Voice typing writes no commas, so a finished command also ends the part. */
 const DONE = '(?:করেছি|করছি|করলাম|হয়েছে|হইছে|হলো|korechi|korchi|korsi|korlam|hoyeche|hoise|hoyese|holo)';
 const COMMAND_END = `(?:খরচ|khoroch)(?:\\s+${DONE})?|(?:মনে\\s+করিয়ে|mone\\s+koriye)\\s+(?:দিও|দাও|দিন|dio|dao|din)`.normalize('NFC');
-const ADD_TASK = `(?:add|create?|make)\\s+(?:(?:a|an|another|one|new)\\s+)*(?:task|to[\\s-]?do)(?![${L}])`;
+const ADD_TASK = `(?:add|create?|make)\\s+(?:(?:a|an|another|one|new|urgent|(?:high|low|medium)\\s+priority)\\s+)*(?:task|to[\\s-]?do)(?![${L}])`;
 const CUT_RE = new RegExp(
   `\\s*(?:[;।\\n]|,(?!\\d)|(?<!\\d),|(?<=[\\p{L}\\p{M}]{3}|\\d|[ap]\\.?m)\\.(?=\\s+\\p{L})|(?<=\\s)[&+](?=\\s))+\\s*(?:${JOINER}\\s+)?|\\s+${JOINER}\\s+` +
   `|\\s+(?=${AMOUNT_ON}|remind\\s+me\\s|${ADD_TASK})|(?<=(?<![${L}])(?:${COMMAND_END}))\\s+(?!${DONE})`.normalize('NFC'), 'giu',
@@ -29,7 +29,7 @@ const AMOUNT_ON_RE = new RegExp(`^${AMOUNT_ON}`, 'iu');
 const SCALE_END_RE = new RegExp(`(?:(?<![${L}])|\\d|${WORD})(?:${words(SCALE_WORDS.flatMap(([, ws]) => ws))})(?:ের|র|ে)?$`.normalize('NFC'), 'iu');
 const NUMBER_START_RE = new RegExp(`^(?:\\d|${WORD}(?![${L}]))`, 'iu');
 
-const ASIDE_RE = rx(ASIDE_WORDS), SAME_MONEY_RE = rx(SAME_MONEY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS), SPAN_RE = rx(SPAN_WORDS);
+const ASIDE_RE = rx(ASIDE_WORDS), SAME_MONEY_RE = rx(SAME_MONEY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS), SPAN_RE = rx(SPAN_WORDS), REPEAT_RE = rx(REPEAT_WORDS);
 const EXPENSE_RE = rx(EXPENSE_WORDS, true), REMINDER_RE = rx(REMINDER_WORDS, true);
 const KIND_RE = rx([...EXPENSE_WORDS, ...REMINDER_WORDS, ...TASK_WORDS], true);
 /** "finish the task" is a title, "add a task to" is a command. */
@@ -42,6 +42,9 @@ const VERBS_RE = rxAll([...REMINDER_WORDS, ...EXPENSE_WORDS], true);
 const CURRENCY_RE = new RegExp(`(?<![${L}])(?:\\d*(?:${CURRENCY})|(?:${CURRENCY})\\d+)(?![${L}])|[৳$€£]`, 'iu');
 /** "দুপুরে তিনশো" is still "3 শো" here. */
 const LOOSE_AMOUNT_RE = new RegExp(`(?<![${L}.,])\\d[\\d,]*(?:\\.\\d+)?\\s*(?:(?:${words(SCALE_WORDS.flatMap(([, ws]) => ws))})(?:ের|র|ে)?\\s*)?(?:$|(?:on|for)(?![${L}]))`.normalize('NFC'), 'iu');
+const STILL_TO_PAY_RE = rx(STILL_TO_PAY_WORDS);
+/** "rice 400 taka and remind me to buy it", "বিল ৫০০ টাকা, কাল দিতে মনে করিয়ে দিও" */
+const ABOUT_PRICE_RE = rx(['pay', 'give', 'return', 'send', 'deposit', 'buy', 'get', 'bring', 'it', 'them', 'this', 'that', 'dite', 'kinte', 'ante', 'shodh', 'pathate', 'দিতে', 'কিনতে', 'আনতে', 'শোধ', 'পাঠাতে', 'পরিশোধ', 'এটা', 'সেটা']);
 const PAID_AMOUNT_RE = new RegExp(`(?<![${L}])(?:paid|spent|spend)\\s+\\d`, 'iu');
 
 /** `hard`: punctuation or a finished command stands in front of it, not just "and". */
@@ -83,6 +86,12 @@ function split(input: string, today: string, customCurrencies: readonly string[]
     hard = !SOFT_CUT_RE.test(m[0]);
   }
 
+  // "bus 20 taka and remind me to call mom": the price in front is money spent, unless the reminder is about paying it.
+  const firstOwn = parts.findIndex((p) => p.own), paid = parts.slice(0, Math.max(firstOwn, 0));
+  if (paid.length && !isExpense(parts[firstOwn]) && !ABOUT_PRICE_RE.test(text.slice(parts[firstOwn].start)) && paid.every((p) => isPrice(p, today, read))) {
+    for (const p of paid) p.own = 'expense';
+  }
+
   // A price list like "bus 20 taka, lunch 150 taka" names no kind.
   const unnamed = !parts.some((p) => p.own);
   if (unnamed) {
@@ -113,6 +122,12 @@ function split(input: string, today: string, customCurrencies: readonly string[]
   return list.map((e) => spentToday({ ...e.draft, kind: e.kind, candidates: [e.kind], original: input }, today));
 }
 
+/** "bus 20 taka" and "lunch 150 taka", not "mom 500 taka". */
+function isPrice(p: Part, today: string, read: (s: string, kind: CommandKind) => CommandDraft | null): boolean {
+  const d = p.amount && !p.time && !p.own && !OTHER_MONEY_RE.test(p.text) && !STILL_TO_PAY_RE.test(p.text) ? read(p.text, 'expense') : null;
+  return !!d?.amountText && !!d.currency && !!d.title && !!d.category && !d.questions.kind && !(d.date && d.date > today);
+}
+
 const span = (text: string, parts: Part[]) => text.slice(parts[0].start, parts[parts.length - 1].end);
 
 function describe(text: string, start: number, read: (s: string, kind: CommandKind) => CommandDraft | null): Omit<Part, 'hard'> | null {
@@ -130,8 +145,8 @@ function describe(text: string, start: number, read: (s: string, kind: CommandKi
     leads: !!after.trim() && !!read(after, 'task')?.title,
     amount: CURRENCY_RE.test(text) || (loose && (!!asExpense.amountText || asExpense.amountChoices.length > 0)),
     title: !!(spent ? asExpense : asTask)?.title.replace(PERIOD_RE, '').trim(),
-    time: !!asTask?.time || !!asTask?.questions.time,
-    date: !!asTask?.date || !!asTask?.questions.date,
+    time: !!asTask?.time || !!asTask?.questions.time || !!asTask?.inMinutes,
+    date: !!asTask?.date || !!asTask?.questions.date || (asTask?.recurrence ?? 'none') !== 'none',
   };
 }
 
@@ -182,7 +197,7 @@ function startsTask(last: Omit<Entry, 'draft'>, p: Part, source: Part, titledLat
   if (p.own && titledLater && last.parts.some((x) => x.own)) return true;
   if (!p.title) return false;
   const has = (f: 'time' | 'date') => p[f] && last.parts.some((x) => x[f]);
-  return (has('time') || has('date')) && !SPAN_RE.test(text);
+  return (has('time') || has('date')) && !SPAN_RE.test(text) && (p.date || !REPEAT_RE.test(text));
 }
 
 /** "yesterday bus 20, lunch 150" and "Karim at 5 and Rahima at 6 tomorrow" name the day once. */

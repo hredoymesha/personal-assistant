@@ -55,6 +55,8 @@ export function checkDraft(d: CommandDraft, today: string, customCurrencies: rea
     else if (isValidDateStr(d.date) && d.date > today) issues.date = 'An expense cannot be dated in the future.';
     if (!d.category) issues.category = q('category', 'Choose a category.');
     else if (!(EXPENSE_CATEGORIES as readonly string[]).includes(d.category)) issues.category = 'Unknown category.';
+  } else if (d.kind && d.recurrence !== 'none' && !d.date) {
+    issues.date = q('date', 'Repeating tasks need a due date.');
   } else if (d.kind === 'reminder') {
     if (!d.date) issues.date = q('date', 'A reminder needs a date.');
     else if (isValidDateStr(d.date) && d.date < today) issues.date = 'A reminder cannot be in the past.';
@@ -69,7 +71,7 @@ export function checkDraft(d: CommandDraft, today: string, customCurrencies: rea
     const v = validateExpense({ ...value, id: 'preview', sample: false }, customCurrencies);
     return v.ok ? { issues, action: { type: 'addExpense', value } } : { issues: { form: v.error }, action: null };
   }
-  const value: NewTaskInput = { title, notes: '', dueDate: d.date, dueTime: time, priority: d.priority, category: 'Personal', recurrence: 'none', originalText: d.original };
+  const value: NewTaskInput = { title, notes: '', dueDate: d.date, dueTime: time, priority: d.priority, category: 'Personal', recurrence: d.recurrence, originalText: d.original };
   const v = validateTask({ ...value, id: 'preview', done: false, deletedAt: null, sample: false, createdAt: '' });
   return v.ok ? { issues, action: { type: 'addTask', value } } : { issues: { form: v.error }, action: null };
 }

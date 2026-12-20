@@ -1,6 +1,9 @@
 import { addDays, addMonths, dayOf, withDay } from './dates';
 import type { Recurrence, Task } from './types';
 
+export const RECURRENCES: readonly Recurrence[] = ['none', 'daily', 'weekly', 'monthly'];
+export const RECURRENCE_LABELS: Record<Recurrence, string> = { none: 'None', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
+
 type Repeating = Pick<Task, 'dueDate' | 'recurrence' | 'repeatDay'>;
 
 /** Next due date for a recurring task, or null when it does not recur. */

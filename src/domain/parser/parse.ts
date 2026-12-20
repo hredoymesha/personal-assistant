@@ -1,5 +1,6 @@
 import { addDays, isValidDateStr, parseTimeInput } from '../dates';
 import { normalizeDigits } from '../money';
+import type { Priority, Recurrence } from '../types';
 import { extractAmount, plainTaka, type AmountChoice, type AmountOut } from './amount';
 import { kindDoubt } from './doubt';
 import {
@@ -8,6 +9,7 @@ import {
 } from './lexicon';
 import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
+import { takeDelay, takePriority, takeRepeat } from './taskWords';
 import { takeWrittenDates } from './writtenDates';
 
 export type CommandKind = 'expense' | 'task' | 'reminder';
@@ -28,7 +30,10 @@ export interface CommandDraft {
   /** Offered as buttons when the sentence leaves am or pm open. */
   timeChoices: string[];
   category: string | null;
-  priority: 'low' | 'medium' | 'high';
+  priority: Priority;
+  recurrence: Recurrence;
+  /** "in 2 hours": `fillDay` turns it into a date and a time. */
+  inMinutes?: number;
   assumptions: string[];
   /** Why a field is unresolved (shown only while that field is still empty/invalid). */
   questions: Partial<Record<DraftField, string>>;
@@ -354,8 +359,11 @@ export function readCommand(input: string, today: string, customCurrencies: read
   }
 
   const st: Scan = { rest: text };
+  const planned = kind === 'task' || kind === 'reminder';
+  const repeat = planned ? takeRepeat(st) : 'none', recurrence = repeat ?? 'none';
+  let inMinutes = planned ? takeDelay(st) : null;
   const timeOut = extractTime(st, kind);
-  const dateOut = extractDate(st, today, kind);
+  const dateOut: DateOut = repeat ? extractDate(st, today, kind) : { date: null, bareKal: false };
   if (priced && dateOut.date && dateOut.date > today) { // a price for a later day is a bill to pay, or a plan
     priced = false;
     kind = null;
@@ -365,7 +373,9 @@ export function readCommand(input: string, today: string, customCurrencies: read
   const wantsAmount = kind === 'expense' || kind === null;
   const amt: AmountOut = wantsAmount ? extractAmount(st, customCurrencies) : { amountText: '', currency: null, choices: [] };
 
+  let priority = planned ? takePriority(st, true) : null;
   for (const re of NOT_TITLE_RES) takeAll(st, re);
+  if (planned) priority ??= takePriority(st, false);
   const title = titleFrom(st.rest);
 
   const assumptions: string[] = [];
@@ -381,6 +391,11 @@ export function readCommand(input: string, today: string, customCurrencies: read
   if (dateOut.question) questions.date = dateOut.question;
   if (!date && !questions.date && context) date = context.date;
   if (timeOut.question) questions.time = timeOut.question;
+  if (inMinutes && (timeOut.time || timeOut.question || dateOut.question || (date && date !== today))) {
+    inMinutes = null;
+    timeOut.time = null;
+    questions.time = 'More than one time was mentioned. Pick one.';
+  }
   if (kind !== 'expense' && date === today && (timeOut.time === '00:00' || MIDNIGHT_RE.test(text))) {
     date = null;
     questions.date = 'Midnight belongs to the next day. Pick the date.';
@@ -399,12 +414,12 @@ export function readCommand(input: string, today: string, customCurrencies: read
   }
   if (priced && kind === 'expense') assumptions.unshift(PRICE_NOTE);
   if (!title) questions.title = kind === 'expense' ? undefined : 'What is the task or reminder about?';
-  if (!date && !questions.date) questions.date = kind === 'reminder' ? REMIND_WHEN : kind === 'task' ? undefined : DATE_QUESTION;
+  if (!date && !questions.date) questions.date = kind === 'reminder' || inMinutes ? REMIND_WHEN : kind === 'task' && recurrence === 'none' ? undefined : DATE_QUESTION;
 
   const draft: CommandDraft = {
     original: input, kind, candidates, title,
     amountText: amt.amountText, amountChoices: amt.choices, currency: amt.currency, date, time: timeOut.time, timeChoices: timeOut.choices ?? [],
-    category: cat.category, priority: 'medium', assumptions, questions,
+    category: cat.category, priority: priority ?? 'medium', recurrence, ...(inMinutes ? { inMinutes } : {}), assumptions, questions,
   };
   // One part of a longer sentence may still take its date from the others.
   return { ok: true, draft: context ? draft : spentToday(draft, today) };
@@ -419,13 +434,29 @@ export function spentToday(d: CommandDraft, today: string): CommandDraft {
 
 /** "রাত দশটায় মনে করিয়ে দিও": the next time the clock shows 22:00. `now` is "HH:MM". */
 export function nextTime(d: CommandDraft, today: string, now: string): CommandDraft {
-  const time = d.time && parseTimeInput(d.time);
-  if (d.kind !== 'reminder' || !time || !dayOpen(d)) return d;
+  const time = d.time && parseTimeInput(d.time), daily = d.recurrence === 'daily';
+  if ((d.kind !== 'reminder' && d.recurrence === 'none') || d.kind === 'expense' || !dayOpen(d) || !(time || (daily && !d.questions.time))) return d;
   const { date: _asked, ...questions } = d.questions;
-  const later = time > now;
+  const later = !time || time > now;
+  if (daily) return { ...d, date: later ? today : addDays(today, 1), questions };
   const note = `No day was said, so ${later ? 'today' : 'tomorrow'} is used because ${time} is ${later ? 'still ahead' : 'already past'}. Change it if needed.`;
   return { ...d, date: later ? today : addDays(today, 1), questions, assumptions: [...d.assumptions, note] };
 }
 
+/** "in 2 hours" from `now`, which can be past midnight. */
+function afterDelay(d: CommandDraft, today: string, now: string): CommandDraft {
+  if (!d.inMinutes || d.kind === 'expense') return d;
+  const { date: _date, time: _time, ...questions } = d.questions;
+  const { inMinutes, ...rest } = d;
+  const at = Number(now.slice(0, 2)) * 60 + Number(now.slice(3)) + inMinutes;
+  return { ...rest, date: addDays(today, Math.floor(at / 1440)), time: hhmm(Math.floor((at % 1440) / 60), at % 60), questions };
+}
+
+/** "meeting in 2 hours" names no kind. Once a task or reminder is picked, its time, repeat and priority are read too. */
+export function asPlanned(d: CommandDraft, kind: 'task' | 'reminder', today: string): CommandDraft | null {
+  const r = readCommand(d.original, today, [], { kind, date: null });
+  return r.ok && (r.draft.inMinutes || r.draft.recurrence !== 'none') ? r.draft : null;
+}
+
 /** The dates the card fills in by itself, also after the kind is picked on the card. */
-export const fillDay = (d: CommandDraft, today: string, now: string) => nextTime(spentToday(d, today), today, now);
+export const fillDay = (d: CommandDraft, today: string, now: string) => nextTime(spentToday(afterDelay(d, today, now), today), today, now);
