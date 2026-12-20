@@ -64,7 +64,8 @@ export function validateDailyExpenseEntry(value: unknown, options: DailyExpenseV
   if (!parseExpenseSheetDate(String(v.date))) return fail('Daily expense entry date is invalid');
   if (!Number.isSafeInteger(v.amountMinor) || (v.amountMinor as number) <= 0) return fail('Daily expense amount must be a positive integer minor unit');
   if (typeof v.currency !== 'string' || !isKnownCurrency(v.currency, options.customCurrencies)) return fail('Daily expense currency is invalid');
-  if (typeof v.category !== 'string' || !v.category.trim() || v.category.length > 80) return fail('Daily expense category is required');
+  if (typeof v.category !== 'string' || !v.category.trim()) return fail('Daily expense category is required');
+  if (v.category.length > 80) return fail('Place / category is too long');
   if (typeof v.note !== 'string' || v.note.length > 500) return fail('Daily expense note is too long');
   if (!v.customValues || typeof v.customValues !== 'object' || Array.isArray(v.customValues)) return fail('Daily expense custom values are invalid');
   const fields = options.fields ?? [];
@@ -245,7 +246,12 @@ export function previewDailyExpenseCsv(text: string, defaultCurrency = 'BDT', ex
     if (!isKnownCurrency(currency, customCurrencies)) return { line: i + 2, duplicate: false, error: unknownCurrencyMessage(currency) };
     if (amountMinor === null || amountMinor <= 0) return { line: i + 2, duplicate: false, error: `Invalid amount "${get('amount')}" (max ${decimalsFor(currency)} decimals)` };
     const customValues: Record<string, string> = {};
-    for (const field of fields) customValues[field.id] = get(field.name);
+    for (const field of fields) {
+      const value = get(field.name);
+      if (!value) continue;
+      if (field.type === 'choice' && !field.options.includes(value)) return { line: i + 2, duplicate: false, error: `"${value}" is not an option of ${field.name}` };
+      customValues[field.id] = value;
+    }
     const entry: Omit<DailyExpenseEntry, 'id'> = { sheetId: get('sheetId'), date, amountMinor, currency, category: rawCategory || 'Other', note: get('note'), customValues };
     if (entry.category.length > 80 || entry.note.length > 500) return { line: i + 2, duplicate: false, error: 'Category or note is too long' };
     const duplicate = seen.has(key(entry)); seen.add(key(entry));

@@ -8,6 +8,7 @@ import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } fro
 import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
+import { keepMonthAmounts } from '../domain/cycleBillAmount';
 import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
 import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailySheetTrash';
 import { messGroupRestoreBlocker, restoreMessGroup } from '../domain/messTrash';
@@ -41,6 +42,7 @@ import {
   CyclePayment,
   CycleIncome,
   CycleMonth,
+  groupOfBill,
   validateCycleGroup,
   validateCycleBill as checkCycleBill,
   validateCycleBillOverride,
@@ -120,7 +122,7 @@ interface Ctx {
   deleteCycleGroup: (id: string) => Promise<string | null>;
   reorderCycleGroups: (orderedIds: string[]) => Promise<string | null>;
   addCycleBill: (b: Omit<CycleBill, 'id' | 'createdAt' | 'completedInstallments'>, options?: { paidThisMonth?: boolean }) => Promise<string | null>;
-  updateCycleBill: (id: string, patch: Partial<CycleBill>) => Promise<string | null>;
+  updateCycleBill: (id: string, patch: Partial<CycleBill>, fromMonth?: string) => Promise<string | null>;
   skipCycleBillMonth: (billId: string, monthKey: string) => Promise<string | null>;
   unskipCycleBillMonth: (billId: string, monthKey: string) => Promise<string | null>;
   pauseCycleBill: (billId: string, monthKey: string) => Promise<string | null>;
@@ -684,7 +686,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           id: newId('cgrp'),
           userId,
           name: trimmed,
-          sortOrder: existing.length,
+          sortOrder: Math.max(-1, ...existing.map((g) => g.sortOrder)) + 1,
           createdAt: new Date().toISOString(),
         };
         const v = validateCycleGroup(rec);
@@ -697,30 +699,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateCycleGroup: async (id, patch) => {
         const target = (dataRef.current.cycleGroups ?? []).find((g) => g.id === id);
         if (!target) return 'Group not found';
-        if (patch.name !== undefined && !patch.name.trim()) return 'Group name cannot be empty';
+        const name = patch.name?.trim();
+        if (name === '') return 'Group name cannot be empty';
+        if (name && dataRef.current.cycleGroups?.some((g) => g.id !== id && g.name.toLowerCase() === name.toLowerCase())) {
+          return 'A group with this name already exists';
+        }
         return mutate((curr) => ({
           ...curr,
           cycleGroups: (curr.cycleGroups ?? []).map((g) =>
-            g.id === id ? { ...g, ...patch, name: patch.name ? patch.name.trim() : g.name } : g
+            g.id === id ? { ...g, ...patch, name: name ?? g.name } : g
           ),
         }), 'Group updated', true);
       },
       deleteCycleGroup: async (id) => {
         return mutate((curr) => {
           const targetGroup = (curr.cycleGroups ?? []).find((g) => g.id === id);
-          const targetName = targetGroup?.name.toLowerCase();
           const linkedBillIds = (curr.cycleBills ?? [])
-            .filter((b) => b.groupId === id || (targetName && b.group?.toLowerCase() === targetName))
+            .filter((b) => groupOfBill(b, curr.cycleGroups ?? [])?.id === id)
             .map((b) => b.id);
           const next = {
             ...curr,
             cycleGroups: (curr.cycleGroups ?? []).filter((g) => g.id !== id),
             // Ungroup linked bills without deleting the bills
             cycleBills: (curr.cycleBills ?? []).map((b) => {
-              if (b.groupId === id || (targetName && b.group?.toLowerCase() === targetName)) {
-                return { ...b, groupId: null, group: null };
-              }
-              return b;
+              return linkedBillIds.includes(b.id) ? { ...b, groupId: null, group: null } : b;
             }),
           };
           if (!targetGroup) return curr;
@@ -760,6 +762,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           completedInstallments: 0,
           createdAt: now.toISOString(),
         };
+        // Nothing may change in a closed month, so the bill starts after it.
+        const thisMonth = toDateStr(now).slice(0, 7);
+        if (dataRef.current.cycleMonths?.some((m) => m.userId === rec.userId && m.monthKey === thisMonth && m.isClosed)) rec.skippedMonths = [thisMonth];
         const v = validateCycleBill(rec);
         if (!v.ok) return v.error;
 
@@ -808,7 +813,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           debts: newDebt ? [...d.debts, newDebt] : d.debts,
         }), firstPayment ? 'Bill added and marked paid for this month' : 'Bill added', true);
       },
-      updateCycleBill: async (id, patch) => {
+      updateCycleBill: async (id, patch, fromMonth) => {
         const currentBill = dataRef.current.cycleBills?.find((b) => b.id === id);
         if (!currentBill) return 'Bill not found';
         const updated: CycleBill = { ...currentBill, ...patch };
@@ -837,10 +842,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const debtValidation = validateDebt(changedDebt);
           if (!debtValidation.ok) return debtValidation.error;
         }
+        const newAmount = updated.expectedAmountMinor !== currentBill.expectedAmountMinor;
         return mutate((d) => ({
           ...d,
           debts: sync.debts,
           cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? sync.bill : b)),
+          cycleBillOverrides: newAmount ? keepMonthAmounts(d, currentBill, fromMonth ?? toDateStr(new Date()).slice(0, 7)) : d.cycleBillOverrides,
         }), sync.note ? `Bill updated. ${sync.note}` : 'Bill updated', true);
       },
       skipCycleBillMonth: (billId, monthKey) => changeBillMonths(billId, monthKey, true, (bill, d) => (

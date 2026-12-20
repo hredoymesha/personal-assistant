@@ -5,7 +5,7 @@ import { notify } from './notify';
 import * as XLSX from 'xlsx';
 import { getDateRangePreset } from '../domain/dates';
 import { dailyExpenseEntriesToCsv, filterDailyExpenseEntries, parseExpenseSheetDate, previewDailyExpenseCsv } from '../domain/expenseSheet';
-import { formatMoney, parseMoney, toDecimalString } from '../domain/money';
+import { formatMoney } from '../domain/money';
 import type { DailyExpenseEntry, DailyExpenseFieldType } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { exportDailyExpensePdf, exportDailyExpenseXlsx } from '../services/expenseSheetFiles';
@@ -13,13 +13,12 @@ import { ReceiptAttachments } from './ReceiptAttachments';
 import { exportTextFile, pickBinaryFile } from '../services/files';
 import { CalendarPicker } from './CalendarPicker';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle } from './components';
-import { CurrencyPicker } from './CurrencyPicker';
+import { DailyEntryForm } from './DailyEntryForm';
 import { radiusSm, space, type as typography, useTheme } from './theme';
 import { countOf } from '../domain/plural';
 
 type PreviewRow = ReturnType<typeof previewDailyExpenseCsv>[number];
 
-const QUICK_PLACES = ['Food', 'Rickshaw', 'Transport', 'Groceries', 'Snacks', 'Medicine', 'Shopping', 'Other'] as const;
 const FIELD_TYPES: DailyExpenseFieldType[] = ['text', 'number', 'choice'];
 type RangePreset = 'all' | 'this_month' | 'last_7_days' | 'last_30_days';
 
@@ -29,13 +28,6 @@ export default function DailyExpenseSheet() {
   const { width } = useWindowDimensions();
   const compact = width < 420;
   const [sheetId, setSheetId] = useState('');
-  const [date, setDate] = useState(app.today);
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [place, setPlace] = useState('');
-  const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState(app.data.settings.currency);
-  const [note, setNote] = useState('');
-  const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
 
   // Filters
@@ -44,7 +36,7 @@ export default function DailyExpenseSheet() {
   const [showFromPicker, setShowFromPicker] = useState(false);
   const [showToPicker, setShowToPicker] = useState(false);
   const [query, setQuery] = useState('');
-  const [rangePreset, setRangePreset] = useState<RangePreset>('all');
+  const [rangePreset, setRangePreset] = useState<RangePreset | null>('all');
 
   // Import / Export
   const [preview, setPreview] = useState<PreviewRow[] | null>(null);
@@ -62,13 +54,15 @@ export default function DailyExpenseSheet() {
   const sheet = app.data.dailyExpenseSheets.find((item) => item.id === sheetId) ?? app.data.dailyExpenseSheets[0];
   const fields = useMemo(() => app.data.dailyExpenseFields.filter((field) => sheet?.fieldIds.includes(field.id)), [app.data.dailyExpenseFields, sheet]);
 
-  const entries = useMemo(() => filterDailyExpenseEntries(app.data.dailyExpenseEntries, {
-    sheetId: sheet?.id,
-    from: from || undefined,
-    to: to || undefined,
-    query: query || undefined,
-  }), [app.data.dailyExpenseEntries, from, query, sheet?.id, to]);
-  const sheetEntryCount = app.data.dailyExpenseEntries.filter((item) => item.sheetId === sheet?.id).length;
+  // A date still being typed filters nothing.
+  const fromDate = parseExpenseSheetDate(from) ?? undefined;
+  const toDate = parseExpenseSheetDate(to) ?? undefined;
+  const sheetEntries = useMemo(() => app.data.dailyExpenseEntries.filter((item) => item.sheetId === sheet?.id), [app.data.dailyExpenseEntries, sheet?.id]);
+  const entries = useMemo(
+    () => filterDailyExpenseEntries(sheetEntries, { from: fromDate, to: toDate, query: query || undefined }),
+    [sheetEntries, fromDate, query, toDate],
+  );
+  const sheetEntryCount = sheetEntries.length;
 
   const totalByCurrency = useMemo(() => {
     const totals = new Map<string, number>();
@@ -97,41 +91,6 @@ export default function DailyExpenseSheet() {
         }} />
       </Card>
     );
-  }
-
-  async function saveEntry() {
-    const parsedDate = parseExpenseSheetDate(date);
-    const amountMinor = parseMoney(amount, currency);
-    if (!parsedDate) return notify('Invalid date', 'Use YYYY-MM-DD, DD/MM/YYYY, Bengali digits, or pick from the calendar.');
-    if (amountMinor === null || amountMinor <= 0) return notify('Invalid amount', 'Enter a positive amount without too many decimal places.');
-    const payload = {
-      sheetId: sheet.id,
-      date: parsedDate,
-      amountMinor,
-      currency,
-      category: place.trim() || 'Other',
-      note: note.trim(),
-      customValues,
-    };
-    const error = editingId ? await app.updateDailyExpenseEntry(editingId, payload) : await app.addDailyExpenseEntry(payload);
-    if (error) return notify('Could not save entry', error);
-    setEditingId(null);
-    setPlace('');
-    setAmount('');
-    setNote('');
-    setCustomValues({});
-    setShowDatePicker(false);
-  }
-
-  function editEntry(entry: DailyExpenseEntry) {
-    setEditingId(entry.id);
-    setDate(entry.date);
-    setPlace(entry.category);
-    setAmount(toDecimalString(entry.amountMinor, entry.currency));
-    setCurrency(entry.currency);
-    setNote(entry.note ?? '');
-    setCustomValues(entry.customValues ?? {});
-    setShowDatePicker(false);
   }
 
   function applyRangePreset(preset: RangePreset) {
@@ -173,7 +132,7 @@ export default function DailyExpenseSheet() {
     const name = `personal-assistant-daily-expenses-${sheet.id}.${kind === 'excel' ? 'xlsx' : 'pdf'}`;
     try {
       if (kind === 'excel') await exportDailyExpenseXlsx(name, sheet, entries, fields, sheetReceipts());
-      else await exportDailyExpensePdf(name, sheet, entries, fields, sheetReceipts(), { from, to });
+      else await exportDailyExpensePdf(name, sheet, entries, fields, sheetReceipts(), { from: fromDate ?? '', to: toDate ?? '' });
       notify(kind === 'excel' ? 'Excel file ready' : 'PDF ready', Platform.OS === 'web' ? 'It is in your downloads.' : 'Choose where to save or share it.');
     } catch (error) {
       notify('Export failed', error instanceof Error ? error.message : 'Could not export the sheet.');
@@ -199,7 +158,9 @@ export default function DailyExpenseSheet() {
         }
         text = XLSX.utils.sheet_to_csv(workbook.Sheets[worksheetName]);
       }
-      setPreview(previewDailyExpenseCsv(text, sheet.currency, entries, fields, app.data.settings.customCurrencies));
+      const rows = previewDailyExpenseCsv(text, sheet.currency, sheetEntries, fields, app.data.settings.customCurrencies);
+      if (!rows.some((row) => row.entry)) return notify('Import failed', rows[0]?.error ?? 'The file has no entries.');
+      setPreview(rows);
     } catch (error) {
       notify('Import failed', error instanceof Error ? error.message : 'Could not read the file.');
     } finally {
@@ -251,7 +212,7 @@ export default function DailyExpenseSheet() {
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.sm }}>
           {app.data.dailyExpenseSheets.map((item) => (
-            <Button key={item.id} size="compact" kind={item.id === sheet.id ? 'primary' : 'secondary'} label={item.name} onPress={() => { setSheetId(item.id); setRenameName(null); }} />
+            <Button key={item.id} size="compact" kind={item.id === sheet.id ? 'primary' : 'secondary'} label={item.name} onPress={() => { setSheetId(item.id); setRenameName(null); setEditingId(null); }} />
           ))}
         </View>
         {renameName !== null ? (
@@ -279,7 +240,7 @@ export default function DailyExpenseSheet() {
                 if (error) notify('Could not delete sheet', error);
                 else {
                   setSheetId('');
-                  if (editingId) { setEditingId(null); setNote(''); setPlace(''); setAmount(''); }
+                  setEditingId(null);
                 }
               }}
             />
@@ -287,115 +248,7 @@ export default function DailyExpenseSheet() {
         )}
       </Card>
 
-      <Card>
-        <SectionTitle>{editingId ? 'Edit entry' : 'Add entry'}</SectionTitle>
-
-        <View style={{ gap: space.xs }}>
-          <Field label="Date - YYYY-MM-DD or Bengali digits" value={date} onChangeText={setDate} placeholder="2026-11-15" />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: space.xs }}>
-            <Button
-              size="compact"
-              kind="secondary"
-              label={showDatePicker ? 'Hide calendar ▲' : '📅 Calendar ▼'}
-              onPress={() => setShowDatePicker((v) => !v)}
-            />
-            <Button size="compact" kind="secondary" label="Today" onPress={() => { setDate(app.today); setShowDatePicker(false); }} />
-          </View>
-          {showDatePicker ? (
-            <CalendarPicker
-              value={date}
-              today={app.today}
-              onChange={(picked) => { setDate(picked); setShowDatePicker(false); }}
-              onClose={() => setShowDatePicker(false)}
-            />
-          ) : null}
-        </View>
-
-        <View style={{ gap: space.xs }}>
-          <Field label="Place / category" value={place} onChangeText={setPlace} placeholder="Lunch, Rickshaw, Groceries" />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: space.xs }}>
-            {QUICK_PLACES.map((qp) => (
-              <Pressable
-                key={qp}
-                accessibilityRole="button"
-                accessibilityLabel={`Select category ${qp}`}
-                onPress={() => setPlace(qp)}
-                style={({ pressed }) => [
-                  {
-                    paddingHorizontal: 8,
-                    paddingVertical: 4,
-                    borderRadius: radiusSm,
-                    borderWidth: 1,
-                    borderColor: place === qp ? c.primary : c.border,
-                    backgroundColor: place === qp ? c.chip : pressed ? c.chip : 'transparent',
-                  },
-                ]}
-              >
-                <Text style={[typography.caption, { color: place === qp ? c.primary : c.text, fontWeight: place === qp ? '700' : '400' }]}>
-                  {qp}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-
-        <Field label={`Amount - ${currency}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="456.5" />
-        <CurrencyPicker label="Currency" value={currency} onChange={setCurrency} />
-
-        <Field label="Note / memo - optional" value={note} onChangeText={setNote} placeholder="e.g. Canteen lunch - shared with Fahim" />
-
-        {fields.map((field) => {
-          const val = customValues[field.id] ?? '';
-          if (field.type === 'choice' && field.options.length > 0) {
-            return (
-              <View key={field.id} style={{ gap: space.xs, marginBottom: space.xs }}>
-                <Text style={[typography.secondary, { fontWeight: '600', color: c.text }]}>{field.name}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {field.options.map((opt) => {
-                    const isSelected = val === opt;
-                    return (
-                      <Pressable
-                        key={opt}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Select ${opt}`}
-                        onPress={() => setCustomValues((cur) => ({ ...cur, [field.id]: opt }))}
-                        style={[
-                          {
-                            paddingHorizontal: 10,
-                            paddingVertical: 6,
-                            borderRadius: radiusSm,
-                            borderWidth: 1,
-                            borderColor: isSelected ? c.primary : c.border,
-                            backgroundColor: isSelected ? c.primary : c.chip,
-                          },
-                        ]}
-                      >
-                        <Text style={[typography.caption, { color: isSelected ? c.onPrimary : c.text, fontWeight: isSelected ? '700' : '500' }]}>
-                          {opt}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            );
-          }
-          return (
-            <Field
-              key={field.id}
-              label={field.name}
-              value={val}
-              keyboardType={field.type === 'number' ? 'numeric' : 'default'}
-              onChangeText={(v) => setCustomValues((cur) => ({ ...cur, [field.id]: v }))}
-            />
-          );
-        })}
-
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.xs }}>
-          <Button label={editingId ? 'Update entry' : 'Add entry'} onPress={() => void saveEntry()} />
-          {editingId ? <Button kind="secondary" label="Cancel" onPress={() => { setEditingId(null); setNote(''); setPlace(''); setAmount(''); }} /> : null}
-        </View>
-      </Card>
+      <DailyEntryForm sheetId={sheet.id} fields={fields} />
 
       <Card>
         <SectionTitle>Custom columns</SectionTitle>
@@ -478,7 +331,7 @@ export default function DailyExpenseSheet() {
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={{ flex: 1 }}>
-            <Field label="From" value={from} onChangeText={setFrom} placeholder="YYYY-MM-DD" />
+            <Field label="From" value={from} onChangeText={(text) => { setFrom(text); setRangePreset(null); }} placeholder="YYYY-MM-DD" />
             <Button
               size="compact"
               kind="secondary"
@@ -487,7 +340,7 @@ export default function DailyExpenseSheet() {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="To" value={to} onChangeText={setTo} placeholder="YYYY-MM-DD" />
+            <Field label="To" value={to} onChangeText={(text) => { setTo(text); setRangePreset(null); }} placeholder="YYYY-MM-DD" />
             <Button
               size="compact"
               kind="secondary"
@@ -501,7 +354,7 @@ export default function DailyExpenseSheet() {
           <CalendarPicker
             value={from}
             today={app.today}
-            onChange={(p) => { setFrom(p); setShowFromPicker(false); setRangePreset('all'); }}
+            onChange={(p) => { setFrom(p); setShowFromPicker(false); setRangePreset(null); }}
             onClose={() => setShowFromPicker(false)}
           />
         ) : null}
@@ -509,7 +362,7 @@ export default function DailyExpenseSheet() {
           <CalendarPicker
             value={to}
             today={app.today}
-            onChange={(p) => { setTo(p); setShowToPicker(false); setRangePreset('all'); }}
+            onChange={(p) => { setTo(p); setShowToPicker(false); setRangePreset(null); }}
             onClose={() => setShowToPicker(false)}
           />
         ) : null}
@@ -555,7 +408,9 @@ export default function DailyExpenseSheet() {
           return (
             <View key={groupDate} style={{ gap: 8 }}>
               <SectionTitle>{groupDate}</SectionTitle>
-              {group.map((entry) => (
+              {group.map((entry) => editingId === entry.id ? (
+                <DailyEntryForm key={entry.id} sheetId={sheet.id} fields={fields} entry={entry} onDone={() => setEditingId(null)} />
+              ) : (
                 <Card key={entry.id}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                     <View style={{ flex: 1 }}>
@@ -575,7 +430,7 @@ export default function DailyExpenseSheet() {
                       )}
                     </View>
                     <View style={{ gap: 4 }}>
-                      <Button size="compact" label="Edit" accessibilityLabel={`Edit entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => editEntry(entry)} />
+                      <Button size="compact" label="Edit" accessibilityLabel={`Edit entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => setEditingId(entry.id)} />
                       <Button size="compact" kind="danger" label="Delete" accessibilityLabel={`Delete entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => void app.deleteDailyExpenseEntry(entry.id)} />
                     </View>
                   </View>

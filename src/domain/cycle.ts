@@ -394,6 +394,12 @@ export function backfillBillGroupIds(bills: CycleBill[], groups: CycleGroup[]): 
   });
 }
 
+/** The group a bill is listed under. A groupId whose group is gone falls back to the group's name. */
+export function groupOfBill(bill: Pick<CycleBill, 'groupId' | 'group'>, groups: CycleGroup[]): CycleGroup | null {
+  const name = bill.group?.trim().toLowerCase();
+  return groups.find((g) => g.id === bill.groupId) ?? (name ? groups.find((g) => g.name.toLowerCase() === name) : undefined) ?? null;
+}
+
 /** Group name for a bill: the group its groupId points to, else the old free-text group. */
 export function resolveBillGroupName(bill: CycleBill, groups: CycleGroup[]): string | null {
   if (bill.groupId) {
@@ -755,7 +761,7 @@ export interface GroupedMonthSheet {
 export function filterBillStates(states: BillMonthState[], filter: BillFilterType): BillMonthState[] {
   if (filter === 'All') return states;
   if (filter === 'Unpaid') return states.filter((s) => s.status !== 'completed' && s.status !== 'paid' && s.remainingMinor > 0);
-  if (filter === 'Paid') return states.filter((s) => s.status === 'paid' || (s.status !== 'completed' && s.remainingMinor === 0));
+  if (filter === 'Paid') return states.filter((s) => s.status === 'paid');
   if (filter === 'Overdue') return states.filter((s) => s.status === 'overdue' || (s.isOverdue && s.remainingMinor > 0));
   if (filter === 'Carried') return states.filter((s) => s.carryInMinor > 0);
   return states;
@@ -782,21 +788,19 @@ export function computeGroupedMonthSheet(
   const monthRecord = months.find((m) => m.userId === userId && m.monthKey === monthKey);
   const isClosed = monthRecord?.isClosed ?? false;
 
-  // Compute BillMonthState for each bill
-  const statesByBillId = new Map<string, BillMonthState>();
+  // A state's bill carries this month's own amount and group.
+  const statesByGroupId = new Map<string | null, BillMonthState[]>();
   for (const bill of userBills) {
-    const currState = computeBillStateWithCarry(bill, monthKey, userPayments, today, overrides);
-    statesByBillId.set(bill.id, currState);
+    const state = computeBillStateWithCarry(bill, monthKey, userPayments, today, overrides);
+    const groupId = groupOfBill(state.bill, userGroups)?.id ?? null;
+    statesByGroupId.set(groupId, [...(statesByGroupId.get(groupId) ?? []), state]);
   }
 
   const groupSummaries: GroupMonthSummary[] = [];
 
   // Custom groups in sortOrder
   for (const g of userGroups) {
-    const matchingBills = userBills.filter(
-      (b) => b.groupId === g.id || (!b.groupId && b.group && b.group.trim().toLowerCase() === g.name.toLowerCase())
-    );
-    const billStates = matchingBills.map((b) => statesByBillId.get(b.id)!).filter(Boolean);
+    const billStates = statesByGroupId.get(g.id) ?? [];
 
     let totalExpectedMinor = 0;
     let totalCarryInMinor = 0;
@@ -844,15 +848,7 @@ export function computeGroupedMonthSheet(
   }
 
   // 'No group' last
-  const groupIdsSet = new Set(userGroups.map((g) => g.id));
-  const groupNamesSet = new Set(userGroups.map((g) => g.name.toLowerCase()));
-  const noGroupBills = userBills.filter((b) => {
-    if (b.groupId && groupIdsSet.has(b.groupId)) return false;
-    if (b.group && groupNamesSet.has(b.group.trim().toLowerCase())) return false;
-    return true;
-  });
-
-  const noGroupBillStates = noGroupBills.map((b) => statesByBillId.get(b.id)!).filter(Boolean);
+  const noGroupBillStates = statesByGroupId.get(null) ?? [];
   let ngExpected = 0;
   let ngCarryIn = 0;
   let ngDue = 0;

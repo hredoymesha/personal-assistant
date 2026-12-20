@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
 import { isValidDateStr, localStampOf } from '../domain/dates';
-import { formatMoney, parseMoney } from '../domain/money';
+import { formatMoney, normalizeDigits, parseMoney } from '../domain/money';
 import { useApp } from '../state/AppProvider';
 import {
   CycleBill,
@@ -14,6 +14,7 @@ import {
   filterBillStates,
   formatMonthKey,
   getUniformCurrency,
+  groupOfBill,
   hasBillStarted,
   isMonthOff,
   isMonthPaused,
@@ -27,11 +28,18 @@ import { exportCycleMonth } from '../services/cycleExport';
 import { remindersUseSystemNotifications } from '../services/reminders';
 import { MIN_TOUCH, type as typography, useTheme } from '../ui/theme';
 import DailyExpenseSheet from '../ui/DailyExpenseSheet';
+import { DateField } from '../ui/DateField';
 import { countOf } from '../domain/plural';
 import { repayStatusOf } from '../domain/cycleBillDebt';
 
 const SUB_TABS = ['Bills', 'Income', 'History', 'Month'] as const;
 type SubTab = (typeof SUB_TABS)[number];
+
+/** Whole number typed in English or Bangla digits, or null. */
+function wholeNumber(text: string): number | null {
+  const digits = normalizeDigits(text).trim();
+  return /^\d{1,3}$/.test(digits) ? Number(digits) : null;
+}
 
 export default function CycleScreen() {
   const app = useApp();
@@ -168,7 +176,11 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   const [openNew, setOpenNew] = useState(false);
   const [editingBill, setEditingBill] = useState<CycleBill | null>(null);
   const [showManageGroups, setShowManageGroups] = useState(false);
-  const [payModalBill, setPayModalBill] = useState<CycleBill | null>(null);
+  // These two panels hold one month's amount, so each stays with the month it was opened in.
+  const [payTarget, setPayTarget] = useState<{ bill: CycleBill; monthKey: string } | null>(null);
+  const [overrideTarget, setOverrideTarget] = useState<{ bill: CycleBill; monthKey: string } | null>(null);
+  const payModalBill = payTarget?.monthKey === monthKey ? payTarget.bill : null;
+  const overrideBill = overrideTarget?.monthKey === monthKey ? overrideTarget.bill : null;
   const payPanelRef = useRef<React.ComponentRef<typeof View>>(null);
   const revealInScreen = useRevealInScreen();
   const [debtDeleteBill, setDebtDeleteBill] = useState<CycleBill | null>(null);
@@ -205,7 +217,6 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loadingTemplate, setLoadingTemplate] = useState(false);
-  const [overrideBill, setOverrideBill] = useState<CycleBill | null>(null);
   const [overrideAmount, setOverrideAmount] = useState('');
   const [overrideGroupId, setOverrideGroupId] = useState('unchanged');
   const [overrideError, setOverrideError] = useState<string | null>(null);
@@ -249,17 +260,20 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
   function openOverride(bill: CycleBill) {
     const existing = (data.cycleBillOverrides ?? []).find((item) => item.billId === bill.id && item.monthKey === monthKey);
-    setOverrideBill(bill);
+    setOverrideTarget({ bill, monthKey });
     setOverrideAmount(formatMoney(existing?.expectedAmountMinor ?? bill.expectedAmountMinor, bill.currency).replace(/[^0-9.]/g, ''));
     setOverrideGroupId(existing?.groupId === undefined ? 'unchanged' : (existing.groupId ?? 'none'));
     setOverrideError(null);
   }
 
-  function openBillEditor(bill: CycleBill) {
+  function openBillEditor(billId: string) {
+    // The card's bill holds this month's own amount and group; an edit starts from the recurring ones.
+    const bill = bills.find((item) => item.id === billId);
+    if (!bill) return;
     setEditingBill(bill);
     setOpenNew(true);
     setName(bill.name);
-    setGroupId(bill.groupId ?? customGroups.find((group) => group.name.toLowerCase() === bill.group?.toLowerCase())?.id ?? '');
+    setGroupId(groupOfBill(bill, customGroups)?.id ?? '');
     setAmountStr(formatMoney(bill.expectedAmountMinor, bill.currency).replace(/[^0-9.]/g, ''));
     setDueDayStr(String(bill.dueDay));
     setPayee(bill.payee);
@@ -293,7 +307,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   async function saveOverride() {
     if (!overrideBill) return;
     const amount = parseMoney(overrideAmount, overrideBill.currency);
-    if (amount === null) {
+    if (!amount) {
       setOverrideError('Enter a valid amount for this month.');
       return;
     }
@@ -303,25 +317,25 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       ...(overrideGroupId === 'unchanged' ? {} : { groupId: overrideGroupId === 'none' ? null : overrideGroupId, group: group?.name ?? null }),
     });
     if (err) setOverrideError(err);
-    else setOverrideBill(null);
+    else setOverrideTarget(null);
   }
 
   async function handleCreateBill() {
     setFormError(null);
     const formCurrency = editingBill?.currency ?? cur;
     const parsedAmt = parseMoney(amountStr, formCurrency);
-    if (parsedAmt === null) {
+    if (!parsedAmt) {
       setFormError('Please enter a valid amount');
       return;
     }
-    const dueDay = parseInt(dueDayStr, 10);
-    if (isNaN(dueDay) || dueDay < 1 || dueDay > 31) {
+    const dueDay = wholeNumber(dueDayStr);
+    if (!dueDay || dueDay > 31) {
       setFormError('Due day must be between 1 and 31');
       return;
     }
-    const instCount = installmentStr.trim() ? parseInt(installmentStr, 10) : null;
-    if (instCount !== null && (isNaN(instCount) || instCount <= 0)) {
-      setFormError('Installments must be a positive number');
+    const instCount = installmentStr.trim() ? wholeNumber(installmentStr) : null;
+    if (installmentStr.trim() && !instCount) {
+      setFormError('Installments must be between 1 and 999');
       return;
     }
 
@@ -359,7 +373,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         paidBy,
         payerName: payer || null,
         repayDueDate: repayBy || null,
-      })
+      }, monthKey)
       : await addCycleBill({
         userId,
         name: name.trim(),
@@ -415,7 +429,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     if (err) {
       setPayError(err);
     } else {
-      setPayModalBill(null);
+      setPayTarget(null);
       setPayAmountStr('');
     }
   }
@@ -428,7 +442,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
         This changes only the selected month. Other months keep the recurring bill settings.
       </Text>
-      <Field label={`Amount - ${overrideBill.currency}`} value={overrideAmount} onChangeText={setOverrideAmount} placeholder="0.00" />
+      <Field label={`Amount - ${overrideBill.currency}`} value={overrideAmount} onChangeText={setOverrideAmount} keyboardType="numeric" placeholder="0.00" />
       <Chips
         label="Category for this month"
         options={['unchanged', 'none', ...customGroups.map((group) => group.id)]}
@@ -439,19 +453,19 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       {overrideError ? <Text style={[typography.caption, { color: c.danger, marginTop: 6 }]}>{overrideError}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
         <Button kind="primary" label="Save this month" onPress={saveOverride} size="compact" />
-        <Button kind="secondary" label="Cancel" onPress={() => setOverrideBill(null)} size="compact" />
+        <Button kind="secondary" label="Cancel" onPress={() => setOverrideTarget(null)} size="compact" />
         {(data.cycleBillOverrides ?? []).some((item) => item.billId === overrideBill.id && item.monthKey === monthKey) ? (
           <Button kind="secondary" label="Use recurring bill" onPress={async () => {
             const err = await deleteCycleBillOverride(overrideBill.id, monthKey);
             if (err) setOverrideError(err);
-            else setOverrideBill(null);
+            else setOverrideTarget(null);
           }} size="compact" />
         ) : null}
       </View>
     </Card>
   ) : null;
-  const typedDueDay = parseInt(dueDayStr, 10);
-  const firstDueDatePassed = !editingBill && paidBy === 'self' && typedDueDay >= 1 && typedDueDay <= 31
+  const typedDueDay = wholeNumber(dueDayStr);
+  const firstDueDatePassed = !editingBill && paidBy === 'self' && typedDueDay && typedDueDay <= 31
     ? dueDatePassedThisMonth(typedDueDay, today)
     : null;
   const billForm = openNew ? (
@@ -459,7 +473,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>{editingBill ? 'Edit Recurring Bill' : 'Add Recurring Bill'}</Text>
       {editingBill ? (
         <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
-          This changes every month. For one month only, use &quot;Change this month&quot;.
+          Past and paid months stay as is. For one month: &quot;Change this month&quot;.
         </Text>
       ) : monthKey < today.slice(0, 7) ? (
         <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
@@ -525,12 +539,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
             onChangeText={setPayerName}
             placeholder="e.g. Rahim, Standard Chartered, Amex"
           />
-          <Field
-            label="Repayment due date - optional, YYYY-MM-DD"
-            value={repayDueDate}
-            onChangeText={setRepayDueDate}
-            placeholder="YYYY-MM-DD"
-          />
+          <DateField label="Repayment due date - optional, YYYY-MM-DD" value={repayDueDate} onChange={setRepayDueDate} today={today} />
         </View>
       ) : null}
 
@@ -572,7 +581,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
           {payError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{payError}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
             <Button kind="primary" label={paying ? 'Recording...' : 'Confirm Payment'} onPress={() => handleRecordPayment(payModalBill, rem)} disabled={paying} />
-            <Button kind="secondary" label="Cancel" onPress={() => setPayModalBill(null)} />
+            <Button kind="secondary" label="Cancel" onPress={() => setPayTarget(null)} />
           </View>
         </Card>
       </View>
@@ -687,7 +696,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
               }}
             />
           </View>
-          {groupError ? <Text style={[typography.caption, { color: c.danger, marginBottom: 6 }]}>{groupError}</Text> : null}
+          {groupError && !editingGroupId ? <Text style={[typography.caption, { color: c.danger, marginBottom: 6 }]}>{groupError}</Text> : null}
 
           {customGroups.length === 0 ? (
             <Text style={[typography.caption, { color: c.sub, fontStyle: 'italic', marginVertical: 6 }]}>
@@ -707,21 +716,27 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                     borderColor: c.border,
                   }}>
                   {editingGroupId === g.id ? (
-                    <View style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                      <Field label="" value={editingGroupName} onChangeText={setEditingGroupName} style={{ flex: 1 }} />
-                      <Button
-                        kind="primary"
-                        label="Save"
-                        onPress={async () => {
-                          const err = await updateCycleGroup(g.id, { name: editingGroupName });
-                          if (err) setGroupError(err);
-                          else {
-                            setEditingGroupId(null);
-                            setGroupError(null);
-                          }
-                        }}
-                      />
-                      <Button kind="secondary" label="Cancel" onPress={() => setEditingGroupId(null)} />
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <View style={{ flexDirection: 'row' }}>
+                        <Field inline label="Group name" value={editingGroupName} onChangeText={setEditingGroupName} />
+                      </View>
+                      {groupError ? <Text style={[typography.caption, { color: c.danger }]}>{groupError}</Text> : null}
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <Button
+                          kind="primary"
+                          label="Save"
+                          size="compact"
+                          onPress={async () => {
+                            const err = await updateCycleGroup(g.id, { name: editingGroupName });
+                            if (err) setGroupError(err);
+                            else {
+                              setEditingGroupId(null);
+                              setGroupError(null);
+                            }
+                          }}
+                        />
+                        <Button kind="secondary" label="Cancel" size="compact" onPress={() => { setEditingGroupId(null); setGroupError(null); }} />
+                      </View>
                     </View>
                   ) : (
                     <>
@@ -765,6 +780,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                           size="compact"
                           onPress={() => {
                             setEditingGroupId(g.id);
+                            setGroupError(null);
                             setEditingGroupName(g.name);
                           }}
                         />
@@ -773,7 +789,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                           accessibilityLabel={`Delete group ${g.name}`}
                           size="compact"
                           confirmLabel={(() => {
-                            const linkedCount = bills.filter((b) => b.groupId === g.id || b.group?.toLowerCase() === g.name.toLowerCase()).length;
+                            const linkedCount = bills.filter((b) => groupOfBill(b, customGroups)?.id === g.id).length;
                             return linkedCount > 0
                               ? `${countOf(linkedCount, 'bill')} will become ungrouped. Tap to delete`
                               : 'Tap to delete group';
@@ -813,6 +829,9 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         )
       ) : (
         <View style={{ gap: 12 }}>
+          {groupedSheet.groups.every((group) => filterBillStates(group.billStates, filter).length === 0) ? (
+            <Text style={[typography.secondary, { color: c.sub, textAlign: 'center' }]}>No {filter.toLowerCase()} bills in {monthKey}</Text>
+          ) : null}
           {groupedSheet.groups.map((group) => {
             const groupKey = group.groupId ?? 'no_group';
             const isCollapsed = Boolean(collapsedGroups[groupKey]);
@@ -938,7 +957,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   size="compact"
                                   onPress={() => {
                                     setPayAmountStr(formatMoney(remainingMinor, bill.currency).replace(/[^0-9.]/g, ''));
-                                    setPayModalBill(bill);
+                                    setPayTarget({ bill, monthKey });
                                     closeMore(bill.id);
                                   }}
                                 />
@@ -970,7 +989,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   label="Edit"
                                   accessibilityLabel={`Edit bill ${bill.name}`}
                                   size="compact"
-                                  onPress={() => { closeMore(bill.id); openBillEditor(bill); }}
+                                  onPress={() => { closeMore(bill.id); openBillEditor(bill.id); }}
                                 />
                               ) : null}
                               <Button
@@ -1185,7 +1204,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
           <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>Add income</Text>
           <Field label="Income source" value={source} onChangeText={setSource} placeholder="e.g. Salary, Client A, Freelance" />
           <Field label={`Amount - ${cur}`} value={amountStr} onChangeText={setAmountStr} keyboardType="numeric" placeholder="0.00" />
-          <Field label="Received date - YYYY-MM-DD" value={date} onChangeText={setDate} placeholder="2026-11-01" />
+          <DateField label="Received date - YYYY-MM-DD" value={date} onChange={setDate} today={today} />
 
           {err ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{err}</Text> : null}
 
@@ -1248,7 +1267,7 @@ function HistorySection({ monthKey, userId, isClosed }: { monthKey: string; user
               <View style={{ flexDirection: compact ? 'column' : 'row', justifyContent: 'space-between', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
                 <View style={{ flex: compact ? undefined : 1 }}>
                   <Text style={[typography.cardTitle, { color: c.text }]}>{b?.name ?? 'Unknown Bill'}</Text>
-                  <Text style={[typography.caption, { color: c.sub }]}>Paid at {new Date(p.paidAt).toLocaleString()}</Text>
+                  <Text style={[typography.caption, { color: c.sub }]}>Paid at {localStampOf(p.paidAt)}</Text>
                 </View>
                 <View style={{ alignItems: compact ? 'flex-start' : 'flex-end', gap: 4 }}>
                   <Text style={[typography.cardTitle, { color: c.primary }]}>
