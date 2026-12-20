@@ -1,4 +1,4 @@
-import { createTrashRecord, daysRemainingInTrash, isTrashExpired, purgeExpiredTrash, trashTitle, validateTrashRecord } from '../src/domain/trash';
+import { createTrashRecord, daysRemainingInTrash, isTrashExpired, purgeExpiredTrash, trashTitle, trashTitleWith, validateTrashRecord, walletsForTrash } from '../src/domain/trash';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,6 +32,27 @@ describe('trash lifecycle helpers', () => {
     const goal = createTrashRecord('goal', { id: 'goal-1', name: 'Bike', targetMinor: 900000, amountMinor: 100, currency: 'BDT' }, 'goal-1', 'Bike', 'BDT');
     expect([debt, goal].map(trashTitle)).toEqual(['৳500.00 · রহিম', 'Bike']);
     expect(debt.title).toBe('রহিম');
+  });
+
+  it('shows the amount of a deleted wallet entry or transfer in its wallet currency', () => {
+    const wallet = (id: string, currency: string) => ({ id, name: id, currency, openingBalanceMinor: 0, createdAt: '2026-12-20T00:00:00.000Z' });
+    const yenWallet = createTrashRecord('wallet', wallet('yen', 'JPY'), 'yen', 'yen', 'JPY');
+    const wallets = walletsForTrash([wallet('cash', 'BDT'), wallet('bank', 'BDT')], [yenWallet]);
+    const entry = (id: string, walletId: string, direction: string, note: string) =>
+      createTrashRecord('wallet_entry', { id, walletId, direction, amountMinor: 150050, date: '2026-12-20', note }, id, note || 'Wallet entry', '2026-12-20');
+    const items = [
+      entry('e1', 'cash', 'in', ''),
+      entry('e2', 'cash', 'out', 'ATM বুথ'),
+      entry('e3', 'yen', 'in', ''),
+      entry('e4', 'gone', 'in', ''),
+      createTrashRecord('wallet_transfer', { id: 't1', fromWalletId: 'cash', toWalletId: 'bank', amountMinor: 10000, date: '2026-12-20', note: '' }, 't1', 'Wallet transfer', '2026-12-20'),
+      createTrashRecord('wallet_transfer', { id: 't2', fromWalletId: 'gone', toWalletId: 'bank', amountMinor: 2500, date: '2026-12-20', note: 'ভাড়া' }, 't2', 'ভাড়া', '2026-12-20'),
+    ];
+    expect(items.map(trashTitleWith(wallets))).toEqual([
+      '৳1,500.50 · Wallet entry', '-৳1,500.50 · ATM বুথ', '¥150,050 · Wallet entry', 'Wallet entry', '৳100.00 · Wallet transfer', '৳25.00 · ভাড়া',
+    ]);
+    expect(items.map(trashTitle)).toEqual(['Wallet entry', 'ATM বুথ', 'Wallet entry', 'Wallet entry', 'Wallet transfer', 'ভাড়া']);
+    expect(items[1].title).toBe('ATM বুথ');
   });
 
   it('rejects malformed records', () => {

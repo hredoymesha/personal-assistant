@@ -45,11 +45,30 @@ export function validateTrashRecord(value: unknown): TrashValidationResult {
   });
 }
 
-/** The name Settings shows. Expenses and debts are saved under a category or a person, so the amount is added from the saved record. */
-export function trashTitle(item: TrashRecord): string {
-  const record = item.data as Partial<Pick<Expense, 'amountMinor' | 'currency'>>;
-  if ((item.itemType !== 'expense' && item.itemType !== 'debt') || !Number.isSafeInteger(record.amountMinor) || typeof record.currency !== 'string') return item.title;
-  return `${formatMoney(record.amountMinor as number, record.currency)} · ${item.title}`;
+/**
+ * The name Settings shows. Expenses and debts are saved under a category or a person, and wallet entries and
+ * transfers often have no note, so the amount is added from the saved record. Entries and transfers take the
+ * currency of their wallet, which may itself be in Trash; a withdrawal shows minus, as in the wallet's list.
+ */
+export const trashTitleWith = (wallets: readonly Wallet[]) => (item: TrashRecord): string => {
+  const record = item.data as Partial<Pick<Expense, 'amountMinor' | 'currency'> & Pick<WalletEntry, 'walletId' | 'direction'> & Pick<WalletTransfer, 'fromWalletId' | 'toWalletId'>>;
+  if (!Number.isSafeInteger(record.amountMinor)) return item.title;
+  let currency = record.currency;
+  if (item.itemType === 'wallet_entry' || item.itemType === 'wallet_transfer') {
+    // Both wallets of a transfer share one currency, so either one will do if the other is gone.
+    const ids = item.itemType === 'wallet_entry' ? [record.walletId] : [record.fromWalletId, record.toWalletId];
+    currency = wallets.find((wallet) => ids.includes(wallet.id))?.currency;
+  } else if (item.itemType !== 'expense' && item.itemType !== 'debt') return item.title;
+  if (typeof currency !== 'string') return item.title;
+  const amount = item.itemType === 'wallet_entry' && record.direction === 'out' ? -(record.amountMinor as number) : record.amountMinor as number;
+  return `${formatMoney(amount, currency)} · ${item.title}`;
+};
+
+export const trashTitle = trashTitleWith([]);
+
+/** Wallets an entry or transfer in Trash can take its currency from: the ones in use and the ones in Trash. */
+export function walletsForTrash(wallets: readonly Wallet[], trash: readonly TrashRecord[]): Wallet[] {
+  return [...wallets, ...trash.filter((item) => item.itemType === 'wallet').map((item) => item.data as Wallet)];
 }
 
 export function createTrashRecord(
