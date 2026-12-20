@@ -331,7 +331,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         case 'expense': return d.expenses.some((x) => x.id === item.originalId) ? d : { ...d, expenses: [...d.expenses, record as AppData['expenses'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'goal': return d.goals.some((x) => x.id === item.originalId) ? d : { ...d, goals: [...d.goals, record as AppData['goals'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'debt': return d.debts.some((x) => x.id === item.originalId) ? d : { ...d, debts: [...d.debts, record as AppData['debts'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
-        case 'wallet': return d.wallets.some((x) => x.id === item.originalId) ? d : { ...d, wallets: [...d.wallets, record as AppData['wallets'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
+        case 'wallet': {
+          if (d.wallets.some((x) => x.id === item.originalId)) return d;
+          // Back to where it was, so the wallet lists and pickers keep their order.
+          const wallet = record as AppData['wallets'][number];
+          const at = d.wallets.findIndex((x) => x.createdAt > wallet.createdAt);
+          const wallets = at < 0 ? [...d.wallets, wallet] : [...d.wallets.slice(0, at), wallet, ...d.wallets.slice(at)];
+          return { ...d, wallets, trash: d.trash.filter((x) => x.id !== item.id) };
+        }
         case 'wallet_entry': return d.walletEntries.some((x) => x.id === item.originalId) ? d : { ...d, walletEntries: [...d.walletEntries, record as AppData['walletEntries'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'wallet_transfer': return d.walletTransfers.some((x) => x.id === item.originalId) ? d : { ...d, walletTransfers: [...d.walletTransfers, record as AppData['walletTransfers'][number]], trash: d.trash.filter((x) => x.id !== item.id) };
         case 'mess_group': return d.messGroups.some((x) => x.id === item.originalId) ? d : { ...d, messGroups: [...d.messGroups, record as AppData['messGroups'][number]], trash: d.trash.filter((x) => x.id !== item.id) };

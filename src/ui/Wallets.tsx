@@ -3,6 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
 import { formatMoney, parseMoney, toDecimalString } from '../domain/money';
+import { latestActivity } from '../domain/summaries';
 import type { WalletEntryDirection } from '../domain/types';
 import { walletBalance, walletIsReferenced, walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
@@ -38,6 +39,7 @@ export default function Wallets() {
   const [transferNote, setTransferNote] = useState('');
   const [transferError, setTransferError] = useState<string | null>(null);
   const [rename, setRename] = useState<Record<string, string>>({});
+  const [renameError, setRenameError] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
   const [editEntry, setEditEntry] = useState<{ id: string; direction: WalletEntryDirection; amount: string; date: string; note: string } | null>(null);
   const [editEntryError, setEditEntryError] = useState<string | null>(null);
@@ -96,23 +98,23 @@ export default function Wallets() {
   const selectedEntryWallet = app.data.wallets.find((wallet) => wallet.id === entryWalletId) ?? app.data.wallets[0];
   const transferFrom = app.data.wallets.find((wallet) => wallet.id === fromWalletId) ?? app.data.wallets[0];
   const transferTargets = transferFrom ? walletsInCurrency(app.data.wallets, transferFrom.currency).filter((wallet) => wallet.id !== transferFrom.id) : [];
-  type WalletMovement = { id: string; walletId: string; date: string; text: string; amount: number; deleteKind?: 'entry' | 'transfer'; deleteId?: string };
+  type WalletMovement = { id: string; recordId: string; walletId: string; date: string; text: string; amount: number; deleteKind?: 'entry' | 'transfer'; deleteId?: string };
   const movements: WalletMovement[] = [
     ...app.data.walletEntries.map((entry) => ({
-      id: entry.id, walletId: entry.walletId, date: entry.date,
+      id: entry.id, recordId: entry.id, walletId: entry.walletId, date: entry.date,
       text: `${entry.direction === 'in' ? 'Added' : 'Manual withdrawal'}${entry.note ? ` · ${entry.note}` : ''}`,
       amount: entry.direction === 'in' ? entry.amountMinor : -entry.amountMinor,
       deleteKind: 'entry' as const, deleteId: entry.id,
     })),
     ...app.data.walletTransfers.flatMap((transfer) => [
-      { id: `${transfer.id}-out`, walletId: transfer.fromWalletId, date: transfer.date, text: `Transfer to ${app.data.wallets.find((w) => w.id === transfer.toWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: -transfer.amountMinor, deleteKind: 'transfer' as const, deleteId: transfer.id },
-      { id: `${transfer.id}-in`, walletId: transfer.toWalletId, date: transfer.date, text: `Transfer from ${app.data.wallets.find((w) => w.id === transfer.fromWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: transfer.amountMinor },
+      { id: `${transfer.id}-out`, recordId: transfer.id, walletId: transfer.fromWalletId, date: transfer.date, text: `Transfer to ${app.data.wallets.find((w) => w.id === transfer.toWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: -transfer.amountMinor, deleteKind: 'transfer' as const, deleteId: transfer.id },
+      { id: `${transfer.id}-in`, recordId: transfer.id, walletId: transfer.toWalletId, date: transfer.date, text: `Transfer from ${app.data.wallets.find((w) => w.id === transfer.fromWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: transfer.amountMinor },
     ]),
     ...app.data.expenses.filter((expense) => expense.walletId).map((expense) => ({
-      id: expense.id, walletId: expense.walletId!, date: expense.date, text: `Expense · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
+      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Expense · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
     })),
     ...app.data.messExpenses.filter((expense) => expense.walletId).map((expense) => ({
-      id: expense.id, walletId: expense.walletId!, date: expense.date, text: `Mess · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
+      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Mess · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
     })),
   ];
   const totalsByCurrency = [...new Set(app.data.wallets.map((wallet) => wallet.currency))].map((walletCurrency) => ({
@@ -142,7 +144,7 @@ export default function Wallets() {
         </View>
       </Card>
       {app.data.wallets.length === 0 ? <EmptyState title="No wallets yet" hint="Create wallets for cash, a bank account, or a mobile wallet." /> : app.data.wallets.map((wallet) => {
-        const linked = movements.filter((movement) => movement.walletId === wallet.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+        const linked = latestActivity(movements.filter((movement) => movement.walletId === wallet.id), 10);
         const isReferenced = walletIsReferenced(app.data, wallet.id);
         return (
           <Card key={wallet.id} style={{ gap: 10 }}>
@@ -156,11 +158,13 @@ export default function Wallets() {
                 <Text style={[typography.pageTitle, { color: c.primary, fontSize: 22, lineHeight: 28 }]}>{formatMoney(walletBalance(app.data, wallet.id), wallet.currency)}</Text>
               </View>
             </View>
-            <Field label="Rename wallet" value={rename[wallet.id] ?? wallet.name} onChangeText={(value) => setRename({ ...rename, [wallet.id]: value })} maxLength={80} />
+            <Field label="Rename wallet" value={rename[wallet.id] ?? wallet.name} onChangeText={(value) => setRename({ ...rename, [wallet.id]: value })} maxLength={80} error={renameError[wallet.id]} />
             <View style={{ flexDirection: compact ? 'column' : 'row', gap: 8 }}>
               <Button label="Save name" style={{ flex: 1 }} onPress={async () => {
-                const error = await app.renameWallet(wallet.id, (rename[wallet.id] ?? wallet.name).trim());
-                setActionError(error);
+                const newName = (rename[wallet.id] ?? wallet.name).trim();
+                if (!newName) return setRenameError({ ...renameError, [wallet.id]: 'Enter a wallet name.' });
+                const error = await app.renameWallet(wallet.id, newName);
+                setRenameError({ ...renameError, [wallet.id]: error ?? '' });
               }} />
               {!isReferenced ? <ConfirmButton label="Delete wallet" accessibilityLabel={`Delete wallet ${wallet.name}`} onConfirm={async () => setActionError(await app.deleteWallet(wallet.id))} /> : null}
             </View>

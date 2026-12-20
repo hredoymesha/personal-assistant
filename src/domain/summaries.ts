@@ -36,6 +36,11 @@ export function newestFirst(expenses: Expense[]): Expense[] {
   return [...expenses].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.id).localeCompare(addedAt(a.id)));
 }
 
+/** Wallet activity in the same order as Expenses, so something just added is never cut off by the limit. */
+export function latestActivity<T extends { date: string; recordId: string }>(items: T[], limit: number): T[] {
+  return [...items].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.recordId).localeCompare(addedAt(a.recordId))).slice(0, limit);
+}
+
 /** Oldest first, so a goal restored from Trash goes back to its place. */
 export function goalsOldestFirst(goals: Goal[]): Goal[] {
   return [...goals].sort((a, b) => addedAt(a.id).localeCompare(addedAt(b.id)));

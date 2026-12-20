@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { allocateByMeals, allocateEqually, formatHalfMeals, parseHalfMealUnits, summarizeMessGroup, validateMessSettlementInput } from '../src/domain/mess';
 import { walletBalance } from '../src/domain/wallets';
-import { trackedExpensesForTotals } from '../src/domain/summaries';
+import { latestActivity, trackedExpensesForTotals } from '../src/domain/summaries';
 import type { AppData, MessExpense, MessGroup, MessMember, Wallet } from '../src/domain/types';
 import { emptyData, SCHEMA_VERSION } from '../src/domain/types';
 import { validateAppData } from '../src/domain/validation';
@@ -397,5 +399,38 @@ describe('mess settlement input validation invariants', () => {
     const snapshot = JSON.stringify(original);
     validateMessSettlementInput(original);
     expect(JSON.stringify(original)).toBe(snapshot);
+  });
+});
+
+describe('wallet screen', () => {
+  const at = (ms: number) => ms.toString(36);
+  const move = (recordId: string, date: string) => ({ recordId, date });
+
+  it('shows what was added last at the top on the same day, so the limit never hides it', () => {
+    const day = Date.UTC(2026, 11, 20, 8);
+    const entries = Array.from({ length: 11 }, (_, i) => move(`wallet_entry_${at(day + i * 60000)}1abcde`, '2026-12-20'));
+    const transfer = move(`wallet_transfer_${at(day + 20 * 60000)}2abcde`, '2026-12-20');
+    const expense = move(`exp_${at(day + 30 * 60000)}3abcde`, '2026-12-20');
+    const older = move(`exp_${at(day + 40 * 60000)}4abcde`, '2026-12-19');
+    const shown = latestActivity([...entries, transfer, expense, older], 10);
+    expect(shown.map((m) => m.recordId).slice(0, 3)).toEqual([expense.recordId, transfer.recordId, entries[10].recordId]);
+    expect(shown).toHaveLength(10);
+    expect(shown).not.toContain(older);
+  });
+
+  it('keeps sample records without a time in their saved order, newest date first', () => {
+    const shown = latestActivity([move('sample_w1', '2026-12-18'), move('sample_w2', '2026-12-20'), move('sample_w3', '2026-12-20')], 10);
+    expect(shown.map((m) => m.recordId)).toEqual(['sample_w3', 'sample_w2', 'sample_w1']);
+  });
+
+  it('asks for a name before renaming a wallet, next to its field', () => {
+    const source = readFileSync(join(process.cwd(), 'src/ui/Wallets.tsx'), 'utf8');
+    expect(source).toMatch(/if \(!newName\) return setRenameError\(\{ \.\.\.renameError, \[wallet\.id\]: 'Enter a wallet name\.' \}\);/);
+    expect(source).toMatch(/label="Rename wallet"[^\n]*error=\{renameError\[wallet\.id\]\}/);
+  });
+
+  it('puts a wallet restored from Trash back in its place', () => {
+    const source = readFileSync(join(process.cwd(), 'src/state/AppProvider.tsx'), 'utf8');
+    expect(source).toMatch(/case 'wallet': \{[\s\S]*?findIndex\(\(x\) => x\.createdAt > wallet\.createdAt\)[\s\S]*?slice\(0, at\), wallet, \.\.\.d\.wallets\.slice\(at\)/);
   });
 });
