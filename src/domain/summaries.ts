@@ -36,6 +36,11 @@ export function newestFirst(expenses: Expense[]): Expense[] {
   return [...expenses].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.id).localeCompare(addedAt(a.id)));
 }
 
+/** Oldest first, so a goal restored from Trash goes back to its place. */
+export function goalsOldestFirst(goals: Goal[]): Goal[] {
+  return [...goals].sort((a, b) => addedAt(a.id).localeCompare(addedAt(b.id)));
+}
+
 export function recentExpenses(expenses: Expense[], n = 5): Expense[] {
   return newestFirst(expenses).slice(0, n);
 }

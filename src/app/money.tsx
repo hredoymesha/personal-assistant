@@ -3,7 +3,7 @@ import { Platform, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { addMonths, isValidDateStr } from '../domain/dates';
 import { decimalsFor, formatMoney, parseMoney, toDecimalString } from '../domain/money';
-import { categoryTotals, goalProgress, monthTotals, netDebt, newestFirst, trackedExpensesForTotals } from '../domain/summaries';
+import { categoryTotals, goalProgress, goalsOldestFirst, monthTotals, netDebt, newestFirst, trackedExpensesForTotals } from '../domain/summaries';
 import { debtsOldestFirst } from '../domain/debts';
 import type { Debt, DebtDirection } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
@@ -227,6 +227,8 @@ function Expenses() {
   );
 }
 
+const amountHint = (currency: string) => (decimalsFor(currency) ? 'Enter an amount, e.g. 500.50.' : 'Enter an amount, e.g. 500.');
+
 function Savings() {
   const { data, addGoal, contributeToGoal, updateGoal, deleteGoal } = useApp();
   const { c } = useTheme();
@@ -238,30 +240,47 @@ function Savings() {
   const [cardErr, setCardErr] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<{ id: string; name: string; target: string } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const creating = useRef(false);
+  const contributing = useRef(new Set<string>());
 
   async function saveEdit(currency: string) {
     if (!editing) return;
     const t = parseMoney(editing.target, currency);
     if (!editing.name.trim()) return setEditError('Give the goal a name.');
-    if (t === null || t === 0) return setEditError('Target must be an amount greater than 0.');
+    if (t === null || t === 0) return setEditError(amountHint(currency));
     const saveError = await updateGoal(editing.id, { name: editing.name, targetMinor: t });
     if (saveError) return setEditError(saveError);
     setEditing(null); setEditError(null);
   }
 
-  function contribute(id: string, currency: string) {
+  async function contribute(id: string, currency: string, savedMinor: number) {
+    if (contributing.current.has(id)) return;
     const m = parseMoney(add[id] ?? '', currency);
-    if (m === null || m === 0) return setCardErr({ ...cardErr, [id]: 'Enter an amount greater than 0, e.g. 500 or 500.50.' });
-    contributeToGoal(id, m);
-    setAdd({ ...add, [id]: '' }); setCardErr({ ...cardErr, [id]: '' });
+    if (m === null || m === 0) return setCardErr({ ...cardErr, [id]: amountHint(currency) });
+    if (!Number.isSafeInteger(savedMinor + m)) return setCardErr({ ...cardErr, [id]: 'That amount is too large.' });
+    contributing.current.add(id);
+    try {
+      const saveError = await contributeToGoal(id, m);
+      if (saveError) return setCardErr({ ...cardErr, [id]: saveError });
+      setAdd({ ...add, [id]: '' }); setCardErr({ ...cardErr, [id]: '' });
+    } finally {
+      contributing.current.delete(id);
+    }
   }
 
-  function create() {
+  async function create() {
+    if (creating.current) return;
     const t = parseMoney(target, cur);
     if (!name.trim()) return setError('Give the goal a name.');
-    if (t === null || t === 0) return setError('Target must be an amount greater than 0.');
-    addGoal({ name: name.trim(), targetMinor: t, currency: cur });
-    setName(''); setTarget(''); setError(null);
+    if (t === null || t === 0) return setError(amountHint(cur));
+    creating.current = true;
+    try {
+      const saveError = await addGoal({ name: name.trim(), targetMinor: t, currency: cur });
+      if (saveError) return setError(saveError);
+      setName(''); setTarget(''); setError(null);
+    } finally {
+      creating.current = false;
+    }
   }
   return (
     <>
@@ -269,9 +288,9 @@ function Savings() {
         <Field label="New goal name" value={name} onChangeText={setName} maxLength={100} />
         <Field label={`Target - ${cur}`} value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
         {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
-        <Button label="Add goal" onPress={create} />
+        <Button label="Add goal" onPress={() => { void create(); }} />
       </Card>
-      {data.goals.length === 0 ? <EmptyState title="No savings goals" hint="Create one above." /> : data.goals.map((g) => (
+      {data.goals.length === 0 ? <EmptyState title="No savings goals" hint="Create one above." /> : goalsOldestFirst(data.goals).map((g) => (
         <Card key={g.id}>
           {editing?.id === g.id ? (
             <View style={{ marginBottom: 8 }}>
@@ -293,7 +312,7 @@ function Savings() {
           <Text style={[typography.body, { color: c.sub, marginVertical: 6 }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
           <Field label={`Add savings - ${g.currency}`} value={add[g.id] ?? ''} onChangeText={(v) => setAdd({ ...add, [g.id]: v })} keyboardType="decimal-pad" error={cardErr[g.id]} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label="Add" accessibilityLabel={`Add savings to ${g.name}`} style={{ flex: 1 }} onPress={() => contribute(g.id, g.currency)} />
+            <Button label="Add" accessibilityLabel={`Add savings to ${g.name}`} style={{ flex: 1 }} onPress={() => { void contribute(g.id, g.currency, g.savedMinor); }} />
             <ConfirmButton label="Delete goal" accessibilityLabel={`Delete goal ${g.name}`} confirmLabel="Tap again to delete" onConfirm={() => deleteGoal(g.id)} />
           </View>
         </Card>
@@ -318,7 +337,6 @@ function Debts() {
   const recording = useRef(new Set<string>());
   // Every currency with a debt is shown; the app currency always, since new debts use it.
   const totals = [...new Set([cur, ...data.debts.map((d) => d.currency)])].map((currency) => ({ currency, ...netDebt(data, currency) }));
-  const amountHint = (currency: string) => (decimalsFor(currency) ? 'Enter an amount, e.g. 500.50.' : 'Enter an amount, e.g. 500.');
 
   async function record(id: string, currency: string) {
     if (recording.current.has(id)) return;

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { computeMonthSummary } from '../src/domain/cycle';
 import { sampleData } from '../src/domain/sample';
-import { monthTotals, newestFirst, recentExpenses, trackedExpensesForTotals } from '../src/domain/summaries';
+import { goalsOldestFirst, monthTotals, newestFirst, recentExpenses, trackedExpensesForTotals } from '../src/domain/summaries';
 
 const homeSource = readFileSync(join(process.cwd(), 'src/app/index.tsx'), 'utf8');
 
@@ -41,5 +41,16 @@ describe('Home money numbers match the other screens', () => {
     const first = at(Date.UTC(2026, 11, 4, 8)), second = at(Date.UTC(2026, 11, 4, 9)), third = at(Date.UTC(2026, 11, 4, 10));
     const mess = { ...at(Date.UTC(2026, 11, 4, 9, 30)), id: `mess_expense_${Date.UTC(2026, 11, 4, 9, 30).toString(36)}2abcde` };
     expect(newestFirst([second, third, mess, first]).map((e) => e.id)).toEqual([third.id, mess.id, second.id, first.id]);
+  });
+  it('puts a savings goal back in its place after a Trash restore', () => {
+    const goal = (id: string) => ({ id, name: id, targetMinor: 100, savedMinor: 0, currency: 'BDT', sample: false });
+    const older = goal(`goal_${Date.UTC(2026, 11, 1).toString(36)}1abcde`), newer = goal(`goal_${Date.UTC(2026, 11, 2).toString(36)}1abcde`);
+    expect(goalsOldestFirst([goal('sample_g2'), newer, goal('sample_g1'), older]).map((g) => g.id)).toEqual(['sample_g2', 'sample_g1', older.id, newer.id]);
+  });
+
+  it('ignores a second tap on Add goal or Add savings while the first one is saving', () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/money.tsx'), 'utf8');
+    expect(source).toMatch(/async function create\(\) \{\s*if \(creating\.current\) return;[\s\S]*?creating\.current = true;[\s\S]*?await addGoal\(/);
+    expect(source).toMatch(/async function contribute\([^)]*\) \{\s*if \(contributing\.current\.has\(id\)\) return;[\s\S]*?contributing\.current\.add\(id\);[\s\S]*?await contributeToGoal\(/);
   });
 });

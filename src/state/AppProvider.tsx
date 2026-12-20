@@ -107,8 +107,8 @@ interface Ctx {
   deleteMessExpense: (id: string) => void;
   replaceSyncedContacts: (contacts: SyncedContact[]) => Promise<string | null>;
   clearSyncedContacts: () => Promise<string | null>;
-  addGoal: (g: Pick<Goal, 'name' | 'targetMinor' | 'currency'>) => void;
-  contributeToGoal: (id: string, amountMinor: number) => void;
+  addGoal: (g: Pick<Goal, 'name' | 'targetMinor' | 'currency'>) => Promise<string | null>;
+  contributeToGoal: (id: string, amountMinor: number) => Promise<string | null>;
   updateGoal: (id: string, patch: Pick<Goal, 'name' | 'targetMinor'>) => Promise<string | null>;
   deleteGoal: (id: string) => void;
   addDebt: (d: Pick<Debt, 'person' | 'direction' | 'amountMinor' | 'currency' | 'dueDate'>) => Promise<string | null>;
