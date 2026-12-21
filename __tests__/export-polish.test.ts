@@ -5,7 +5,7 @@ import * as pdfLib from 'pdf-lib';
 import * as XLSX from 'xlsx';
 import { utf8Decode } from '../src/crypto/bytes';
 import { dailyExpenseEntriesToCsv, dailyExpenseReportRows, previewDailyExpenseCsv } from '../src/domain/expenseSheet';
-import { isSampleReceipt, sampleData } from '../src/domain/sample';
+import { sampleData, withoutSampleData } from '../src/domain/sample';
 import type { DailyExpenseEntry, ReceiptAttachment } from '../src/domain/types';
 import { validateAppData } from '../src/domain/validation';
 import { cycleMonthCsv, cycleMonthReport } from '../src/services/cycleExport';
@@ -189,20 +189,22 @@ describe('Sample receipts', () => {
   it('come with the sample, are valid, and are tied to sample records', () => {
     expect(data.receiptAttachments).toHaveLength(3);
     expect(validateAppData(data).ok).toBe(true);
-    expect(data.receiptAttachments.every(isSampleReceipt)).toBe(true);
+    expect(data.receiptAttachments.every((r) => r.id.startsWith('sample_') && r.recordId.startsWith('sample_'))).toBe(true);
     for (const receipt of data.receiptAttachments) {
       expect(receipt.mimeType).toBe('image/jpeg');
       expect(Buffer.from(receipt.dataBase64, 'base64').subarray(0, 2).toString('hex')).toBe('ffd8');
     }
   });
 
-  it('never catch a receipt the user added to their own record', () => {
-    expect(isSampleReceipt({ ...data.receiptAttachments[0], id: 'receipt_x', recordId: 'exp_abc' })).toBe(false);
-    expect(isSampleReceipt({ ...data.receiptAttachments[0], id: 'receipt_x', recordId: 'sample_e1' })).toBe(true);
+  it('never catch a receipt the user added', () => {
+    const own = [
+      { ...data.receiptAttachments[0], id: 'receipt_x', recordId: 'exp_abc' },
+      { ...data.receiptAttachments[0], id: 'receipt_y', recordId: 'sample_e1' },
+    ];
+    expect(withoutSampleData({ ...data, receiptAttachments: [...data.receiptAttachments, ...own] }).receiptAttachments).toEqual(own);
   });
 
   it('are removed together with the sample data', () => {
-    const provider = readFileSync(join(process.cwd(), 'src/state/AppProvider.tsx'), 'utf8');
-    expect(provider).toContain('receiptAttachments: d.receiptAttachments.filter((x) => !isSampleReceipt(x)),');
+    expect(withoutSampleData(data).receiptAttachments).toEqual([]);
   });
 });

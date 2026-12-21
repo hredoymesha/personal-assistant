@@ -17,7 +17,7 @@ import {
   moveCyclePaymentToTrash, otherPaymentInMonth, restoreCycleBill, restoreCyclePayment,
 } from '../domain/cycleBillTrash';
 import { closedMonthFrom, pauseBill, pauseStartMonth, resumeBill, skipBlocker, skipMonth, unskipMonth } from '../domain/cycleBillPause';
-import { isSampleReceipt, sampleData } from '../domain/sample';
+import { sampleData, withSampleData, withoutSampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
 import { cleanOrphanedRestoreStaging } from '../services/restoreRollback';
 import { eraseDeviceData } from '../services/eraseDevice';
@@ -1053,61 +1053,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!v.ok) return v.error;
         return mutate(() => v.value, 'Data imported', true);
       },
-      loadSample: () => mutate((d) => {
-        const s = sampleData(today, d.settings.currency);
-        return {
-          ...d,
-          tasks: [...d.tasks, ...s.tasks],
-          expenses: [...d.expenses, ...s.expenses],
-          goals: [...d.goals, ...s.goals],
-          debts: [...d.debts, ...s.debts],
-          cycleGroups: [...(d.cycleGroups ?? []), ...(s.cycleGroups ?? [])],
-          cycleBills: [...(d.cycleBills ?? []), ...(s.cycleBills ?? [])],
-          cycleBillOverrides: [...(d.cycleBillOverrides ?? []), ...(s.cycleBillOverrides ?? [])],
-          cycleMonthLockEvents: [...(d.cycleMonthLockEvents ?? []), ...(s.cycleMonthLockEvents ?? [])],
-          cycleIncomes: [...(d.cycleIncomes ?? []), ...(s.cycleIncomes ?? [])],
-          cyclePayments: [...(d.cyclePayments ?? []), ...(s.cyclePayments ?? [])],
-          cycleMonths: [...(d.cycleMonths ?? []), ...(s.cycleMonths ?? [])],
-          wallets: [...d.wallets, ...s.wallets],
-          walletEntries: [...d.walletEntries, ...s.walletEntries],
-          walletTransfers: [...d.walletTransfers, ...s.walletTransfers],
-          syncedContacts: [...d.syncedContacts, ...s.syncedContacts],
-          messGroups: [...d.messGroups, ...s.messGroups],
-          messMembers: [...d.messMembers, ...s.messMembers],
-          messMeals: [...d.messMeals, ...s.messMeals],
-          messExpenses: [...d.messExpenses, ...s.messExpenses],
-          dailyExpenseFields: [...d.dailyExpenseFields, ...s.dailyExpenseFields],
-          dailyExpenseSheets: [...d.dailyExpenseSheets, ...s.dailyExpenseSheets],
-          dailyExpenseEntries: [...d.dailyExpenseEntries, ...s.dailyExpenseEntries],
-          receiptAttachments: [...d.receiptAttachments.filter((x) => !s.receiptAttachments.some((r) => r.id === x.id)), ...s.receiptAttachments],
-        };
-      }, 'Sample data added'),
-      removeSample: () => mutate((d) => ({
-        ...d,
-        tasks: d.tasks.filter((x) => !x.sample),
-        expenses: d.expenses.filter((x) => !x.sample),
-        goals: d.goals.filter((x) => !x.sample),
-        debts: d.debts.filter((x) => !x.sample),
-        cycleGroups: (d.cycleGroups ?? []).filter((x) => !x.sample),
-        cycleBills: (d.cycleBills ?? []).filter((x) => !x.sample),
-        cycleBillOverrides: (d.cycleBillOverrides ?? []).filter((x) => !x.sample),
-        cycleIncomes: (d.cycleIncomes ?? []).filter((x) => !x.sample),
-        cyclePayments: (d.cyclePayments ?? []).filter((x) => !x.sample),
-        cycleMonths: (d.cycleMonths ?? []).filter((x) => !x.sample),
-        cycleMonthLockEvents: (d.cycleMonthLockEvents ?? []).filter((x) => !x.sample),
-        wallets: d.wallets.filter((x) => !x.sample),
-        walletEntries: d.walletEntries.filter((x) => !x.sample),
-        walletTransfers: d.walletTransfers.filter((x) => !x.sample),
-        syncedContacts: d.syncedContacts.filter((x) => !x.sample),
-        messGroups: d.messGroups.filter((x) => !x.sample),
-        messMembers: d.messMembers.filter((x) => !x.sample),
-        messMeals: d.messMeals.filter((x) => !x.sample),
-        messExpenses: d.messExpenses.filter((x) => !x.sample),
-        dailyExpenseFields: d.dailyExpenseFields.filter((x) => !x.sample),
-        dailyExpenseSheets: d.dailyExpenseSheets.filter((x) => !x.sample),
-        dailyExpenseEntries: d.dailyExpenseEntries.filter((x) => !x.sample),
-        receiptAttachments: d.receiptAttachments.filter((x) => !isSampleReceipt(x)),
-      }), 'Sample data removed'),
+      loadSample: () => mutate((d) => withSampleData(d, sampleData(today, d.settings.currency)), 'Sample data added'),
+      removeSample: () => mutate((d) => withoutSampleData(d), 'Sample data removed'),
       restoreTrash: async (id) => {
         const item = dataRef.current.trash.find((x) => x.id === id);
         if (!item) return 'Trash item not found';

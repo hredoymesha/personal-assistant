@@ -1,7 +1,8 @@
 import { base64Decode } from '../crypto/bytes';
+import { readCycleBillTrashPayload } from './cycleBillTrash';
 import { addDays } from './dates';
 import { SAMPLE_RECEIPT_JPEGS } from './sampleReceipts';
-import type { AppData, DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, MessExpense, MessGroup, MessMeal, MessMember, ReceiptAttachment, SyncedContact, Wallet, WalletEntry, WalletTransfer } from './types';
+import type { AppData, DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, MessExpense, MessGroup, MessMeal, MessMember, ReceiptAttachment, SyncedContact, TrashRecord, Wallet, WalletEntry, WalletTransfer } from './types';
 import { emptyData } from './types';
 
 /** Clearly-labelled demo data (every record has sample: true). Not the user's real data. */
@@ -454,7 +455,98 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
   return d;
 }
 
-/** Receipts that belong to sample records go when the sample does, including ones the user added. */
-export function isSampleReceipt(receipt: ReceiptAttachment): boolean {
-  return receipt.id.startsWith('sample_') || receipt.recordId.startsWith('sample_');
+type Listed = { id: string; sample?: boolean };
+
+const SAMPLE_LISTS = [
+  'tasks', 'expenses', 'goals', 'debts', 'wallets', 'walletEntries', 'walletTransfers', 'syncedContacts',
+  'messGroups', 'messMembers', 'messMeals', 'messExpenses', 'dailyExpenseFields', 'dailyExpenseSheets',
+  'dailyExpenseEntries', 'cycleGroups', 'cycleBills', 'cycleBillOverrides', 'cycleMonthLockEvents',
+  'cycleIncomes', 'cyclePayments', 'cycleMonths',
+] as const satisfies readonly (keyof AppData)[];
+
+type SampleList = (typeof SAMPLE_LISTS)[number];
+const listOf = (d: AppData, key: SampleList) => (d[key] ?? []) as Listed[];
+const setList = (d: AppData, key: SampleList, list: Listed[]) => { (d as unknown as Record<SampleList, Listed[]>)[key] = list; };
+
+const isSampleReceiptId = (id: string) => id.startsWith('sample_');
+
+/** The record a Trash item holds; a deleted bill is kept together with its payments. */
+function trashedRecord(item: TrashRecord): Listed | null {
+  const data = item.itemType === 'cycle_bill' ? readCycleBillTrashPayload(item.data).bill : item.data;
+  return data && typeof data === 'object' ? data as Listed : null;
+}
+
+/** Adds the sample records. One the user kept from an earlier sample keeps its place, so ids stay unique. */
+export function withSampleData(d: AppData, s: AppData): AppData {
+  const next: AppData = { ...d };
+  for (const key of SAMPLE_LISTS) {
+    const ids = new Set(listOf(d, key).map((x) => x.id));
+    setList(next, key, [...listOf(d, key), ...listOf(s, key).filter((x) => !ids.has(x.id))]);
+  }
+  const receiptIds = new Set(s.receiptAttachments.map((r) => r.id));
+  next.receiptAttachments = [...d.receiptAttachments.filter((r) => !receiptIds.has(r.id)), ...s.receiptAttachments];
+  return next;
+}
+
+/**
+ * Takes the sample out. A sample record that the user's own data points at (a payment on a
+ * sample bill, an entry in the sample sheet, a receipt) stays and becomes the user's, along with
+ * whatever it points at in turn; every other sample record goes, including ones in Trash.
+ */
+export function withoutSampleData(d: AppData): AppData {
+  const sample = new Map<string, unknown>();
+  const sources: unknown[] = [];
+  for (const key of SAMPLE_LISTS) {
+    for (const x of listOf(d, key)) {
+      if (x.sample) sample.set(x.id, x);
+      else sources.push(x);
+    }
+  }
+  for (const item of d.trash) {
+    if (trashedRecord(item)?.sample) sample.set(item.originalId, item.data);
+    else sources.push(item.data);
+  }
+  sources.push(...d.receiptAttachments.filter((r) => !isSampleReceiptId(r.id)));
+
+  // Some records go with the one they belong to even though nothing points at them: a mess is only
+  // valid with its own "me" member, and a price change on a sample bill keeps the old price for
+  // earlier months in records the user's edit made (the sample's own have sample_ ids).
+  const belongs = new Map<string, string[]>();
+  const add = (owner: string, id: string) => belongs.set(owner, [...(belongs.get(owner) ?? []), id]);
+  for (const m of d.messMembers) if (m.isSelf && m.sample) add(m.groupId, m.id);
+  for (const o of d.cycleBillOverrides ?? []) if (o.sample && !o.id.startsWith('sample_')) add(o.billId, o.id);
+
+  // Links are plain id strings, so any string equal to a sample id is a link to it. Ids are at
+  // most 64 characters, which skips the receipt photos.
+  const kept = new Set<string>();
+  const queue = [...sources];
+  const visit = (value: unknown): void => {
+    if (typeof value === 'string') {
+      if (value.length > 64 || !sample.has(value) || kept.has(value)) return;
+      kept.add(value);
+      queue.push(sample.get(value));
+      belongs.get(value)?.forEach(visit);
+    } else if (Array.isArray(value)) {
+      value.forEach(visit);
+    } else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) { visit(k); visit(v); }
+    }
+  };
+  while (queue.length) visit(queue.pop());
+
+  const next: AppData = { ...d };
+  for (const key of SAMPLE_LISTS) {
+    setList(next, key, listOf(d, key).filter((x) => !x.sample || kept.has(x.id)).map((x) => (x.sample ? { ...x, sample: false } : x)));
+  }
+  next.trash = d.trash.flatMap((item) => {
+    const record = trashedRecord(item);
+    if (!record?.sample) return [item];
+    if (!kept.has(item.originalId)) return [];
+    const data = item.itemType === 'cycle_bill'
+      ? { ...readCycleBillTrashPayload(item.data), bill: { ...record, sample: false } }
+      : { ...record, sample: false };
+    return [{ ...item, data }];
+  });
+  next.receiptAttachments = d.receiptAttachments.filter((r) => !isSampleReceiptId(r.id));
+  return next;
 }
