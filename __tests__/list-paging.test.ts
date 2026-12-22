@@ -2,6 +2,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { firstPage, limitFor, PAGE_SIZE, pageOf, showMore, withKey } from '../src/domain/paging';
 import { countOf } from '../src/domain/plural';
+import { expenseDays, newestDayFirst } from '../src/domain/expenseSheet';
+import type { DailyExpenseEntry } from '../src/domain/types';
 
 const items = (n: number) => Array.from({ length: n }, (_, i) => i);
 
@@ -66,6 +68,41 @@ describe('list paging', () => {
   it('uses the plural it is given', () => {
     expect(pageOf(items(51), PAGE_SIZE, 'entry', 'entries').caption).toBe('Showing 50 of 51 entries');
     expect(pageOf(items(51), 100, 'task').caption).toBe('Showing all 51 tasks');
+  });
+});
+
+describe('Daily sheet days on a page', () => {
+  const entry = (id: string, date: string, amountMinor: number, currency = 'BDT') => ({ id, date, amountMinor, currency }) as DailyExpenseEntry;
+  const sorted = newestDayFirst([
+    entry('a', '2026-12-01', 100), entry('b', '2026-12-03', 200), entry('c', '2026-12-01', 300, 'USD'), entry('d', '2026-12-03', 400), entry('e', '2026-12-01', 500),
+  ]);
+
+  it('puts the newest day first and keeps the order inside a day', () => {
+    expect(sorted.map((x) => x.id)).toEqual(['b', 'd', 'a', 'c', 'e']);
+    expect(expenseDays(sorted, 5).map((day) => [day.date, day.entries.map((x) => x.id), day.totals])).toEqual([
+      ['2026-12-03', ['b', 'd'], [['BDT', 600]]],
+      ['2026-12-01', ['a', 'c', 'e'], [['BDT', 600], ['USD', 300]]],
+    ]);
+  });
+
+  it('leaves out the total of a day that goes on after the page', () => {
+    expect(expenseDays(sorted, 4).map((day) => day.totals)).toEqual([[['BDT', 600]], null]);
+    expect(expenseDays(sorted, 2).map((day) => day.totals)).toEqual([[['BDT', 600]]]);
+    expect(expenseDays(sorted, 1).map((day) => day.totals)).toEqual([null]);
+  });
+
+  it('handles no entries', () => {
+    expect(expenseDays([], 0)).toEqual([]);
+  });
+
+  it('opens the sheet 50 entries at a time but totals and exports all of them', () => {
+    const screen = readFileSync(join(__dirname, '../src/ui/DailyExpenseSheet.tsx'), 'utf8');
+    expect(screen).toContain('expenseDays(sorted, page.visible.length)');
+    expect(screen).toContain('for (const entry of entries) totals.set(');
+    expect(screen).toContain('dailyExpenseEntriesToCsv(entries, fields, receipts)');
+    expect(screen).toContain('exportDailyExpenseXlsx(name, sheet, entries,');
+    expect(screen).toContain('exportDailyExpensePdf(name, sheet, entries,');
+    expect(screen).toContain("countOf(page.nextCount, 'more entry', 'more entries')");
   });
 });
 

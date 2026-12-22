@@ -120,6 +120,29 @@ export const filterDailyExpenseEntries = (entries: DailyExpenseEntry[], filter: 
   });
 };
 
+export type ExpenseDay = { date: string; entries: DailyExpenseEntry[]; totals: [string, number][] | null };
+
+export function newestDayFirst(entries: readonly DailyExpenseEntry[]): DailyExpenseEntry[] {
+  return [...entries].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Days of the first `count` entries. A day cut off by the page has no total, because it would not match the rows shown. */
+export function expenseDays(sorted: readonly DailyExpenseEntry[], count: number): ExpenseDay[] {
+  const days: ExpenseDay[] = [];
+  for (const entry of sorted.slice(0, count)) {
+    const day = days[days.length - 1];
+    if (day?.date === entry.date) day.entries.push(entry);
+    else days.push({ date: entry.date, entries: [entry], totals: null });
+  }
+  for (const day of days) {
+    if (sorted[count]?.date === day.date) continue;
+    const totals = new Map<string, number>();
+    for (const entry of day.entries) totals.set(entry.currency, (totals.get(entry.currency) ?? 0) + entry.amountMinor);
+    day.totals = [...totals.entries()];
+  }
+  return days;
+}
+
 export function csvCell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;

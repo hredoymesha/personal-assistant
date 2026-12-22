@@ -4,9 +4,10 @@ import { Text } from './Text';
 import { notify } from './notify';
 import * as XLSX from 'xlsx';
 import { getDateRangePreset } from '../domain/dates';
-import { dailyExpenseEntriesToCsv, filterDailyExpenseEntries, parseExpenseSheetDate, previewDailyExpenseCsv } from '../domain/expenseSheet';
+import { dailyExpenseEntriesToCsv, expenseDays, filterDailyExpenseEntries, newestDayFirst, parseExpenseSheetDate, previewDailyExpenseCsv } from '../domain/expenseSheet';
 import { formatMoney } from '../domain/money';
-import type { DailyExpenseEntry, DailyExpenseFieldType } from '../domain/types';
+import { firstPage, limitFor, PAGE_SIZE, pageOf, withKey } from '../domain/paging';
+import type { DailyExpenseFieldType } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { exportDailyExpensePdf, exportDailyExpenseXlsx } from '../services/expenseSheetFiles';
 import { ReceiptAttachments } from './ReceiptAttachments';
@@ -37,6 +38,7 @@ export default function DailyExpenseSheet() {
   const [showToPicker, setShowToPicker] = useState(false);
   const [query, setQuery] = useState('');
   const [rangePreset, setRangePreset] = useState<RangePreset | null>('all');
+  const [paging, setPaging] = useState(() => firstPage(''));
 
   // Import / Export
   const [preview, setPreview] = useState<PreviewRow[] | null>(null);
@@ -70,11 +72,14 @@ export default function DailyExpenseSheet() {
     return [...totals.entries()];
   }, [entries]);
 
-  const groupedEntries = useMemo(() => {
-    const groups = new Map<string, DailyExpenseEntry[]>();
-    for (const entry of entries) groups.set(entry.date, [...(groups.get(entry.date) ?? []), entry]);
-    return [...groups.entries()].sort(([a], [b]) => b.localeCompare(a));
-  }, [entries]);
+  const pageKey = [sheet?.id, fromDate, toDate, query.trim().toLowerCase()].join('|');
+  const current = withKey(paging, pageKey);
+  if (current !== paging) setPaging(current);
+  const sorted = useMemo(() => newestDayFirst(entries), [entries]);
+  // An entry added above must not push the one being edited off the page.
+  const editingAt = editingId ? sorted.findIndex((entry) => entry.id === editingId) : -1;
+  const page = pageOf(sorted, Math.max(limitFor(current, pageKey), editingAt + 1), 'entry', 'entries');
+  const days = expenseDays(sorted, page.visible.length);
 
   if (!sheet) {
     return (
@@ -399,51 +404,51 @@ export default function DailyExpenseSheet() {
         ) : null}
       </Card>
 
-      {groupedEntries.length === 0 ? (
+      {days.length === 0 ? (
         <EmptyState title="No daily entries found" hint="Try adjusting your date range or search query, or add an entry above." />
       ) : (
-        groupedEntries.map(([groupDate, group]) => {
-          const totals = new Map<string, number>();
-          for (const entry of group) totals.set(entry.currency, (totals.get(entry.currency) ?? 0) + entry.amountMinor);
-          return (
-            <View key={groupDate} style={{ gap: 8 }}>
-              <SectionTitle>{groupDate}</SectionTitle>
-              {group.map((entry) => editingId === entry.id ? (
-                <DailyEntryForm key={entry.id} sheetId={sheet.id} fields={fields} entry={entry} onDone={() => setEditingId(null)} />
-              ) : (
-                <Card key={entry.id}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[typography.cardTitle, { color: c.text }]}>{entry.category}</Text>
-                      <Text style={[typography.secondary, { color: c.sub }]}>{formatMoney(entry.amountMinor, entry.currency)}</Text>
-                      {entry.note ? (
-                        <Text style={[typography.caption, { color: c.sub, fontStyle: 'italic', marginTop: 2 }]}>
-                          Note: {entry.note}
+        days.map((day) => (
+          <View key={day.date} style={{ gap: 8 }}>
+            <SectionTitle>{day.date}</SectionTitle>
+            {day.entries.map((entry) => editingId === entry.id ? (
+              <DailyEntryForm key={entry.id} sheetId={sheet.id} fields={fields} entry={entry} onDone={() => setEditingId(null)} />
+            ) : (
+              <Card key={entry.id}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[typography.cardTitle, { color: c.text }]}>{entry.category}</Text>
+                    <Text style={[typography.secondary, { color: c.sub }]}>{formatMoney(entry.amountMinor, entry.currency)}</Text>
+                    {entry.note ? (
+                      <Text style={[typography.caption, { color: c.sub, fontStyle: 'italic', marginTop: 2 }]}>
+                        Note: {entry.note}
+                      </Text>
+                    ) : null}
+                    {fields.map((field) =>
+                      entry.customValues[field.id] ? (
+                        <Text key={field.id} style={[typography.caption, { color: c.sub }]}>
+                          {field.name}: {entry.customValues[field.id]}
                         </Text>
-                      ) : null}
-                      {fields.map((field) =>
-                        entry.customValues[field.id] ? (
-                          <Text key={field.id} style={[typography.caption, { color: c.sub }]}>
-                            {field.name}: {entry.customValues[field.id]}
-                          </Text>
-                        ) : null
-                      )}
-                    </View>
-                    <View style={{ gap: 4 }}>
-                      <Button size="compact" label="Edit" accessibilityLabel={`Edit entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => setEditingId(entry.id)} />
-                      <Button size="compact" kind="danger" label="Delete" accessibilityLabel={`Delete entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => void app.deleteDailyExpenseEntry(entry.id)} />
-                    </View>
+                      ) : null
+                    )}
                   </View>
-                  <ReceiptAttachments recordType="daily_expense" recordId={entry.id} />
-                </Card>
-              ))}
+                  <View style={{ gap: 4 }}>
+                    <Button size="compact" label="Edit" accessibilityLabel={`Edit entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => setEditingId(entry.id)} />
+                    <Button size="compact" kind="danger" label="Delete" accessibilityLabel={`Delete entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => void app.deleteDailyExpenseEntry(entry.id)} />
+                  </View>
+                </View>
+                <ReceiptAttachments recordType="daily_expense" recordId={entry.id} />
+              </Card>
+            ))}
+            {day.totals ? (
               <Text style={[typography.cardTitle, { color: c.primary, textAlign: 'right' }]}>
-                Total for {groupDate}: {[...totals.entries()].map(([key, value]) => formatMoney(value, key)).join(' / ')}
+                Total for {day.date}: {day.totals.map(([key, value]) => formatMoney(value, key)).join(' / ')}
               </Text>
-            </View>
-          );
-        })
+            ) : null}
+          </View>
+        ))
       )}
+      {page.caption ? <Text style={[typography.caption, { color: c.sub }]}>{page.caption}</Text> : null}
+      {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more entry', 'more entries')}`} onPress={() => setPaging({ key: pageKey, limit: page.visible.length + PAGE_SIZE })} /> : null}
     </View>
   );
 }
