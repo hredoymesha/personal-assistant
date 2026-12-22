@@ -3,7 +3,7 @@
  * the usual preview-and-confirm flow, delete a cloud copy, and the automatic backup switch.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import * as AuthSession from 'expo-auth-session';
@@ -21,6 +21,7 @@ import {
   getEffectiveScopes,
 } from '../services/driveConfig';
 import {
+  clearTokens,
   getStoredTokens,
   getValidAccessToken,
   exchangeCodeForTokens,
@@ -33,6 +34,7 @@ import {
 import {
   DriveBackupFile,
   findOrCreateBackupFolder,
+  reserveFileId,
   uploadEncryptedBackupFile,
   listBackupFiles,
   downloadBackupFile,
@@ -67,15 +69,31 @@ function driveErrorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
+/** Offline keeps the sign-in; only a refused one is gone. */
+async function driveToken(): Promise<string> {
+  const token = await getValidAccessToken();
+  if (token) return token;
+  throw (await getStoredTokens())
+    ? new DriveError(UNREACHABLE_MESSAGE, 'network_error')
+    : new DriveError('Google Drive sign-in expired. Connect it again.', 'auth_expired');
+}
+
+function backupDate(file: DriveBackupFile): string {
+  return file.createdTime ? new Date(file.createdTime).toLocaleString() : 'Unknown date';
+}
+
 export interface GoogleDriveBackupProps {
   data: AppData;
   today: string;
+  /** Another backup was picked, so one that was waiting to be confirmed must go. */
+  onRestoreStarted: () => void;
   onRestoreRequested: (backupData: AppData) => void;
 }
 
 export function GoogleDriveBackupSection({
   data,
   today: _today,
+  onRestoreStarted,
   onRestoreRequested,
 }: GoogleDriveBackupProps) {
   const { c } = useTheme();
@@ -114,6 +132,9 @@ export function GoogleDriveBackupSection({
   // Restore action
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
   const [fileToRestoreText, setFileToRestoreText] = useState<string | null>(null);
+  const [fileToRestoreDate, setFileToRestoreDate] = useState('');
+  // Counts taps on Restore: only the last one may open
+  const restoreTurn = useRef(0);
   const [restorePassphrase, setRestorePassphrase] = useState('');
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreUnlocking, setRestoreUnlocking] = useState(false);
@@ -135,6 +156,17 @@ export function GoogleDriveBackupSection({
     GOOGLE_DISCOVERY,
   );
 
+  /** A sign-in Google refuses is dropped, so Connect comes back. True if that was the problem. */
+  const dropRefusedSignIn = useCallback(async (err: unknown): Promise<boolean> => {
+    if (!(err instanceof DriveError) || err.kind !== 'auth_expired') return false;
+    await clearTokens();
+    setIsConnected(false);
+    setCloudFiles(null);
+    setFileToDelete(null);
+    setMessage({ tone: 'danger', text: err.message });
+    return true;
+  }, []);
+
   // Load auth and backup status (skipped if feature flag disabled)
   useEffect(() => {
     let alive = true;
@@ -151,16 +183,16 @@ export function GoogleDriveBackupSection({
         setIsConnected(tokens !== null);
 
         if (tokens !== null && configured) {
-          const token = await getValidAccessToken();
-          if (token && alive) {
+          const token = await driveToken();
+          if (alive) {
             const config = getDriveConfig();
             const folderId = await findOrCreateBackupFolder(token, config.folderName);
             const files = await listBackupFiles(token, folderId);
             if (alive) setCloudFiles(files);
           }
         }
-      } catch {
-        // Fall back to the defaults
+      } catch (err) {
+        if (alive) await dropRefusedSignIn(err);
       } finally {
         if (alive) {
           setLoadingAuth(false);
@@ -169,27 +201,20 @@ export function GoogleDriveBackupSection({
     }
     void loadInitial();
     return () => { alive = false; };
-  }, [configured, enabled]);
+  }, [configured, enabled, dropRefusedSignIn]);
 
   // Fetch file list when connected
   const refreshCloudFiles = async () => {
     setLoadingFiles(true);
     setMessage((m) => (m?.tone === 'danger' ? null : m));
     try {
-      const token = await getValidAccessToken();
-      if (!token) {
-        // Offline keeps the sign-in; only a refused one is gone
-        const stillSignedIn = (await getStoredTokens()) !== null;
-        setIsConnected(stillSignedIn);
-        setCloudFiles(null);
-        if (stillSignedIn) setMessage({ tone: 'danger', text: UNREACHABLE_MESSAGE });
-        return;
-      }
+      const token = await driveToken();
       const config = getDriveConfig();
       const folderId = await findOrCreateBackupFolder(token, config.folderName);
       const files = await listBackupFiles(token, folderId);
       setCloudFiles(files);
     } catch (err) {
+      if (await dropRefusedSignIn(err)) return;
       setMessage({
         tone: 'danger',
         text: driveErrorText(err, 'Could not list Google Drive backups'),
@@ -288,10 +313,8 @@ export function GoogleDriveBackupSection({
     setUploadProgress(0);
 
     try {
-      const token = await getValidAccessToken();
-      if (!token) {
-        throw new Error('Google Drive is not connected or authorization expired.');
-      }
+      // Asked first, so being offline is noticed before the slow encryption
+      await driveToken();
 
       // Local encryption
       const encryptedText = await createEncryptedBackup(data, uploadPassphrase, {
@@ -300,13 +323,17 @@ export function GoogleDriveBackupSection({
         onProgress: setUploadProgress,
       });
 
-      // Upload to Drive
+      // Upload to Drive; the sign-in may have run out meanwhile
+      const token = await driveToken();
       const config = getDriveConfig();
       const folderId = await findOrCreateBackupFolder(token, config.folderName);
       const nowIso = new Date().toISOString().replace(/[:.]/g, '-');
       const filename = `personal-assistant-backup-${nowIso}.json`;
 
-      await uploadEncryptedBackupFile(token, filename, encryptedText, folderId);
+      const fileId = await reserveFileId(token);
+      await uploadEncryptedBackupFile(
+        token, filename, encryptedText, folderId, undefined, undefined, undefined, undefined, undefined, fileId,
+      );
       try {
         await enforceRetentionPolicy(token, folderId, 5, undefined, undefined, undefined, null);
       } catch {
@@ -319,6 +346,7 @@ export function GoogleDriveBackupSection({
       setMessage({ tone: 'info', text: 'Encrypted backup uploaded to Google Drive successfully.' });
       void refreshCloudFiles();
     } catch (err) {
+      if (await dropRefusedSignIn(err)) return;
       setUploadError(driveErrorText(err, 'Could not upload backup to Google Drive.'));
     } finally {
       setUploadBusy(false);
@@ -362,32 +390,38 @@ export function GoogleDriveBackupSection({
 
   // Download & start restore
   const handleStartRestore = async (file: DriveBackupFile) => {
+    const turn = ++restoreTurn.current;
+    onRestoreStarted();
     setDownloadingFileId(file.id);
+    setFileToRestoreText(null);
+    setRestorePassphrase('');
     setRestoreError(null);
     try {
-      const token = await getValidAccessToken();
-      if (!token) throw new Error('Google Drive authorization has expired.');
-      const content = await downloadBackupFile(token, file.id);
+      const content = await downloadBackupFile(await driveToken(), file.id);
+      if (turn !== restoreTurn.current) return;
       setFileToRestoreText(content);
-      setRestorePassphrase('');
+      setFileToRestoreDate(backupDate(file));
     } catch (err) {
+      if (await dropRefusedSignIn(err) || turn !== restoreTurn.current) return;
       setMessage({
         tone: 'danger',
         text: driveErrorText(err, 'Could not download backup from Drive.'),
       });
     } finally {
-      setDownloadingFileId(null);
+      if (turn === restoreTurn.current) setDownloadingFileId(null);
     }
   };
 
   // Unlock downloaded file using unlockEncryptedBackup
   const handleUnlockAndPreview = async () => {
     if (!fileToRestoreText) return;
+    const turn = restoreTurn.current;
     setRestoreUnlocking(true);
     setRestoreError(null);
     try {
       const { unlockEncryptedBackup } = await import('../storage/backup');
       const res = await unlockEncryptedBackup(fileToRestoreText, restorePassphrase, phoneOpen);
+      if (turn !== restoreTurn.current) return;
       if (!res.ok) {
         setRestoreError(res.message);
         return;
@@ -408,13 +442,12 @@ export function GoogleDriveBackupSection({
     if (!fileToDelete) return;
     setDeletingFile(true);
     try {
-      const token = await getValidAccessToken();
-      if (!token) throw new Error('Google Drive authorization has expired.');
-      await deleteCloudBackupFile(token, fileToDelete.id);
+      await deleteCloudBackupFile(await driveToken(), fileToDelete.id);
       setMessage({ tone: 'info', text: `Deleted "${fileToDelete.name}" from Google Drive.` });
       setFileToDelete(null);
       void refreshCloudFiles();
     } catch (err) {
+      if (await dropRefusedSignIn(err)) return;
       setMessage({
         tone: 'danger',
         text: driveErrorText(err, 'Could not delete backup from Google Drive.'),
@@ -617,7 +650,7 @@ export function GoogleDriveBackupSection({
                             {file.name}
                           </Text>
                           <Text style={[type.caption, { color: c.sub }]}>
-                            {file.createdTime ? new Date(file.createdTime).toLocaleString() : 'Unknown date'}
+                            {backupDate(file)}
                             {file.sizeBytes !== undefined ? ` · ${(file.sizeBytes / 1024).toFixed(1)} KB` : ''}
                             {file.autoSource ? ' · automatic' : ''}
                           </Text>
@@ -651,7 +684,7 @@ export function GoogleDriveBackupSection({
             Restore from Google Drive
           </Text>
           <Text style={[type.secondary, { color: c.sub, marginBottom: 8 }]}>
-            Enter this backup&apos;s passphrase. It is checked before anything on this device changes.
+            Enter the passphrase of the backup from {fileToRestoreDate}. It is checked before anything on this device changes.
           </Text>
           <Field
             label="Backup passphrase"

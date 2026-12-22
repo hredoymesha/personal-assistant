@@ -122,4 +122,18 @@ describe('Delete all my data', () => {
     expect(await kv.getItem(stuck)).toBe('x');
     expect(vault.items.size).toBe(0);
   });
+
+  it('clears the copies that exports left on the phone', async () => {
+    const { store, vault } = await deviceWithEverything();
+    const clearCache = jest.fn(() => true);
+    await eraseDeviceData({ store, vault, clearCache, fetchFn: async () => new Response('', { status: 200 }) });
+    expect(clearCache).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports exported copies that could not be removed, after erasing the rest', async () => {
+    const { kv, store, vault } = await deviceWithEverything();
+    await expect(eraseDeviceData({ store, vault, clearCache: () => false, fetchFn: async () => new Response('', { status: 200 }) }))
+      .rejects.toThrow('exported files');
+    expect(await kv.getItem(DATA_KEY)).toBeNull();
+  });
 });

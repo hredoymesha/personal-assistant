@@ -57,6 +57,25 @@ export function cleanOrphanedTempFiles(): number {
   return cleanedCount;
 }
 
+/**
+ * Empties the cache for "Delete all my data": finished exports, shared receipts and the resized
+ * photos the image library leaves there. The app's own fonts and icons stay. False if something
+ * could not be removed.
+ */
+export function clearCachedFiles(): boolean {
+  if (Platform.OS === 'web') return true;
+  let cleared = true;
+  for (const entry of new Directory(Paths.cache).list()) {
+    if (entry.name.startsWith('ExponentAsset-')) continue;
+    try {
+      entry.delete();
+    } catch {
+      cleared = false;
+    }
+  }
+  return cleared;
+}
+
 function createTempFile(filename: string): File {
   cleanOrphanedTempFiles();
   let file: File;

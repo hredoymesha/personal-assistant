@@ -1,4 +1,4 @@
-import { cleanOrphanedTempFiles, exportTextFile, pickTextFile } from '../src/services/files';
+import { cleanOrphanedTempFiles, clearCachedFiles, exportTextFile, pickTextFile } from '../src/services/files';
 
 const mockFiles = new Map<string, string>();
 
@@ -359,6 +359,39 @@ describe('Export safety correction: CSV and unreadable-data recovery dump use th
     const calls = source.split('\n').filter((line) => line.includes('exportTextFile('));
     expect(calls).toHaveLength(3);
     for (const line of calls) expect(line).toContain('moveBeforeShare: true');
+  });
+});
+
+describe('Delete all my data and the cache', () => {
+  const filePrototype = (jest.requireMock('expo-file-system') as { File: { prototype: Record<string, unknown> } }).File.prototype;
+  const realDelete = filePrototype.delete;
+
+  beforeEach(() => mockFiles.clear());
+  afterEach(() => { filePrototype.delete = realDelete; });
+
+  it('removes exports, shared receipts and resized photos, and keeps the bundled fonts and files elsewhere', () => {
+    mockFiles.set('cache/personal-assistant-backup-2026-12-22.json', 'every record');
+    mockFiles.set('cache/lunch.jpg', 'receipt');
+    mockFiles.set('cache/ImageManipulator/a.jpg', 'receipt');
+    mockFiles.set('cache/ExponentAsset-1.ttf', 'font');
+    mockFiles.set('external/Downloads/mine.json', 'user original');
+
+    expect(clearCachedFiles()).toBe(true);
+
+    expect([...mockFiles.keys()]).toEqual(['cache/ExponentAsset-1.ttf', 'external/Downloads/mine.json']);
+  });
+
+  it('says so when a file could not be removed, and still removes the rest', () => {
+    mockFiles.set('cache/a.csv', 'locked');
+    mockFiles.set('cache/b.csv', 'free');
+    filePrototype.delete = function (this: { uri: string }) {
+      if (this.uri.endsWith('a.csv')) throw new Error('locked');
+      mockFiles.delete(this.uri);
+    };
+
+    expect(clearCachedFiles()).toBe(false);
+
+    expect([...mockFiles.keys()]).toEqual(['cache/a.csv']);
   });
 });
 

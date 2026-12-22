@@ -22,7 +22,7 @@ import {
 } from '../services/restoreRollback';
 import { useApp } from '../state/AppProvider';
 import { MAX_IMPORT_CHARS } from '../storage/repository';
-import { backupRoom, inspectBackup, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
+import { backupRoom, inspectBackup, isBinaryText, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, NOT_A_BACKUP_MESSAGE, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
 import { Banner, Button, Card, Chips, ConfirmButton, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { CreateEncryptedBackup, UnlockBackup, VerifyBackup } from '../ui/EncryptedBackup';
@@ -210,6 +210,7 @@ export default function Settings() {
       if (!r.ok) return setMsg({ tone: 'danger', text: `Cannot import: ${r.error}` });
       setPendingJson(r.data); setFromEncrypted(false); setPendingEnc(null); setPendingCsv(null); setConfirmReplace(false); setReplacePhrase(''); setMsg(null);
     } else {
+      if (isBinaryText(trimmed)) return setMsg({ tone: 'danger', text: NOT_A_BACKUP_MESSAGE });
       const rows = parseExpenseCsv(trimmed, data.settings.currency, data.settings.customCurrencies);
       if (!rows.length) return setMsg({ tone: 'danger', text: 'No rows found.' });
       setPendingCsv(rows); setPendingJson(null); setMsg(null);
@@ -302,6 +303,7 @@ export default function Settings() {
           key={driveSectionKey}
           data={data}
           today={today}
+          onRestoreStarted={() => { setPendingJson(null); setPendingEnc(null); setPendingCsv(null); }}
           onRestoreRequested={(backupData) => {
             setPendingJson(backupData);
             setFromEncrypted(true);

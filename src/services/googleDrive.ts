@@ -282,7 +282,35 @@ export async function findOrCreateBackupFolder(
   return createdData.id;
 }
 
-/** Uploads an encrypted backup file to the specified Google Drive folder. autoSource marks an automatic backup. */
+/**
+ * Asks Drive for the id of a file that is about to be uploaded, so sending it again after a lost
+ * answer cannot store it twice. Undefined when Drive gives none: the backup can still be made.
+ */
+export async function reserveFileId(
+  accessToken: string,
+  fetchFn: FetchFunction = fetch,
+  retryOptions?: RetryOptions,
+): Promise<string | undefined> {
+  const response = await fetchWithRetry(
+    'https://www.googleapis.com/drive/v3/files/generateIds?count=1',
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+    fetchFn,
+    retryOptions,
+  );
+  if (response.status === 401) handleHttpError(401, '');
+  if (!response.ok) return undefined;
+  const answer = await response.json().catch(() => null);
+  const id: unknown = answer?.ids?.[0];
+  return typeof id === 'string' && id ? id : undefined;
+}
+
+/**
+ * Uploads an encrypted backup file to the specified Google Drive folder. autoSource marks an
+ * automatic backup. fileId comes from reserveFileId.
+ */
 export async function uploadEncryptedBackupFile(
   accessToken: string,
   filename: string,
@@ -293,6 +321,7 @@ export async function uploadEncryptedBackupFile(
   retryOptions?: RetryOptions,
   autoSource?: string,
   checksum?: string,
+  fileId?: string,
 ): Promise<DriveBackupFile> {
   checksum ??= await backupSha256Hex(encryptedText);
   const payloadSize = new TextEncoder().encode(encryptedText).length;
@@ -371,7 +400,7 @@ export async function uploadEncryptedBackupFile(
   const multipartBody =
     `--${boundary}\r\n` +
     `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
-    `${JSON.stringify(metadata)}\r\n` +
+    `${JSON.stringify(fileId ? { id: fileId, ...metadata } : metadata)}\r\n` +
     `--${boundary}\r\n` +
     `Content-Type: application/json\r\n\r\n` +
     `${encryptedText}\r\n` +
@@ -390,8 +419,21 @@ export async function uploadEncryptedBackupFile(
       body: multipartBody,
     },
     fetchFn,
-    retryOptions,
+    // Without an id a second try could store the backup twice, and push an older one out
+    fileId ? retryOptions : { ...retryOptions, maxAttempts: 1 },
   );
+
+  // An earlier try got through and only its answer was lost
+  if (fileId && response.status === 409) {
+    return {
+      id: fileId,
+      name: filename,
+      createdTime: new Date().toISOString(),
+      sizeBytes: payloadSize,
+      mimeType: 'application/json',
+      sha256: checksum,
+    };
+  }
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');

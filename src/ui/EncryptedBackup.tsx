@@ -6,8 +6,7 @@ import type { AppData } from '../domain/types';
 import { exportTextFile, pickTextFile } from '../services/files';
 import { phoneOpen, phoneSeal } from '../services/phoneCipher';
 import { systemRandom } from '../services/random';
-import { createEncryptedBackup, unlockEncryptedBackup, isEncryptedBackupText } from '../storage/backup';
-import { parseData } from '../storage/repository';
+import { createEncryptedBackup, unlockEncryptedBackup, isEncryptedBackupText, parsePlainBackup } from '../storage/backup';
 import { Banner, Button, Card, Field, ProgressBar } from './components';
 import { useTheme } from './theme';
 import { countOf } from '../domain/plural';
@@ -30,19 +29,19 @@ export function VerifyBackup() {
   async function choose() {
     const picked = await pickTextFile();
     if (picked !== null) {
-      setText(picked);
+      setText(picked.trim());
       setPassphrase('');
       setResult(null);
     }
   }
 
   async function verify() {
-    if (!text || busy) return;
+    if (text === null || busy) return;
     setBusy(true);
     try {
       const unlocked = isEncryptedBackupText(text)
         ? await unlockEncryptedBackup(text, passphrase, phoneOpen)
-        : parseData(text);
+        : parsePlainBackup(text);
       if (!unlocked.ok) {
         setResult({ ok: false, message: 'message' in unlocked ? unlocked.message : unlocked.error });
         return;
@@ -63,7 +62,7 @@ export function VerifyBackup() {
       {text && isEncryptedBackupText(text) ? (
         <Field label="Backup passphrase" value={passphrase} onChangeText={setPassphrase} secureTextEntry />
       ) : null}
-      {text ? <Button label={busy ? 'Verifying...' : 'Verify selected backup'} disabled={busy} onPress={() => void verify()} /> : null}
+      {text !== null ? <Button label={busy ? 'Verifying...' : 'Verify selected backup'} disabled={busy} onPress={() => void verify()} /> : null}
       {result ? <Banner tone={result.ok ? 'info' : 'danger'} text={result.message} /> : null}
     </View>
   );

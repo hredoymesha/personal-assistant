@@ -17,7 +17,7 @@ import { KeyValueStore } from '../storage/store';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { Vault, secureVault } from './vault';
 import { clearTokens, getStoredTokens, getValidAccessToken, FetchFunction } from './googleAuth';
-import { DriveError, computeSha256Hex, findOrCreateBackupFolder, uploadEncryptedBackupFile, enforceRetentionPolicy } from './googleDrive';
+import { DriveError, computeSha256Hex, findOrCreateBackupFolder, reserveFileId, uploadEncryptedBackupFile, enforceRetentionPolicy } from './googleDrive';
 import { DriveConfig, getDriveConfig, isDriveConfigured, isDriveFeatureEnabled, getRetentionCopy } from './driveConfig';
 
 export const AUTOBACKUP_PASSPHRASE_KEY = 'aio.autobackup.passphrase';
@@ -245,6 +245,7 @@ export async function performAutoBackup(
     const filename = `personal-assistant-backup-${nowIso.replace(/[:.]/g, '-')}.json`;
     const uploaded = await uploadEncryptedBackupFile(
       accessToken, filename, encryptedText, folderId, fetchFn, undefined, undefined, source, await sha256OnPhone(encryptedText),
+      await reserveFileId(accessToken, fetchFn),
     );
 
     try {

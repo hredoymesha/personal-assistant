@@ -41,10 +41,11 @@ export const NOT_A_BACKUP_MESSAGE = 'This is not a Personal Assistant backup.';
 const BACKUP_KEYS = ['schemaVersion', 'settings', 'tasks', 'expenses', 'goals', 'debts'];
 
 /**
- * Reads a plain JSON backup. Any other JSON object (a settings file, another app's export) is
+ * Reads a plain JSON backup. Any other file (a photo, a settings file, another app's export) is
  * refused, instead of being read as a backup with nothing in it.
  */
 export function parsePlainBackup(text: string): ReturnType<typeof parseData> {
+  if (!text.trimStart().startsWith('{')) return { ok: false, error: NOT_A_BACKUP_MESSAGE };
   let doc: unknown;
   try {
     doc = JSON.parse(text);
@@ -55,6 +56,11 @@ export function parsePlainBackup(text: string): ReturnType<typeof parseData> {
     return { ok: false, error: NOT_A_BACKUP_MESSAGE };
   }
   return parseData(text);
+}
+
+/** True for a photo, a PDF, an Excel file or the like read as text. */
+export function isBinaryText(text: string): boolean {
+  return /[\u0000-\u0008\u000E-\u001F]/.test(text);
 }
 
 export function isPasteTooLong(text: string): boolean {

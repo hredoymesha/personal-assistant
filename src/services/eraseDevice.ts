@@ -1,6 +1,7 @@
 import { KeyValueStore } from '../storage/store';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { AUTOBACKUP_KEY_KEY, AUTOBACKUP_PASSPHRASE_KEY } from './autoBackup';
+import { clearCachedFiles } from './files';
 import { clearTokens, signOutGoogle, type FetchFunction } from './googleAuth';
 import { clearPreRestoreSnapshot, snapshotVaultKey } from './restoreRollback';
 import { Vault, secureVault } from './vault';
@@ -17,12 +18,14 @@ export interface EraseDeps {
   store?: ErasableStore;
   vault?: Vault;
   fetchFn?: FetchFunction;
+  clearCache?: () => boolean;
   now?: number;
 }
 
 /**
  * Removes what "Delete all my data" has to remove besides the main document: undo snapshots and
- * their keys, Drive sign-in, the auto-backup passphrase and status, and leftover receipt files.
+ * their keys, Drive sign-in, the auto-backup passphrase and status, leftover receipt files, and
+ * the copies that exports and shared receipts left in the cache.
  * Backups already in the person's Google Drive are theirs and stay there.
  */
 export async function eraseDeviceData(deps: EraseDeps = {}): Promise<void> {
@@ -63,6 +66,12 @@ export async function eraseDeviceData(deps: EraseDeps = {}): Promise<void> {
 
   // Every file is unreferenced now, so none needs the usual hour of grace.
   await store.cleanupOrphanBlobs?.((deps.now ?? Date.now()) + 2 * 60 * 60 * 1000);
+
+  try {
+    if (!(deps.clearCache ?? clearCachedFiles)()) failed.push('exported files');
+  } catch {
+    failed.push('exported files');
+  }
 
   if (failed.length) throw new Error(`Some data could not be erased: ${failed.join(', ')}. Try again.`);
 }
