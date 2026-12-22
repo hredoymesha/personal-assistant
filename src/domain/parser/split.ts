@@ -5,6 +5,7 @@ import {
 } from './lexicon';
 import { plainTaka } from './amount';
 import { WORD, numbersFromWords } from './numberWords';
+import { tidyWords } from './tidyWords';
 import { DATE_QUESTION, parseCommand, readCommand, spentToday, type CommandDraft, type CommandKind, type ParseResult } from './parse';
 
 export type SplitResult = { ok: true; drafts: CommandDraft[] } | Extract<ParseResult, { ok: false }>;
@@ -64,7 +65,7 @@ export function parseCommands(input: string, today: string, customCurrencies: re
 }
 
 function split(input: string, today: string, customCurrencies: readonly string[], chosen?: 'expense'): CommandDraft[] | null {
-  const text = plainTaka(normalizeDigits(input.normalize('NFC')));
+  const text = tidyWords(plainTaka(normalizeDigits(input.normalize('NFC'))));
   const read = (s: string, kind: CommandKind, date: string | null = null) => {
     const r = readCommand(s, today, customCurrencies, { kind, date });
     return r.ok ? r.draft : null;

@@ -139,14 +139,14 @@ export const SPAN_WORDS = ['from', 'between', 'until', 'till', 'ends', 'closes',
 export const REPEAT_WORDS = ['every', 'daily', 'protidin', 'প্রতিদিন', 'রোজ'];
 
 export const DATE_WORDS = {
-  today: ['today', 'tonight', 'this morning', 'this afternoon', 'this evening', 'aj', 'aaj', 'ajke', 'aajke', 'আজ', 'আজকে', 'আজকের'],
-  yesterday: ['yesterday', 'last night', 'gotokal', 'gotkal', 'gato kal', 'গতকাল', 'গত কাল'],
+  today: ['today', 'tonight', 'this morning', 'this afternoon', 'this evening', 'aj', 'aaj', 'ajke', 'aajke', 'ajka', 'আজ', 'আজকে', 'আজকের', 'আজকা', 'আইজ', 'আইজকা'],
+  yesterday: ['yesterday', 'last night', 'last nite', 'gotokal', 'gotkal', 'gato kal', 'gotorate', 'goto rate', 'gato rate', 'গতকাল', 'গত কাল', 'গতরাতে', 'গত রাতে', 'গতরাত', 'গত রাত', 'গতরাতের', 'গত রাতের'],
   tomorrow: ['tomorrow', 'tmrw', 'agamikal', 'agami kal', 'agamikaal', 'আগামীকাল', 'আগামী কাল', 'আগামিকাল'],
   dayAfterTomorrow: ['day after tomorrow', 'agami porshu', 'আগামী পরশু'],
   dayBeforeYesterday: ['day before yesterday', 'gato porshu', 'goto porshu', 'গত পরশু', 'গতপরশু'],
   /** "কাল" means BOTH yesterday and tomorrow in Bangla; "পরশু" is day-after-tomorrow or day-before-yesterday. */
-  bareKal: ['kal', 'kaal', 'kalke', 'কাল', 'কালকে'],
-  porshu: ['porshu', 'parshu', 'পরশু'],
+  bareKal: ['kal', 'kaal', 'kalke', 'kalker', 'kail', 'kailka', 'কাল', 'কালকে', 'কালকের', 'কালকা', 'কাইল', 'কাইলকা', 'কাইলকে'],
+  porshu: ['porshu', 'parshu', 'porshudin', 'porshu din', 'পরশু', 'পরশুদিন', 'পরশু দিন', 'পরশুর'],
 };
 
 /** Index = JS getDay() (0 = Sunday). */

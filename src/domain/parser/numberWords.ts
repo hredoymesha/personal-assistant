@@ -60,11 +60,11 @@ const LABEL_NEXT = new RegExp(`^\\s*(?:(?:${CURRENCY})\\s|[৳$])\\s*\\d+(?!\\d*
 const JOINED = [...JOIN_WORDS, ...ASIDE_WORDS].map(key);
 const JOINED_NEXT = new RegExp(`^[\\s,]*(?:${body(JOINED)})[\\s,]+(?:\\d|${WORD_OR_SCALE})`, 'iu');
 
-/** "thousand taka" means one thousand. */
+/** "thousand taka" means one thousand, "hundred thousand taka" one lakh. */
 const BARE_SCALE = body(['hundred', 'thousand', 'lakh', 'lac', 'crore', 'hajar', 'hazar', 'হাজার', 'লাখ', 'কোটি'].map(key));
 // The cheap test comes first: this runs on every command.
 const BARE_SCALE_RE = new RegExp(
-  `(?<![${L}])(?=(?:${BARE_SCALE})\\s*(?:(?:${CURRENCY})(?![${L}])|[৳$]))(?<!(?:[\\d০-৯]|(?<![${L}])(?:${WORD}|an?))\\s*)(${BARE_SCALE})`,
+  `(?<![${L}])(?<!(?<![${L}])(?:couple|few|several|some|many|কয়েক|koyek)\\s+(?:of\\s+)?)(?=(?:hundred\\s+)?(?:${BARE_SCALE})\\s*(?:(?:${CURRENCY})(?![${L}])|[৳$]))(?<!(?:[\\d০-৯]|(?<![${L}])(?:${WORD}|${BARE_SCALE}|an?))\\s*)(${BARE_SCALE})`,
   'giu',
 );
 
@@ -93,7 +93,7 @@ function readRun(run: string): string | null {
   const out: (number | string)[] = [];
   for (const m of run.matchAll(TOKEN_RE)) {
     const last = out[out.length - 1];
-    if (m[2]) { out.push(m[2]); continue; }
+    if (m[2]) { if (key(m[2]) !== last) out.push(key(m[2])); continue; } // "eight hundred hundred twenty"
     const word = key(m[1] ?? m[3]);
     const n = m[3] ? 1 : VALUE.get(word)!;
     if (typeof last !== 'number') out.push(n);
@@ -120,6 +120,7 @@ function wholeNumber(out: (number | string)[]): number | null {
     if (typeof x === 'number') { current += x; continue; }
     const scale = SCALE_VALUE.get(key(x)) ?? SCALE_VALUE.get(key(x).replace(CASE_END_RE, ''));
     if (!scale || !current) return null;
+    if (scale === 100 && current >= 100) return null;
     if (scale === 100) current *= 100;
     else { total += current * scale; current = 0; }
   }

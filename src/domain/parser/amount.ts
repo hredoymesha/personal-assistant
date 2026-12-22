@@ -142,7 +142,7 @@ const PAID_RE = word(EXPENSE_WORDS.filter((w) => w !== 'bought'), true), CATEGOR
 const VERB_RE = word([...EXPENSE_WORDS, ...FILLER_WORDS], true);
 
 type Role = 'measure' | 'count' | 'amount';
-const TAG_RE = new RegExp(TAG, 'gu');
+const TAG_RE = new RegExp(TAG, 'gu'), TAG_END_RE = new RegExp(`${TAG}$`, 'u');
 /** What voice typing leaves behind when it mishears "taka": "500 to go on lunch", "15 taco on tea". */
 const HEARD_TAKA_RE = new RegExp(`(?<=(?:${MARK}|\\d)\\s*)(?:tacos?|talker|talk|to go|take off)(?=\\s+(?:on|for)(?![${L}]))`, 'giu');
 
@@ -155,8 +155,9 @@ interface Spare { raw: string; text: string; role: Role; at: number }
  * What a number without a currency is doing in the sentence. "2 kg" and "room 12" are measures,
  * "2 shirts" is a count, and "bus 20 and ..." or "sorry 600" may be money.
  */
-function roleOf(value: number, prev: string, next: string): Role {
+function roleOf(value: number, prev: string, next: string, inWords: boolean): Role {
   if (UNIT_RE.test(next) || PLACE_RE.test(prev) || (value <= 31 && (MONTH_RE.test(next) || MONTH_RE.test(prev)))) return 'measure';
+  if (inWords && value >= 100) return 'amount'; // "one thousand something two hundred taka"
   if (!next || /^[,/–-]/.test(next) || next.startsWith(MARK) || /^\d/.test(next) || JOIN_RE.test(next) || ASIDE_RE.test(next) || ASIDE_RE.test(prev)) return 'amount';
   if (value > 12 && (PAID_RE.test(prev) || CATEGORY_RE.test(next))) return 'amount'; // "paid 500 rent, 20 taka bus"
   if (!prev || VERB_RE.test(prev) || (EDGE_STOPWORDS.has(prev.toLowerCase()) && !JOIN_RE.test(prev))) return 'count';
@@ -172,7 +173,7 @@ function spareNumbers(s: string): Spare[] {
     const prev = before.trimEnd().match(/[^\s,]+$|,$/)?.[0] ?? '';
     const next = after.match(/^(?:[,/–-]|[^\s,]+)/)?.[0] ?? '';
     const text = (m[1] ? '-' : '') + m[2].replace(/,/g, '');
-    return [{ raw: m[0].trim(), text, role: roleOf(toNumber(m[2]), prev, next), at: m.index }];
+    return [{ raw: m[0].trim(), text, role: roleOf(toNumber(m[2]), prev, next, TAG_END_RE.test(s.slice(0, m.index))), at: m.index }];
   });
 }
 

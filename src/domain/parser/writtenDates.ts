@@ -43,8 +43,9 @@ const AGO = '(?:ago|back|আগে|age|aage|agey)', LATER = '(?:later|পরে|
 const DAYS_AGO_RE = re(`(?<![${L}.,])${COUNT}\\s*(?:nights?|${DAYS})\\s+(?:${AGO}(?![${L}])|before(?=\\s*(?:$|,|\\d)))`);
 const ROUGHLY_RE = [
   re(`(?<![${L}.,])(?:(?:\\d{1,3}|${WORD}|an?|few|couple\\s+of|some|কয়েক|কিছু|koyek|kichu)\\s*${LONGER}|(?:few|couple\\s+of|some|কয়েক|কিছু|koyek|kichu)\\s*${DAYS})\\s+${AGO}(?![${L}])`),
+  re(`(?<![${L}])(?:the\\s+other\\s+day|(?:the\\s+)?previous\\s+day|(?:the\\s+)?day\\s+before(?!\\s+yesterday)|last\\s+weekend|সেদিন|আগের\\s+দিন|তরশু(?:\\s?দিন)?|sedin|ager\\s+din|torshu)(?![${L}])`),
   // "last month rent" is paid today for last month.
-  re(`(?<![${L}])(?:(?:last|past|previous)\\s+(?:week|month|year)|(?:goto|gato|গত)\\s+(?:soptahe?o?|shoptahe?o?|mash?e?|bochore?|সপ্তাহে?|মাসে?|বছরে?))(?![${L}]|'|\\s+(?:${'er rent bill bills fee fees salary vara bhara beton ভাড়া বিল বেতন ফি'.split(' ').join('|')})(?![${L}]))`),
+  re(`(?<![${L}])(?:(?:last|past|previous)\\s+(?:week|month|year)|(?:goto|gato|গত|গেল)\\s+(?:soptahe?o?|shoptahe?o?|mash?e?|bochore?|সপ্তাহে?|মাসে?|বছরে?))(?![${L}]|'|\\s+(?:${'er rent bill bills fee fees salary vara bhara beton ভাড়া বিল বেতন ফি'.split(' ').join('|')})(?![${L}]))`),
 ];
 const IN_WEEKS_RE = re(`(?<![${L}])(?:in|after)\\s+${COUNT}\\s+(days?|weeks?)(?![${L}])|(?<![${L}.,])${COUNT}\\s*(${DAYS}|${WEEKS})\\s+${LATER}(?![${L}])`);
 const FRACTIONS = new Set(['1/2', '1/3', '2/3', '1/4', '3/4', '24/7']);

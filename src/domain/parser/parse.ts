@@ -10,7 +10,8 @@ import {
 import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
 import { takeDelay, takePriority, takeRepeat } from './taskWords';
-import { takeWrittenDates } from './writtenDates';
+import { tidyWords } from './tidyWords';
+import { takeWrittenDates, type WrittenDates } from './writtenDates';
 
 export type CommandKind = 'expense' | 'task' | 'reminder';
 export type DraftField = 'kind' | 'title' | 'amount' | 'currency' | 'date' | 'time' | 'category';
@@ -67,7 +68,7 @@ const WORD_TIME_RE = new RegExp(
 const HALF_DASH_RE = new RegExp(`(${HALF_WORDS.flatMap(([, ws]) => ws).join('|')})-(?=\\d)`.normalize('NFC'), 'giu');
 
 function normalizeInput(s: string): string {
-  return plainTaka(normalizeDigits(s.normalize('NFC')))
+  return tidyWords(plainTaka(normalizeDigits(s.normalize('NFC'))))
     .replace(/(?<=\p{L})’(?=\p{L})/gu, "'") // don’t
     .replace(/[।!?;"“”‘’()]/g, ' ')
     // ".5" typed on a phone keypad means 0.5; "10.30" and "Rs.5" are left alone.
@@ -225,13 +226,24 @@ const IN_DAYS_RE = new RegExp(`(?:(?<![${L}])in\\s+(\\d{1,3})\\s+days?(?![${L}])
 const DAY_AFTER_TOMORROW_RE = rx(DATE_WORDS.dayAfterTomorrow), DAY_BEFORE_YESTERDAY_RE = rx(DATE_WORDS.dayBeforeYesterday), YESTERDAY_RE = rx(DATE_WORDS.yesterday), TOMORROW_RE = rx(DATE_WORDS.tomorrow), TODAY_RE = rx(DATE_WORDS.today);
 const PORSHU_RE = rx(DATE_WORDS.porshu), BARE_KAL_RE = rx(DATE_WORDS.bareKal);
 const weekdays = (before: string) => WEEKDAYS.map((names) => new RegExp(`(?:(?<![${L}])(${before}on|next|this|coming)\\s+)?${alt(names, true)}[${L}]*`, 'iu'));
-const WEEKDAY_RES = weekdays(''), PAST_WEEKDAY_RES = weekdays('last|goto|গত|');
+const WEEKDAY_RES = weekdays(''), PAST_WEEKDAY_RES = weekdays('last|goto|গত|গেল|');
 
 interface DateOut { date: string | null; bareKal: boolean; question?: string; assumption?: string }
 
-function extractDate(st: Scan, today: string, kind: CommandKind | null): DateOut {
+/** "the 28th" with nothing that says if it is behind or ahead. */
+function nearestWritten(st: Scan, today: string): WrittenDates {
+  const behind: Scan = { rest: st.rest }, ahead: Scan = { rest: st.rest };
+  const past = takeWrittenDates(behind, today, true), next = takeWrittenDates(ahead, today, false);
+  const far = (d: string) => Math.abs(Date.parse(d) - Date.parse(today));
+  const useNext = next.dates.length === 1 && (past.dates.length !== 1 || far(next.dates[0]) < far(past.dates[0]));
+  st.rest = (useNext ? ahead : behind).rest;
+  return useNext ? next : past;
+}
+
+/** `priced`: no kind was named, but there is a price, so a day can be behind or ahead. */
+function extractDate(st: Scan, today: string, kind: CommandKind | null, priced: boolean): DateOut {
   const isExpense = kind === 'expense';
-  const written = takeWrittenDates(st, today, isExpense || kind === null);
+  const written = kind || priced ? takeWrittenDates(st, today, isExpense || priced) : nearestWritten(st, today);
   const dates = new Set(written.dates), { notes } = written;
   let bareKal = false, { unclear } = written;
   const add = (d: string) => dates.add(d);
@@ -248,8 +260,9 @@ function extractDate(st: Scan, today: string, kind: CommandKind | null): DateOut
   const [y, mo, d] = today.split('-').map(Number);
   const todayWd = new Date(y, mo - 1, d).getDay();
   WEEKDAYS.forEach((names, wd) => {
-    const m = take(st, (isExpense ? PAST_WEEKDAY_RES : WEEKDAY_RES)[wd]);
-    if (m && isExpense && !/^(next|coming)/i.test(m[0])) {
+    const m = take(st, (isExpense || priced ? PAST_WEEKDAY_RES : WEEKDAY_RES)[wd]);
+    if (m && priced && !/^(next|coming|last|goto|গত|গেল)/i.test(m[0])) unclear = `"${names[0]}" can be the last one or the next one - pick the date.`;
+    else if (m && (isExpense || priced) && !/^(next|coming)/i.test(m[0])) {
       const ago = (todayWd - wd + 7) % 7;
       if (!ago) { unclear = `"${names[0]}" can mean today or a week ago - pick the date.`; return; }
       add(addDays(today, -ago));
@@ -268,6 +281,35 @@ function extractDate(st: Scan, today: string, kind: CommandKind | null): DateOut
   if (dates.size + (bareKal ? 1 : 0) > 1) return { date: null, bareKal: false, question: 'More than one date was mentioned. Pick one.' };
   if (dates.size === 1) return { date: [...dates][0], bareKal: false, assumption: notes[0] };
   return { date: null, bareKal };
+}
+
+/** "tomorrow at 9 am, no wait, make it the day after" */
+const CHANGE_RE = new RegExp(`(?:${alt(TAKE_BACK_WORDS)}[\\s,]*)+(?:(?:make|change|move)\\s+(?:it|that)\\s+(?:to\\s+)?)?(?:for\\s+)?the\\s+(?:next\\s+)?day\\s+(after|before)\\s*$|(?<![${L}])(?:make|change|move)\\s+(?:it|that)\\s+(?:to\\s+)?the\\s+day\\s+(after|before)\\s*$`, 'iu');
+
+function takeChange(st: Scan): 'after' | 'before' | null {
+  const m = take(st, CHANGE_RE);
+  return m ? ((m[1] ?? m[2]).toLowerCase() as 'after' | 'before') : null;
+}
+
+const NEW_TIME_RE = new RegExp(`(?:${alt(TAKE_BACK_WORDS)}[\\s,]*)+(?:make|change|move|set)\\s+(?:it|that)\\s+(?:(?:to|for|at)\\s+)?(\\d{1,2}(?:[:.][0-5]\\d)?(?:\\s*[ap]m)?)\\s*$`, 'iu');
+
+/** "at 5 pm, no, make it 6 pm": the time said last counts. */
+function takeNewTime(st: Scan): ReturnType<typeof extractTime> | null {
+  const said = st.rest, m = take(st, NEW_TIME_RE);
+  if (!m) return null;
+  const before = extractTime({ rest: st.rest }, 'reminder');
+  if (/^\d+$/.test(m[1]) && !before.time && !before.question) { // "call 2 people, no, make it 3"
+    st.rest = said;
+    return null;
+  }
+  return extractTime({ rest: `at ${m[1]}` }, 'reminder');
+}
+
+function applyChange(d: DateOut, change: 'after' | 'before', today: string): void {
+  const step = change === 'after' ? 1 : -1;
+  const clear = d.date === addDays(today, step); // the day after tomorrow, the day before yesterday
+  d.question = clear ? undefined : d.question ?? `Which day is "the day ${change}"? Pick the date.`;
+  d.date = clear ? addDays(today, 2 * step) : null;
 }
 
 // ---------- title / category ----------
@@ -362,8 +404,12 @@ export function readCommand(input: string, today: string, customCurrencies: read
   const planned = kind === 'task' || kind === 'reminder';
   const repeat = planned ? takeRepeat(st) : 'none', recurrence = repeat ?? 'none';
   let inMinutes = planned ? takeDelay(st) : null;
+  const change = takeChange(st), changed = planned && !change ? takeNewTime(st) : null;
   const timeOut = extractTime(st, kind);
-  const dateOut: DateOut = repeat ? extractDate(st, today, kind) : { date: null, bareKal: false };
+  if (changed) Object.assign(timeOut, { time: null, question: undefined, choices: [] }, changed);
+  const unnamed = kind === null && !isRem && !isTask ? priceIn(text, today, customCurrencies) : null;
+  const dateOut: DateOut = repeat ? extractDate(st, today, kind, !!unnamed && (!!unnamed.amountText || unnamed.choices.length > 0)) : { date: null, bareKal: false };
+  if (change) applyChange(dateOut, change, today);
   if (priced && dateOut.date && dateOut.date > today) { // a price for a later day is a bill to pay, or a plan
     priced = false;
     kind = null;

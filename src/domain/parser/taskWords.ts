@@ -1,5 +1,5 @@
 import type { Priority, Recurrence } from '../types';
-import { DATE_WORDS, ENGLISH_PERIOD_WORDS, HALF_WORDS, LETTER, PERIOD_WORDS, WEEKDAYS, alt } from './lexicon';
+import { DATE_WORDS, ENGLISH_PERIOD_WORDS, HALF_WORDS, LETTER, PERIOD_WORDS, TAKE_BACK_WORDS, WEEKDAYS, alt } from './lexicon';
 import { VALUE, WORD } from './numberWords';
 import type { Scan } from './scan';
 
@@ -47,8 +47,13 @@ const BEFORE_RE = re(`${START}(?:in|after)\\s+${DELAY}${END}(?!\\s+of${END})`);
 /** "৩০ মিনিট পর পর" repeats, so it is not read. */
 const AFTER_RE = re(`(?<![${L}.,])(?<!${EVERY}\\s+)${DELAY}\\s+(?:later|from\\s+now|পরে|পর|pore|por)${END}(?!\\s*(?:পর|por)${END})`);
 
+/** "in 2 hours, no, make it 3 hours" */
+const CHANGED_DELAY_RE = re(`[\\s,]+(?:${alt(TAKE_BACK_WORDS)}[\\s,]*)+(?:make|change)\\s+(?:it|that)\\s+(?:(?:to|for|in|after)\\s+)?(?=${DELAY}\\s*$)`);
+
 /** Minutes from now, or null. The clock is not known here: `fillDay` turns them into a date and a time. */
 export function takeDelay(st: Scan): number | null {
+  const changed = st.rest.match(CHANGED_DELAY_RE), first = { rest: st.rest.slice(0, changed?.index) };
+  if (changed && takeDelay(first) !== null) st.rest = `${first.rest} in ${st.rest.slice(changed.index! + changed[0].length)}`;
   const m = st.rest.match(BEFORE_RE) ?? st.rest.match(AFTER_RE);
   if (!m || m.index === undefined) return null;
   const [said, half, count, extra, hourAndHalf, andHalfHours, minutes] = m;
