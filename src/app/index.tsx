@@ -15,6 +15,8 @@ import { EmergencySOSButton, EmergencySOSRow } from '../ui/EmergencySOS';
 import { InAppReminders } from '../ui/Reminders';
 import { MIN_TOUCH, space, type as typography, useTheme } from '../ui/theme';
 
+const OVERDUE_SHOWN = 5;
+
 function MetricBar({ label, value, max, color, valueLabel }: {
   label: string;
   value: number;
@@ -81,7 +83,10 @@ export default function Home() {
   const { width } = useWindowDimensions();
   const wide = width >= 640;
 
-  const due = useMemo(() => tasksDueOn(data.tasks, today), [data.tasks, today]);
+  const { dueToday, overdue } = useMemo(() => {
+    const due = tasksDueOn(data.tasks, today);
+    return { dueToday: due.filter((t) => !isOverdueTask(t, today)), overdue: due.filter((t) => isOverdueTask(t, today)).reverse() };
+  }, [data.tasks, today]);
   const upcoming = useMemo(() => upcomingTasks(data.tasks, today), [data.tasks, today]);
   // Same expenses as Money's "This month", so both screens show one total.
   const monthExpenses = useMemo(
@@ -130,8 +135,8 @@ export default function Home() {
   const taskSummary = useMemo(() => ({
     open: data.tasks.filter((task) => !task.done && !task.deletedAt).length,
     done: data.tasks.filter((task) => task.done && !task.deletedAt).length,
-    overdue: data.tasks.filter((task) => isOverdueTask(task, today)).length,
-  }), [data.tasks, today]);
+    overdue: overdue.length,
+  }), [data.tasks, overdue]);
   const openDebts = useMemo(() => data.debts.filter((debt) => debt.paidMinor < debt.amountMinor).length, [data.debts]);
   const incomeByCurrency = useMemo(() => {
     const totals = new Map<string, number[]>();
@@ -175,12 +180,19 @@ export default function Home() {
 
       <View style={wide ? { flexDirection: 'row', gap: 12 } : undefined}>
         <Card style={wide ? { flex: 1 } : undefined}>
-          <CardHead title={due.length ? `Today (${due.length})` : 'Today'} action="Open Tasks" onPress={() => router.push('/tasks')} />
-          {due.length ? due.map((t) => (
-            <Text key={t.id} style={[typography.body, { color: c.text, paddingVertical: 4 }]}>
-              {isOverdueTask(t, today) ? '⚠ Overdue · ' : ''}{t.title}{t.dueTime ? ` · ${t.dueTime}` : ''}
-            </Text>
+          <CardHead title={dueToday.length ? `Today (${dueToday.length})` : 'Today'} action="Open Tasks" onPress={() => router.push('/tasks')} />
+          {dueToday.length ? dueToday.map((t) => (
+            <Text key={t.id} style={[typography.body, { color: c.text, paddingVertical: 4 }]}>{t.title}{t.dueTime ? ` · ${t.dueTime}` : ''}</Text>
           )) : <Text style={[typography.body, { color: c.sub }]}>No tasks due today.</Text>}
+          {overdue.length ? (
+            <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 10, paddingTop: 10 }}>
+              <Text style={[typography.caption, { color: c.danger, fontWeight: '700' }]}>⚠ Overdue ({overdue.length})</Text>
+              {overdue.slice(0, OVERDUE_SHOWN).map((t) => (
+                <Text key={t.id} style={[typography.body, { color: c.text, paddingVertical: 4 }]}>{t.title} · {t.dueDate}</Text>
+              ))}
+              {overdue.length > OVERDUE_SHOWN ? <OpenLink label={`${overdue.length - OVERDUE_SHOWN} more in Tasks`} onPress={() => router.push('/tasks')} /> : null}
+            </View>
+          ) : null}
           <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 10, paddingTop: 10 }}>
             <Text style={[typography.caption, { color: c.sub, fontWeight: '700' }]}>Next 7 days</Text>
             {upcoming.length ? upcoming.map((t) => (

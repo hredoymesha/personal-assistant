@@ -58,8 +58,8 @@ describe('Sample tasks are never overdue', () => {
     const indexSource = readFileSync(join(process.cwd(), 'src/app/index.tsx'), 'utf8');
     const tasksSource = readFileSync(join(process.cwd(), 'src/app/tasks.tsx'), 'utf8');
 
-    // index.tsx must use isOverdueTask for label
-    expect(indexSource).toMatch(/isOverdueTask\(t,\s*today\)\s*\?\s*['"]⚠ Overdue · ['"]\s*:\s*['"]['"]/);
+    // index.tsx must use isOverdueTask for the Overdue list
+    expect(indexSource).toMatch(/overdue:\s*due\.filter\(\(t\)\s*=>\s*isOverdueTask\(t,\s*today\)\)/);
 
     // tasks.tsx must use isOverdueTask for danger color styling
     expect(tasksSource).toMatch(/color:\s*isOverdueTask\(t,\s*today\)\s*\?\s*c\.danger\s*:\s*c\.sub/);

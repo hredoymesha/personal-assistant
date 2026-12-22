@@ -19,15 +19,17 @@ export function isOverdueTask(task: Task, today: string): boolean {
   return !task.done && !task.sample && !task.deletedAt && task.dueDate !== null && task.dueDate < today;
 }
 
+const byDueTime = (a: Task, b: Task) => (a.dueDate! + (a.dueTime ?? '')).localeCompare(b.dueDate! + (b.dueTime ?? ''));
+
 export function tasksDueOn(tasks: Task[], today: string): Task[] {
-  return activeTasks(tasks).filter((t) => !t.done && t.dueDate !== null && t.dueDate <= today);
+  return activeTasks(tasks).filter((t) => !t.done && t.dueDate !== null && t.dueDate <= today).sort(byDueTime);
 }
 
 export function upcomingTasks(tasks: Task[], today: string, days = 7): Task[] {
   const end = addDays(today, days);
   return activeTasks(tasks)
     .filter((t) => !t.done && t.dueDate !== null && t.dueDate > today && t.dueDate <= end)
-    .sort((a, b) => (a.dueDate! + (a.dueTime ?? '')).localeCompare(b.dueDate! + (b.dueTime ?? '')));
+    .sort(byDueTime);
 }
 
 // newId() puts Date.now() in base 36 (8 characters) right after the prefix. Sample and older ids give ''.
