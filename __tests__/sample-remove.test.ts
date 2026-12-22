@@ -78,8 +78,10 @@ describe('removing sample data', () => {
       d.cycleBillOverrides = keepMonthAmounts({ ...d, cycleBills: d.cycleBills }, bill, '2026-12');
       d.cycleBills = d.cycleBills!.map((b) => (b.id === id ? { ...b, expectedAmountMinor: b.expectedAmountMinor + 1000 } : b));
     }
-    expect(d.cycleBillOverrides!.length).toBeGreaterThan(0);
-    expect(new Set(d.cycleBillOverrides!.map((o) => o.billId))).toEqual(new Set(['sample_cbill1', 'sample_cbill4']));
+    // The sample already keeps last month's electricity price, so only streaming gets new records.
+    const made = d.cycleBillOverrides!.filter((o) => !o.id.startsWith('sample_'));
+    expect(new Set(made.map((o) => o.billId))).toEqual(new Set(['sample_cbill4']));
+    expect(d.cycleBillOverrides!.some((o) => o.billId === 'sample_cbill1')).toBe(true);
     expect(d.cycleBillOverrides!.every((o) => o.sample)).toBe(true);
     const { data } = removed(d);
     expect(data.cycleBillOverrides!.length).toBeGreaterThan(0);
@@ -168,7 +170,7 @@ describe('removing sample data', () => {
     d = { ...d, ...moveCycleBillToTrash(d, 'sample_cbill1', false) };
     d.trash.push(createTrashRecord('expense', d.expenses[0], d.expenses[0].id, 'x'));
     d.expenses = d.expenses.slice(1);
-    expect(d.trash).toHaveLength(2);
+    expect(d.trash).toHaveLength(4);
     expect(removed(d).data.trash).toEqual([]);
   });
 

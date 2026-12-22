@@ -34,6 +34,7 @@ describe('Reminders', () => {
   it('skips done, deleted and overdue tasks', () => {
     const d = data();
     d.tasks.find((t) => t.id === 'sample_t2')!.deletedAt = '2026-11-25T00:00:00Z';
+    d.tasks.find((t) => t.id === 'sample_t4')!.dueDate = '2026-11-25';
     const keys = allReminders(d, today).map((r) => r.key);
     expect(keys).toContain(`task:sample_t1:${today}`);
     expect(keys.some((k) => k.startsWith('task:sample_t2'))).toBe(false);

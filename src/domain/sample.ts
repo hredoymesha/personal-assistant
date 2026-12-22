@@ -1,8 +1,10 @@
 import { base64Decode } from '../crypto/bytes';
 import { readCycleBillTrashPayload } from './cycleBillTrash';
-import { addDays } from './dates';
+import { addDays, dayOf, withDay } from './dates';
+import { allocateByMeals } from './mess';
 import { SAMPLE_RECEIPT_JPEGS } from './sampleReceipts';
-import type { AppData, DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, MessExpense, MessGroup, MessMeal, MessMember, ReceiptAttachment, SyncedContact, TrashRecord, Wallet, WalletEntry, WalletTransfer } from './types';
+import { createTrashRecord } from './trash';
+import type { AppData, CycleBill, CycleBillOverride, CycleIncome, CyclePayment, DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, Expense, MessExpense, MessGroup, MessMeal, MessMember, ReceiptAttachment, SyncedContact, Task, TrashRecord, Wallet, WalletEntry, WalletTransfer } from './types';
 import { emptyData } from './types';
 
 /** Clearly-labelled demo data (every record has sample: true). Not the user's real data. */
@@ -14,14 +16,24 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
   const previousMonthKey = month === 1
     ? `${year - 1}-12`
     : `${year}-${String(month - 1).padStart(2, '0')}`;
+  const lastMonthDay = (day: number) => `${previousMonthKey}-${String(day).padStart(2, '0')}`;
+  // Spending is dated on or before the load day and anything due on or after it; near the
+  // month's end bills share its last day.
+  const later = (days: number) => withDay(today, dayOf(today) + days);
   const base = { notes: '', dueTime: null, recurrence: 'none' as const, deletedAt: null, originalText: null, sample: true, createdAt: today };
   d.tasks = [
     { ...base, id: 'sample_t1', title: 'Sample: Pay electricity bill', dueDate: today, priority: 'high', category: 'Home', done: false },
     { ...base, id: 'sample_t2', title: 'Sample: Call family', dueDate: addDays(today, 2), priority: 'medium', category: 'Personal', done: false },
-    { ...base, id: 'sample_t3', title: 'Sample: Weekly review', dueDate: addDays(today, 5), priority: 'low', category: 'Personal', done: false, recurrence: 'weekly' },
-    { ...base, id: 'sample_t4', title: 'Sample: Submit project update', dueDate: addDays(today, -1), priority: 'high', category: 'Work', done: false },
+    { ...base, id: 'sample_t3', title: 'Sample: Weekly review', dueDate: addDays(today, 5), priority: 'low', category: 'Work', done: false, recurrence: 'weekly' },
+    { ...base, id: 'sample_t4', title: 'Sample: Submit project update', dueDate: addDays(today, 1), dueTime: '17:00', priority: 'high', category: 'Work', done: false },
     { ...base, id: 'sample_t5', title: 'Sample: Buy medicine', dueDate: addDays(today, 1), priority: 'medium', category: 'Health', done: true },
     { ...base, id: 'sample_t6', title: 'Sample: Plan weekend meal', dueDate: addDays(today, 3), priority: 'low', category: 'Home', done: false },
+    { ...base, id: 'sample_t7', title: 'Sample: Doctor appointment', notes: 'Sample: take the last test report', dueDate: addDays(today, 2), dueTime: '10:30', priority: 'high', category: 'Health', done: false },
+    { ...base, id: 'sample_t8', title: 'Sample: Morning walk', dueDate: today, priority: 'low', category: 'Personal', done: false, recurrence: 'daily' },
+    { ...base, id: 'sample_t9', title: 'Sample: Pay internet bill', dueDate: addDays(today, 4), priority: 'medium', category: 'Home', done: false, recurrence: 'monthly', repeatDay: dayOf(addDays(today, 4)) },
+    { ...base, id: 'sample_t10', title: 'Sample: Revise chapter 5', notes: 'Sample: exam next week', dueDate: addDays(today, 3), priority: 'medium', category: 'Study', done: false },
+    { ...base, id: 'sample_t11', title: 'Sample: Read a book', dueDate: null, priority: 'low', category: 'Other', done: false },
+    { ...base, id: 'sample_t12', title: 'Sample: Renew passport', dueDate: addDays(today, 7), priority: 'medium', category: 'Other', done: false, originalText: 'Sample: remind me to renew passport next week' },
   ];
   d.expenses = [
     { id: 'sample_e1', amountMinor: 25000, currency, category: 'Food', note: 'Sample: groceries', date: today, walletId: null, originalText: null, sample: true },
@@ -30,176 +42,78 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
     { id: 'sample_e4', amountMinor: 18000, currency, category: 'Food', note: 'Sample: lunch with team', date: addDays(today, -3), walletId: null, originalText: null, sample: true },
     { id: 'sample_e5', amountMinor: 45000, currency, category: 'Shopping', note: 'Sample: household items', date: addDays(today, -4), walletId: null, originalText: null, sample: true },
     { id: 'sample_e6', amountMinor: 6000, currency, category: 'Transport', note: 'Sample: bus fare', date: addDays(today, -5), walletId: null, originalText: null, sample: true },
+    { id: 'sample_e7', amountMinor: 9000, currency, category: 'Health', note: 'Sample: medicine', date: addDays(today, -1), walletId: 'sample_wallet_cash', originalText: null, sample: true },
+    { id: 'sample_e8', amountMinor: 35000, currency, category: 'Education', note: 'Sample: textbook', date: addDays(today, -6), walletId: 'sample_wallet_card', originalText: null, sample: true },
+    { id: 'sample_e9', amountMinor: 50000, currency, category: 'Family', note: 'Sample: gift for mother', date: addDays(today, -2), walletId: 'sample_wallet_mobile', originalText: null, sample: true },
+    { id: 'sample_e10', amountMinor: 30000, currency, category: 'Other', note: 'Sample: phone repair', date: addDays(today, -3), walletId: null, originalText: 'Sample: spent 300 on phone repair', sample: true },
   ];
   d.goals = [
     { id: 'sample_g1', name: 'Sample: Emergency fund', targetMinor: 10000000, savedMinor: 2500000, currency, sample: true },
     { id: 'sample_g2', name: 'Sample: New phone', targetMinor: 4500000, savedMinor: 2700000, currency, sample: true },
     { id: 'sample_g3', name: 'Sample: Course fee', targetMinor: 1800000, savedMinor: 600000, currency, sample: true },
+    { id: 'sample_g4', name: 'Sample: Eid shopping', targetMinor: 1500000, savedMinor: 1500000, currency, sample: true },
   ];
   d.debts = [
     { id: 'sample_d1', person: 'Sample: Friend', direction: 'owed_to_me', amountMinor: 500000, paidMinor: 100000, currency, dueDate: null, createdAt: `${today}T00:00:00.000Z`, sample: true },
     { id: 'sample_d2', person: 'Sample: Karim', direction: 'i_owe', amountMinor: 82000, paidMinor: 0, currency, dueDate: null, createdAt: `${today}T00:00:00.000Z`, sample: true },
     { id: 'sample_d3', person: 'Sample: Nadia', direction: 'owed_to_me', amountMinor: 150000, paidMinor: 75000, currency, dueDate: addDays(today, 7), createdAt: `${today}T01:00:00.000Z`, sample: true },
     { id: 'sample_d4', person: 'Sample: Office advance', direction: 'i_owe', amountMinor: 120000, paidMinor: 30000, currency, dueDate: addDays(today, 10), createdAt: `${today}T02:00:00.000Z`, sample: true },
+    { id: 'sample_d5', person: 'Sample: Rafi', direction: 'owed_to_me', amountMinor: 200000, paidMinor: 200000, currency, dueDate: null, createdAt: `${today}T03:00:00.000Z`, sample: true },
   ];
   d.cycleGroups = [
     { id: 'sample_cgrp1', userId: 'default_user', name: 'Sample: Utilities', sortOrder: 0, sample: true, createdAt: today },
     { id: 'sample_cgrp2', userId: 'default_user', name: 'Sample: Home', sortOrder: 1, sample: true, createdAt: today },
     { id: 'sample_cgrp3', userId: 'default_user', name: 'Sample: Services', sortOrder: 2, sample: true, createdAt: today },
   ];
+  const bill = (id: string, name: string, groupId: string, amountMinor: number, dueDay: string, payee: string, rest: Partial<CycleBill> = {}): CycleBill => ({
+    id, userId: 'default_user', name, groupId, expectedAmountMinor: amountMinor, currency, dueDay: dayOf(dueDay), payee,
+    isVariable: false, isPaused: false, autopay: false, completedInstallments: 0, paidBy: 'self', sample: true, createdAt: lastMonthDay(1), ...rest,
+  });
   d.cycleBills = [
-    {
-      id: 'sample_cbill1',
-      userId: 'default_user',
-      name: 'Sample: Electricity Bill',
-      groupId: 'sample_cgrp1',
-      expectedAmountMinor: 150000, // ৳1,500
-      currency,
-      dueDay: 10,
-      payee: 'Sample: Power Grid',
-      isVariable: false,
-      isPaused: false,
-      autopay: false,
-      completedInstallments: 0,
-      paidBy: 'self',
-      sample: true,
-      createdAt: today,
-    },
-    {
-      id: 'sample_cbill2',
-      userId: 'default_user',
-      name: 'Sample: Internet Fiber',
-      groupId: 'sample_cgrp1',
-      expectedAmountMinor: 82000, // ৳820
-      currency,
-      dueDay: 15,
-      payee: 'Sample: Fiber ISP',
-      isVariable: false,
-      isPaused: false,
-      autopay: false,
-      completedInstallments: 0,
-      paidBy: 'person',
-      payerName: 'Sample: Karim',
-      linkedDebtId: 'sample_d2',
-      repayStatus: 'unpaid',
-      sample: true,
-      createdAt: today,
-    },
-    {
-      id: 'sample_cbill3',
-      userId: 'default_user',
-      name: 'Sample: Apartment rent',
-      groupId: 'sample_cgrp2',
-      expectedAmountMinor: 1200000,
-      currency,
-      dueDay: 3,
-      payee: 'Sample: Landlord',
-      isVariable: false,
-      isPaused: false,
-      autopay: false,
-      completedInstallments: 0,
-      paidBy: 'self',
-      sample: true,
-      createdAt: today,
-    },
-    {
-      id: 'sample_cbill4',
-      userId: 'default_user',
-      name: 'Sample: Streaming service',
-      groupId: 'sample_cgrp3',
-      expectedAmountMinor: 65000,
-      currency,
-      dueDay: 22,
-      payee: 'Sample: Streaming',
-      isVariable: false,
-      isPaused: false,
-      autopay: true,
-      completedInstallments: 0,
-      paidBy: 'self',
-      sample: true,
-      createdAt: today,
-    },
+    bill('sample_cbill1', 'Sample: Electricity Bill', 'sample_cgrp1', 150000, later(2), 'Sample: Power Grid'),
+    bill('sample_cbill2', 'Sample: Internet Fiber', 'sample_cgrp1', 82000, later(4), 'Sample: Fiber ISP', {
+      paidBy: 'person', payerName: 'Sample: Karim', linkedDebtId: 'sample_d2', repayStatus: 'unpaid', createdAt: today,
+    }),
+    bill('sample_cbill3', 'Sample: Apartment rent', 'sample_cgrp2', 1200000, later(1), 'Sample: Landlord'),
+    bill('sample_cbill4', 'Sample: Streaming service', 'sample_cgrp3', 65000, later(6), 'Sample: Streaming', { autopay: true }),
+    bill('sample_cbill5', 'Sample: Cooking gas', 'sample_cgrp2', 80000, later(3), 'Sample: Gas company', { isVariable: true }),
+    bill('sample_cbill6', 'Sample: Laptop installment', 'sample_cgrp3', 250000, later(5), 'Sample: Electronics shop', { installmentCount: 6, completedInstallments: 1 }),
+    bill('sample_cbill7', 'Sample: Gym membership', 'sample_cgrp3', 150000, later(7), 'Sample: City Gym', { isPaused: true, pausedFrom: currentMonthKey }),
+    bill('sample_cbill8', 'Sample: Newspaper', 'sample_cgrp2', 30000, later(8), 'Sample: News agent', { skippedMonths: [currentMonthKey] }),
   ];
+  const payment = (id: string, billId: string, monthKey: string, amountMinor: number, paidAt: string): CyclePayment => ({
+    id, userId: 'default_user', billId, monthKey, amountMinor, currency, paidAt, sample: true, createdAt: paidAt,
+  });
+  // Last month every bill that ran was paid in full; the old electricity price and the gas reading are kept for it below.
+  const lastMonthPaid = `${lastMonthDay(5)}T10:00:00.000Z`;
   d.cyclePayments = [
-    {
-      id: 'sample_cpay1',
-      userId: 'default_user',
-      billId: 'sample_cbill1',
-      monthKey: currentMonthKey,
-      amountMinor: 50000, // ৳500 paid of ৳1,500 -> partial balance ৳1,000
-      currency,
-      paidAt: `${today}T10:00:00.000Z`,
-      sample: true,
-      createdAt: `${today}T10:00:00.000Z`,
-    },
-    {
-      id: 'sample_cpay2',
-      userId: 'default_user',
-      billId: 'sample_cbill3',
-      monthKey: currentMonthKey,
-      amountMinor: 1200000,
-      currency,
-      paidAt: `${today}T11:00:00.000Z`,
-      sample: true,
-      createdAt: `${today}T11:00:00.000Z`,
-    },
+    payment('sample_cpay1', 'sample_cbill1', currentMonthKey, 50000, `${today}T10:00:00.000Z`), // ৳500 of ৳1,600 this month
+    payment('sample_cpay2', 'sample_cbill3', currentMonthKey, 1200000, `${today}T11:00:00.000Z`),
+    payment('sample_cpay_last1', 'sample_cbill1', previousMonthKey, 140000, lastMonthPaid),
+    payment('sample_cpay_last3', 'sample_cbill3', previousMonthKey, 1200000, lastMonthPaid),
+    payment('sample_cpay_last4', 'sample_cbill4', previousMonthKey, 65000, lastMonthPaid),
+    payment('sample_cpay_last5', 'sample_cbill5', previousMonthKey, 72000, lastMonthPaid),
+    payment('sample_cpay_last6', 'sample_cbill6', previousMonthKey, 250000, lastMonthPaid),
+    payment('sample_cpay_last7', 'sample_cbill7', previousMonthKey, 150000, lastMonthPaid),
+    payment('sample_cpay_last8', 'sample_cbill8', previousMonthKey, 30000, lastMonthPaid),
   ];
+  const income = (id: string, source: string, amountMinor: number, monthKey: string, receivedAt: string): CycleIncome => ({
+    id, userId: 'default_user', source, amountMinor, currency, monthKey, receivedAt, isReceived: true, sample: true, createdAt: `${today}T08:00:00.000Z`,
+  });
   d.cycleIncomes = [
-    {
-      id: 'sample_cinc1',
-      userId: 'default_user',
-      source: 'Sample: Monthly Salary',
-      amountMinor: 500000, // ৳5,000
-      currency,
-      monthKey: currentMonthKey,
-      receivedAt: today as any,
-      isReceived: true,
-      sample: true,
-      createdAt: `${today}T08:00:00.000Z`,
-    },
-    {
-      id: 'sample_cinc2',
-      userId: 'default_user',
-      source: 'Sample: Freelance work',
-      amountMinor: 180000,
-      currency,
-      monthKey: currentMonthKey,
-      receivedAt: addDays(today, -4) as any,
-      isReceived: true,
-      sample: true,
-      createdAt: `${today}T09:00:00.000Z`,
-    },
+    income('sample_cinc1', 'Sample: Monthly Salary', 500000, currentMonthKey, today),
+    income('sample_cinc2', 'Sample: Freelance work', 180000, currentMonthKey, addDays(today, -Math.min(4, dayOf(today) - 1))),
+    income('sample_cinc_last1', 'Sample: Monthly Salary', 500000, previousMonthKey, lastMonthDay(1)),
   ];
-  d.cycleBillOverrides = [{
-    id: 'sample_coverride1',
-    billId: 'sample_cbill1',
-    userId: 'default_user',
-    monthKey: currentMonthKey,
-    expectedAmountMinor: 160000,
-    groupId: 'sample_cgrp1',
-    group: 'Sample: Utilities',
-    sample: true,
-    createdAt: `${today}T07:00:00.000Z`,
-  }];
-  d.cycleMonths = [{
-    id: 'sample_cmonth1',
-    userId: 'default_user',
-    monthKey: previousMonthKey,
-    isClosed: true,
-    closedAt: `${today}T06:00:00.000Z`,
-    notes: 'Sample: Previous month is locked to demonstrate read-only history.',
-    sample: true,
-  }];
-  d.cycleMonthLockEvents = [{
-    id: 'sample_clock1',
-    userId: 'default_user',
-    monthKey: previousMonthKey,
-    action: 'closed',
-    actor: 'local_owner',
-    reason: 'Sample: Month reviewed and locked',
-    createdAt: `${today}T06:00:00.000Z`,
-    sample: true,
-  }];
+  const override = (id: string, billId: string, monthKey: string, amountMinor: number, groupId: string, group: string): CycleBillOverride => ({
+    id, billId, userId: 'default_user', monthKey, expectedAmountMinor: amountMinor, groupId, group, sample: true, createdAt: `${today}T07:00:00.000Z`,
+  });
+  d.cycleBillOverrides = [
+    override('sample_coverride1', 'sample_cbill1', currentMonthKey, 160000, 'sample_cgrp1', 'Sample: Utilities'),
+    override('sample_coverride_last1', 'sample_cbill1', previousMonthKey, 140000, 'sample_cgrp1', 'Sample: Utilities'),
+    override('sample_coverride_last5', 'sample_cbill5', previousMonthKey, 72000, 'sample_cgrp2', 'Sample: Home'),
+  ];
+  // No closed month: closing one would lock the user's own bills for that month too.
 
   const cashWallet: Wallet = {
     id: 'sample_wallet_cash',
@@ -332,9 +246,29 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
     ],
     sample: true,
   });
+  const mealRangeStart = addDays(today, -1);
+  const mealUnits = new Map<string, number>();
+  for (const meal of messMeals) if (meal.date >= mealRangeStart) mealUnits.set(meal.memberId, (mealUnits.get(meal.memberId) ?? 0) + meal.halfMealUnits);
+  d.messExpenses.push({
+    id: 'sample_mess_expense3',
+    groupId: messGroup.id,
+    amountMinor: 9000,
+    date: today,
+    category: 'Food',
+    note: 'Sample: fish and vegetables, shared by meals',
+    payerMemberId: messMembers[2].id,
+    walletId: null,
+    allocationMode: 'meals',
+    mealRangeStart,
+    mealRangeEnd: today,
+    allocations: allocateByMeals(9000, [...mealUnits].map(([memberId, halfMealUnits]) => ({ memberId, halfMealUnits }))),
+    sample: true,
+  });
   const dailyFields: DailyExpenseField[] = [
     { id: 'sample_daily_field_transport', name: 'Transport type', type: 'text', options: [], required: false, sample: true },
     { id: 'sample_daily_field_paid_by', name: 'Paid by', type: 'choice', options: ['Cash', 'Bank', 'Card'], required: false, sample: true },
+    { id: 'sample_daily_field_km', name: 'Distance (km)', type: 'number', options: [], required: false, sample: true },
+    { id: 'sample_daily_field_purpose', name: 'Purpose', type: 'text', options: [], required: false, sample: true },
   ];
   const dailySheet: DailyExpenseSheet = {
     id: 'sample_daily_sheet',
@@ -353,7 +287,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Home to Sankar',
       note: 'Sample: morning trip',
-      customValues: { [dailyFields[0].id]: 'Rickshaw', [dailyFields[1].id]: 'Cash' },
+      customValues: { [dailyFields[0].id]: 'Rickshaw', [dailyFields[1].id]: 'Cash', [dailyFields[2].id]: '4', [dailyFields[3].id]: 'Office' },
       sample: true,
     },
     {
@@ -364,7 +298,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Lunch',
       note: 'Sample: lunch',
-      customValues: { [dailyFields[0].id]: 'Walk', [dailyFields[1].id]: 'Card' },
+      customValues: { [dailyFields[0].id]: 'Walk', [dailyFields[1].id]: 'Card', [dailyFields[2].id]: '0.5', [dailyFields[3].id]: 'Lunch' },
       sample: true,
     },
     {
@@ -375,7 +309,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Internal rickshaw',
       note: 'Sample: previous day trip',
-      customValues: { [dailyFields[0].id]: 'Rickshaw', [dailyFields[1].id]: 'Cash' },
+      customValues: { [dailyFields[0].id]: 'Rickshaw', [dailyFields[1].id]: 'Cash', [dailyFields[2].id]: '2', [dailyFields[3].id]: 'Office' },
       sample: true,
     },
     {
@@ -386,7 +320,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Groceries',
       note: 'Sample: fruit and snacks',
-      customValues: { [dailyFields[0].id]: 'Walk', [dailyFields[1].id]: 'Cash' },
+      customValues: { [dailyFields[0].id]: 'Walk', [dailyFields[1].id]: 'Cash', [dailyFields[2].id]: '1', [dailyFields[3].id]: 'Market' },
       sample: true,
     },
     {
@@ -397,7 +331,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Medicine',
       note: 'Sample: pharmacy',
-      customValues: { [dailyFields[0].id]: 'CNG', [dailyFields[1].id]: 'Bank' },
+      customValues: { [dailyFields[0].id]: 'CNG', [dailyFields[1].id]: 'Bank', [dailyFields[2].id]: '6', [dailyFields[3].id]: 'Pharmacy' },
       sample: true,
     },
     {
@@ -408,7 +342,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Coffee',
       note: 'Sample: afternoon coffee',
-      customValues: { [dailyFields[0].id]: 'Walk', [dailyFields[1].id]: 'Cash' },
+      customValues: { [dailyFields[0].id]: 'Walk', [dailyFields[1].id]: 'Cash', [dailyFields[2].id]: '0.5', [dailyFields[3].id]: 'Break' },
       sample: true,
     },
     {
@@ -419,7 +353,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Household',
       note: 'Sample: cleaning supplies',
-      customValues: { [dailyFields[0].id]: 'CNG', [dailyFields[1].id]: 'Bank' },
+      customValues: { [dailyFields[0].id]: 'CNG', [dailyFields[1].id]: 'Bank', [dailyFields[2].id]: '5', [dailyFields[3].id]: 'Shopping' },
       sample: true,
     },
     {
@@ -430,7 +364,7 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
       currency,
       category: 'Breakfast',
       note: 'Sample: breakfast on the way to work',
-      customValues: { [dailyFields[0].id]: 'Rickshaw', [dailyFields[1].id]: 'Cash' },
+      customValues: { [dailyFields[0].id]: 'Rickshaw', [dailyFields[1].id]: 'Cash', [dailyFields[2].id]: '2', [dailyFields[3].id]: 'Office' },
       sample: true,
     },
   ];
@@ -451,6 +385,21 @@ export function sampleData(today: string, currency = 'BDT'): AppData {
     receipt('sample_receipt_grocery', 'expense', 'sample_e1', 'sample-grocery-receipt.jpg', SAMPLE_RECEIPT_JPEGS.grocery),
     receipt('sample_receipt_pharmacy', 'daily_expense', 'sample_daily_entry5', 'sample-pharmacy-receipt.jpg', SAMPLE_RECEIPT_JPEGS.pharmacy),
     receipt('sample_receipt_electricity', 'cycle_payment', 'sample_cpay1', 'sample-electricity-payment.jpg', SAMPLE_RECEIPT_JPEGS.electricity),
+    receipt('sample_receipt_loan', 'debt', 'sample_d1', 'sample-loan-note.jpg', SAMPLE_RECEIPT_JPEGS.loan),
+    receipt('sample_receipt_bank', 'wallet', 'sample_wallet_bank', 'sample-account-opening.jpg', SAMPLE_RECEIPT_JPEGS.bank),
+    receipt('sample_receipt_deposit', 'wallet_entry', 'sample_wentry3', 'sample-deposit-slip.jpg', SAMPLE_RECEIPT_JPEGS.deposit),
+    receipt('sample_receipt_transfer', 'wallet_transfer', 'sample_wtransfer1', 'sample-transfer.jpg', SAMPLE_RECEIPT_JPEGS.transfer),
+    receipt('sample_receipt_mess', 'mess_expense', 'sample_mess_expense1', 'sample-mess-groceries.jpg', SAMPLE_RECEIPT_JPEGS.mess),
+    receipt('sample_receipt_rent', 'cycle_bill', 'sample_cbill3', 'sample-rent-agreement.jpg', SAMPLE_RECEIPT_JPEGS.rent),
+    receipt('sample_receipt_salary', 'cycle_income', 'sample_cinc1', 'sample-salary-slip.jpg', SAMPLE_RECEIPT_JPEGS.salary),
+  ];
+  // Something to restore from Trash. Ids are fixed so loading twice does not add them twice.
+  const deletedAt = `${addDays(today, -1)}T06:00:00.000Z`;
+  const oldTask: Task = { ...base, id: 'sample_t_deleted', title: 'Sample: Old shopping list', dueDate: today, priority: 'low', category: 'Home', done: false };
+  const oldExpense: Expense = { id: 'sample_e_deleted', amountMinor: 4000, currency, category: 'Food', note: 'Sample: coffee, entered twice', date: addDays(today, -1), walletId: null, originalText: null, sample: true };
+  d.trash = [
+    { ...createTrashRecord('task', oldTask, oldTask.id, oldTask.title, oldTask.category, deletedAt), id: 'sample_trash_task' },
+    { ...createTrashRecord('expense', oldExpense, oldExpense.id, oldExpense.category, oldExpense.date, deletedAt), id: 'sample_trash_expense' },
   ];
   return d;
 }
@@ -483,6 +432,8 @@ export function withSampleData(d: AppData, s: AppData): AppData {
     const ids = new Set(listOf(d, key).map((x) => x.id));
     setList(next, key, [...listOf(d, key), ...listOf(s, key).filter((x) => !ids.has(x.id))]);
   }
+  const present = new Set([...d.trash.map((item) => item.originalId), ...SAMPLE_LISTS.flatMap((key) => listOf(d, key).map((x) => x.id))]);
+  next.trash = [...d.trash, ...s.trash.filter((item) => !present.has(item.originalId))];
   const receiptIds = new Set(s.receiptAttachments.map((r) => r.id));
   next.receiptAttachments = [...d.receiptAttachments.filter((r) => !receiptIds.has(r.id)), ...s.receiptAttachments];
   return next;

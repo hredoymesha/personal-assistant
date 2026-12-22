@@ -33,7 +33,7 @@ describe('deleting a Cycle bill', () => {
     expect(d.cycleBillOverrides!.some((o) => o.billId === 'sample_cbill1')).toBe(false);
     const item = d.trash.find((t) => t.originalId === 'sample_cbill1')!;
     expect(item.itemType).toBe('cycle_bill');
-    expect(item.subtitle).toBe('BDT - 1 payment');
+    expect(item.subtitle).toBe('BDT - 2 payments');
     expect(d.cyclePayments!.some((p) => p.id === 'sample_cpay2')).toBe(true);
   });
 
@@ -46,8 +46,9 @@ describe('deleting a Cycle bill', () => {
     const restored = guardedUpdate(deleted.data, (d) => restoreCycleBill(d, item));
     if (!restored.ok) throw new Error(restored.error);
     expect(restored.data.cyclePayments!.map((p) => p.id).sort()).toEqual(before.cyclePayments!.map((p) => p.id).sort());
-    expect(restored.data.cycleBillOverrides).toEqual(before.cycleBillOverrides);
-    expect(restored.data.trash).toHaveLength(0);
+    const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+    expect([...restored.data.cycleBillOverrides!].sort(byId)).toEqual([...before.cycleBillOverrides!].sort(byId));
+    expect(restored.data.trash).toEqual(before.trash);
   });
 
   it('still restores an older Trash record that holds only the bill', () => {
@@ -60,9 +61,10 @@ describe('deleting a Cycle bill', () => {
 
   it('refuses while a payment sits in a closed month', () => {
     const d = sample();
-    const closedMonth = d.cycleMonths![0].monthKey;
+    const closedMonth = '2026-09';
     const withOldPayment: AppData = {
       ...d,
+      cycleMonths: [{ id: 'm', userId: 'default_user', monthKey: closedMonth, isClosed: true }],
       cyclePayments: [...d.cyclePayments!, { ...d.cyclePayments![0], id: 'old_pay', monthKey: closedMonth }],
     };
     expect(cycleBillDeleteBlocker(withOldPayment, 'sample_cbill1')).toContain(`Reopen ${closedMonth}`);

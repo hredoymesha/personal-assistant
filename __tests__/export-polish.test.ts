@@ -161,7 +161,7 @@ describe('Cycle export', () => {
     expect(due).toEqual([...due].sort());
     expect(bills.columns.at(-1)!.label).toBe('Paid by');
     for (const row of rows) {
-      expect(['Upcoming', 'Due soon', 'Paid', 'Overdue', 'Paused', 'Completed']).toContain(row.cells[3]);
+      expect(['Upcoming', 'Due soon', 'Paid', 'Overdue', 'Paused', 'Skipped', 'Completed']).toContain(row.cells[3]);
       expect(String(row.cells[9]).length).toBeGreaterThan(0);
     }
     const karim = (data.cycleBills ?? []).find((bill) => bill.paidBy && bill.paidBy !== 'self');
@@ -186,8 +186,11 @@ describe('Cycle export', () => {
 describe('Sample receipts', () => {
   const data = sampleData('2026-12-04');
 
-  it('come with the sample, are valid, and are tied to sample records', () => {
-    expect(data.receiptAttachments).toHaveLength(3);
+  it('come with the sample on every kind of record, are valid, and are tied to sample records', () => {
+    expect(data.receiptAttachments).toHaveLength(10);
+    expect(new Set(data.receiptAttachments.map((r) => r.recordType))).toEqual(new Set([
+      'expense', 'debt', 'wallet', 'wallet_entry', 'wallet_transfer', 'mess_expense', 'daily_expense', 'cycle_bill', 'cycle_payment', 'cycle_income',
+    ]));
     expect(validateAppData(data).ok).toBe(true);
     expect(data.receiptAttachments.every((r) => r.id.startsWith('sample_') && r.recordId.startsWith('sample_'))).toBe(true);
     for (const receipt of data.receiptAttachments) {

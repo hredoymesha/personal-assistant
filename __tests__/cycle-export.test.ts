@@ -22,7 +22,7 @@ describe('Cycle month export', () => {
     const { tables } = cycleMonthReport(data(), month, today);
     expect(tables.map((table) => table.title)).toEqual(['Bills 2026-11', 'Payments 2026-11', 'Income 2026-11']);
     const [bills, payments, income] = tables;
-    expect(bills.rows.filter((row) => !row.kind)).toHaveLength(4);
+    expect(bills.rows.filter((row) => !row.kind)).toHaveLength(8);
     expect(payments.rows.filter((row) => !row.kind).map((row) => row.cells[2])).toEqual([{ minor: 50000, currency: 'BDT' }, { minor: 1200000, currency: 'BDT' }]);
     expect(payments.rows.at(-1)!.cells.slice(1, 4)).toEqual(['Total', { minor: 1250000, currency: 'BDT' }, 'BDT']);
     expect(income.rows.filter((row) => !row.kind).map((row) => row.cells[1])).toEqual(['Sample: Freelance work', 'Sample: Monthly Salary']);

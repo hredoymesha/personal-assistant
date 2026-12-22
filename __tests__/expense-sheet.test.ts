@@ -6,7 +6,7 @@ import {
   previewDailyExpenseCsv,
   validateDailyExpenseEntry,
 } from '../src/domain/expenseSheet';
-import type { DailyExpenseEntry } from '../src/domain/types';
+import { emptyData, type DailyExpenseEntry } from '../src/domain/types';
 import { sampleData } from '../src/domain/sample';
 import { validateAppData } from '../src/domain/validation';
 
@@ -52,9 +52,32 @@ describe('daily expense sheet foundation', () => {
     const data = sampleData('2026-11-15');
     expect(validateAppData(data).ok).toBe(true);
     expect(data.dailyExpenseSheets[0].sample).toBe(true);
-    expect(data.dailyExpenseFields).toHaveLength(2);
+    expect(data.dailyExpenseFields).toHaveLength(4);
     expect(data.dailyExpenseEntries).toHaveLength(8);
     expect(data.dailyExpenseEntries.every((item) => item.sample === true)).toBe(true);
+  });
+
+  describe('a required column', () => {
+    const shop = { id: 'f_shop', name: 'Shop', type: 'text' as const, options: [], required: true };
+    const sheet = (id: string, fieldIds: string[]) => ({ id, name: id, currency: 'BDT', fieldIds, createdAt: '2026-11-15' });
+    const data = (entries: DailyExpenseEntry[]) => ({
+      ...emptyData(), dailyExpenseFields: [shop], dailyExpenseSheets: [sheet('bazar', ['f_shop']), sheet('travel', [])], dailyExpenseEntries: entries,
+    });
+
+    it('is not asked for on a sheet without that column', () => {
+      expect(validateAppData(data([entry({ sheetId: 'travel' })]))).toMatchObject({ ok: true });
+    });
+
+    it('still has to be filled on its own sheet', () => {
+      expect(validateAppData(data([entry({ sheetId: 'bazar' })]))).toMatchObject({ ok: false, error: expect.stringContaining('Custom field "Shop" is required') });
+      expect(validateAppData(data([entry({ sheetId: 'bazar', customValues: { f_shop: ' ' } })])).ok).toBe(false);
+      expect(validateAppData(data([entry({ sheetId: 'bazar', customValues: { f_shop: 'Agora' } })])).ok).toBe(true);
+    });
+
+    it('stays required when the sheet of the entry is not known', () => {
+      expect(validateDailyExpenseEntry(entry({ sheetId: 'gone' }), { fields: [shop], sheets: [sheet('bazar', ['f_shop'])] }).ok).toBe(false);
+      expect(validateDailyExpenseEntry(entry(), { fields: [shop] }).ok).toBe(false);
+    });
   });
 
   it('ignores spreadsheet total rows and accepts Place as the entry column', () => {

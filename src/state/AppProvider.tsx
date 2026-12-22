@@ -516,7 +516,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }, 'Daily expense sheet moved to Trash', true),
       addDailyExpenseEntry: async (entry) => {
         const rec: DailyExpenseEntry = { ...entry, id: newId('daily_entry') };
-        const v = validateDailyExpenseEntry(rec, { fields: dataRef.current.dailyExpenseFields });
+        const v = validateDailyExpenseEntry(rec, { fields: dataRef.current.dailyExpenseFields, sheets: dataRef.current.dailyExpenseSheets });
         if (!v.ok) return v.error;
         if (!dataRef.current.dailyExpenseSheets.some((x) => x.id === rec.sheetId)) return 'Daily expense sheet not found';
         return mutate((d) => ({ ...d, dailyExpenseEntries: [...d.dailyExpenseEntries, rec] }), 'Daily expense saved', true);
@@ -525,7 +525,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const current = dataRef.current.dailyExpenseEntries.find((x) => x.id === id);
         if (!current) return 'Daily expense entry not found';
         const rec = { ...current, ...patch };
-        const v = validateDailyExpenseEntry(rec, { fields: dataRef.current.dailyExpenseFields });
+        const v = validateDailyExpenseEntry(rec, { fields: dataRef.current.dailyExpenseFields, sheets: dataRef.current.dailyExpenseSheets });
         if (!v.ok) return v.error;
         return mutate((d) => ({ ...d, dailyExpenseEntries: d.dailyExpenseEntries.map((x) => x.id === id ? v.value : x) }), 'Daily expense updated', true);
       },

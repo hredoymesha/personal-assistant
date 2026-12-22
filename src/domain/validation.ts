@@ -293,7 +293,7 @@ export function validateAppData(v: unknown): Result<AppData> {
   const dailyExpenseSheets = v.dailyExpenseSheets !== undefined ? validateList('dailyExpenseSheets', v.dailyExpenseSheets, (x) => validateDailyExpenseSheet(x, custom)) : ok([]);
   if (!dailyExpenseSheets.ok) return dailyExpenseSheets;
   const dailyExpenseEntries = v.dailyExpenseEntries !== undefined
-    ? validateList('dailyExpenseEntries', v.dailyExpenseEntries, (value) => validateDailyExpenseEntry(value, { fields: dailyExpenseFields.value, customCurrencies: custom }))
+    ? validateList('dailyExpenseEntries', v.dailyExpenseEntries, (value) => validateDailyExpenseEntry(value, { fields: dailyExpenseFields.value, sheets: dailyExpenseSheets.value, customCurrencies: custom }))
     : ok([]);
   if (!dailyExpenseEntries.ok) return dailyExpenseEntries;
   const trash = v.trash !== undefined ? validateList('trash', v.trash, validateTrashRecord) : ok([]);

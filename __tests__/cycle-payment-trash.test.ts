@@ -25,6 +25,7 @@ function withInstallments(d: AppData, completed: number): AppData {
 }
 
 const bill = (d: AppData) => d.cycleBills!.find((b) => b.id === 'sample_cbill1')!;
+const paymentItem = (d: AppData) => d.trash.find((t) => t.originalId === 'sample_cpay1')!;
 
 describe('Undo Paid on a Cycle payment', () => {
   it('moves the payment to Trash and keeps its receipt', () => {
@@ -43,21 +44,21 @@ describe('Undo Paid on a Cycle payment', () => {
     expect(cyclePaymentRestoreBlocker(deleted, item)).toBeNull();
     const restored = apply(deleted, (x) => restoreCyclePayment(x, item));
     expect(restored.cyclePayments!.find((p) => p.id === 'sample_cpay1')).toEqual(before.cyclePayments!.find((p) => p.id === 'sample_cpay1'));
-    expect(restored.trash).toHaveLength(0);
+    expect(restored.trash).toEqual(before.trash);
     expect(restored.receiptAttachments.some((r) => r.recordId === 'sample_cpay1')).toBe(true);
   });
 
   it('takes the installment off and counts it again on restore', () => {
     const deleted = apply(withInstallments(sample(), 3), (x) => moveCyclePaymentToTrash(x, 'sample_cpay1'));
     expect(bill(deleted).completedInstallments).toBe(2);
-    const restored = apply(deleted, (x) => restoreCyclePayment(x, deleted.trash[0]));
+    const restored = apply(deleted, (x) => restoreCyclePayment(x, paymentItem(deleted)));
     expect(bill(restored).completedInstallments).toBe(3);
   });
 
   it('leaves bills without installments alone', () => {
     const deleted = apply(sample(), (x) => moveCyclePaymentToTrash(x, 'sample_cpay1'));
     expect(bill(deleted).completedInstallments).toBe(0);
-    expect(bill(apply(deleted, (x) => restoreCyclePayment(x, deleted.trash[0]))).completedInstallments).toBe(0);
+    expect(bill(apply(deleted, (x) => restoreCyclePayment(x, paymentItem(deleted)))).completedInstallments).toBe(0);
   });
 
   it('drops the receipt only when the payment is deleted from Trash for good', () => {
@@ -69,12 +70,12 @@ describe('Undo Paid on a Cycle payment', () => {
   it('refuses to restore into a closed month', () => {
     const deleted = apply(sample(), (x) => moveCyclePaymentToTrash(x, 'sample_cpay1'));
     const closed = { ...deleted, cycleMonths: [...deleted.cycleMonths!, { id: 'm2', userId: 'default_user', monthKey: '2026-11', isClosed: true, closedAt: today }] };
-    expect(cyclePaymentRestoreBlocker(closed, deleted.trash[0])).toBe('2026-11 is closed. Reopen it first to restore this payment.');
+    expect(cyclePaymentRestoreBlocker(closed, paymentItem(deleted))).toBe('2026-11 is closed. Reopen it first to restore this payment.');
   });
 
   it('refuses to restore when the bill is gone or uses another currency', () => {
     const deleted = apply(sample(), (x) => moveCyclePaymentToTrash(x, 'sample_cpay1'));
-    const item = deleted.trash[0];
+    const item = paymentItem(deleted);
     const noBill = { ...deleted, cycleBills: deleted.cycleBills!.filter((b) => b.id !== 'sample_cbill1') };
     expect(cyclePaymentRestoreBlocker(noBill, item)).toBe('Restore the bill first; this payment belongs to it.');
     const usd = { ...deleted, cycleBills: deleted.cycleBills!.map((b) => b.id === 'sample_cbill1' ? { ...b, currency: 'USD' } : b) };

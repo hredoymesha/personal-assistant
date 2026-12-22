@@ -28,7 +28,7 @@ export const parseBengaliDate = parseExpenseSheetDate;
 
 export interface DailyExpenseValidationOptions {
   fields?: DailyExpenseField[];
-  sheet?: DailyExpenseSheet;
+  sheets?: DailyExpenseSheet[];
   customCurrencies?: readonly string[];
 }
 
@@ -69,9 +69,11 @@ export function validateDailyExpenseEntry(value: unknown, options: DailyExpenseV
   if (typeof v.note !== 'string' || v.note.length > 500) return fail('Daily expense note is too long');
   if (!v.customValues || typeof v.customValues !== 'object' || Array.isArray(v.customValues)) return fail('Daily expense custom values are invalid');
   const fields = options.fields ?? [];
+  const sheet = options.sheets?.find((item) => item.id === v.sheetId);
   for (const field of fields) {
     const raw = (v.customValues as Record<string, unknown>)[field.id];
-    if (field.required && (typeof raw !== 'string' || !raw.trim())) return fail(`Custom field "${field.name}" is required`);
+    const onSheet = !sheet || sheet.fieldIds.includes(field.id);
+    if (field.required && onSheet && (typeof raw !== 'string' || !raw.trim())) return fail(`Custom field "${field.name}" is required`);
     if (raw !== undefined && typeof raw !== 'string') return fail(`Custom field "${field.name}" is invalid`);
     if (field.type === 'choice' && typeof raw === 'string' && !field.options.includes(raw)) return fail(`Custom field "${field.name}" has an invalid choice`);
   }
