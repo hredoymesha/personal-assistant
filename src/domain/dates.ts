@@ -41,6 +41,16 @@ export function addMonths(s: DateStr, n: number): DateStr {
   return toDateStr(target);
 }
 
+export const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/** "2026-12" as "December 2026". */
+export function monthTitle(month: string): string {
+  return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+}
+
 export function dayOf(s: DateStr): number {
   return Number(s.slice(8, 10));
 }

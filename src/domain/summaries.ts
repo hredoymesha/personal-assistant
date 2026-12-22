@@ -1,9 +1,11 @@
-import { addDays } from './dates';
+import { addDays, monthTitle } from './dates';
 import {
+  normalizeDigits,
   percent,
   sumCurrencyAmounts,
   sumMinor,
   toCurrencyAmount,
+  toDecimalString,
   totalsByCurrency,
   type CurrencyAmount,
   type Minor,
@@ -51,6 +53,43 @@ export function goalsOldestFirst(goals: Goal[]): Goal[] {
 
 export function recentExpenses(expenses: Expense[], n = 5): Expense[] {
   return newestFirst(expenses).slice(0, n);
+}
+
+export type ExpenseGroup = { key: string; items: Expense[]; totals: [string, Minor][] };
+export type ExpenseYear = ExpenseGroup & { months: ExpenseGroup[] };
+
+const groupBy = (sorted: Expense[], length: number): ExpenseGroup[] => {
+  const groups = new Map<string, Expense[]>();
+  for (const e of sorted) {
+    const key = e.date.slice(0, length);
+    const items = groups.get(key);
+    if (items) items.push(e); else groups.set(key, [e]);
+  }
+  return [...groups].map(([key, items]) => ({ key, items, totals: Object.entries(totalsByCurrency(items)) }));
+};
+
+/** Years and their months in the order of the list; months without an expense are left out. */
+export function expenseYears(sorted: Expense[]): ExpenseYear[] {
+  return groupBy(sorted, 4).map((year) => ({ ...year, months: groupBy(year.items, 7) }));
+}
+
+// Kept per record, so typing in the search box does not build the text of every expense again.
+const searchTexts = new WeakMap<Expense, string>();
+const forSearch = (text: string) => normalizeDigits(text.normalize('NFC')).replace(/(\d),(?=\d)/g, '$1').toLowerCase();
+
+function searchText(e: Expense): string {
+  let text = searchTexts.get(e);
+  if (text === undefined) {
+    text = forSearch(`${e.category} ${e.note} ${e.date} ${monthTitle(e.date)} ${toDecimalString(e.amountMinor, e.currency)} ${e.currency}`);
+    searchTexts.set(e, text);
+  }
+  return text;
+}
+
+/** Every word has to be in the category, note, date or amount. */
+export function searchExpenses(expenses: Expense[], query: string): Expense[] {
+  const words = forSearch(query).split(/\s+/).filter(Boolean);
+  return words.length ? expenses.filter((e) => words.every((word) => searchText(e).includes(word))) : expenses;
 }
 
 /** Regular expenses plus mess expenses paid from one of the user's wallets. */

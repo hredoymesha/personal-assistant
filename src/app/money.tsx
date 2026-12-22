@@ -1,19 +1,19 @@
-import { useRef, useState } from 'react';
-import { Platform, useWindowDimensions, View } from 'react-native';
+import { Fragment, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
-import { addMonths, isValidDateStr } from '../domain/dates';
-import { amountHint, decimalsFor, formatMoney, parseMoney, toDecimalString } from '../domain/money';
-import { categoryTotals, goalProgress, goalsOldestFirst, monthTotals, netDebt, newestFirst, trackedExpensesForTotals } from '../domain/summaries';
+import { addMonths, isValidDateStr, monthTitle } from '../domain/dates';
+import { amountHint, decimalsFor, formatMoney, parseMoney, toDecimalString, totalsByCurrency } from '../domain/money';
+import { categoryTotals, expenseYears, goalProgress, goalsOldestFirst, monthTotals, netDebt, newestFirst, searchExpenses, trackedExpensesForTotals, type ExpenseGroup } from '../domain/summaries';
 import { debtsOldestFirst } from '../domain/debts';
-import type { Debt, DebtDirection } from '../domain/types';
+import type { Debt, DebtDirection, Expense } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { countOf } from '../domain/plural';
-import { firstPage, limitFor, pageOf, showMore } from '../domain/paging';
+import { PAGE_SIZE, pageOf } from '../domain/paging';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CurrencyPicker } from '../ui/CurrencyPicker';
-import { type as typography, useTheme } from '../ui/theme';
+import { MIN_TOUCH, radius, space, type as typography, useTheme } from '../ui/theme';
 import { ReceiptAttachments } from '../ui/ReceiptAttachments';
 import { notify } from '../ui/notify';
 import { exportExpenses } from '../services/moneyExport';
@@ -42,7 +42,7 @@ export default function Money() {
 type ExpenseDraft = { amount: string; currency: string; walletId: string | null; category: string; note: string; date: string };
 
 /** Add form, and the same form inline under an expense while it is being edited. */
-function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; editingId?: string; onDone: () => void }) {
+function ExpenseForm({ initial, editingId, onSaved, onDone }: { initial: ExpenseDraft; editingId?: string; onSaved: (date: string) => void; onDone: () => void }) {
   const { data, today, addExpense, updateExpense } = useApp();
   const { c } = useTheme();
   const [amount, setAmount] = useState(initial.amount);
@@ -83,6 +83,7 @@ function ExpenseForm({ initial, editingId, onDone }: { initial: ExpenseDraft; ed
         const saveError = await addExpense(candidate);
         if (saveError) { setError(saveError); return; }
       }
+      onSaved(date);
       onDone();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this expense.');
@@ -162,48 +163,24 @@ function ExpenseExportCard() {
   );
 }
 
-function Expenses() {
-  const { data, today, deleteExpense } = useApp();
+/** 50 at a time; a month can hold hundreds. */
+function ExpenseCards({ items, editingId, setEditingId, onSaved }: { items: Expense[]; editingId: string | null; setEditingId: (id: string | null) => void; onSaved: (date: string) => void }) {
+  const { deleteExpense } = useApp();
   const { c } = useTheme();
   const { width } = useWindowDimensions();
   const compact = width < 420;
-  const cur = data.settings.currency;
-  const [open, setOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [paging, setPaging] = useState(() => firstPage(''));
-
-  const sorted = newestFirst(data.expenses);
-  const page = pageOf(sorted, limitFor(paging, ''), 'expense');
-  const trackedExpenses = trackedExpensesForTotals(data);
-  const month = Object.entries(monthTotals(trackedExpenses, today));
-  const monthItems = trackedExpenses.filter((e) => e.date.startsWith(today.slice(0, 7)));
-  const breakdown = categoryTotals(monthItems, cur);
-  const includesMess = monthItems.length > data.expenses.filter((e) => e.date.startsWith(today.slice(0, 7))).length;
-
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  // An expense added above must not push the one being edited off the page.
+  const page = pageOf(items, Math.max(limit, items.findIndex((e) => e.id === editingId) + 1), 'expense');
   return (
     <>
-      <Card>
-        <Text style={[typography.secondary, { color: c.sub }]}>This month - {monthItems.length} {monthItems.length === 1 ? 'expense' : 'expenses'}</Text>
-        {month.length ? month.map(([k, v]) => <Text key={k} style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(v, k)}</Text>) : <Text style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(0, cur)}</Text>}
-        {breakdown.map((b) => <Text key={b.category} style={[typography.body, { color: c.sub }]}>{b.category}: {formatMoney(b.total, cur)}</Text>)}
-        {includesMess ? <Text style={[typography.caption, { color: c.sub, marginTop: 6 }]}>Includes mess expenses paid from your wallets; details are in the Mess section.</Text> : null}
-      </Card>
-      {open ? (
-        <Card>
-          <ExpenseForm
-            initial={{ amount: '', currency: cur, walletId: null, category: 'Food', note: '', date: today }}
-            onDone={() => setOpen(false)}
-          />
-        </Card>
-      ) : <Button label="＋ Add expense" onPress={() => setOpen(true)} />}
-      {data.expenses.length ? <ExpenseExportCard /> : null}
-      <SectionTitle>All expenses</SectionTitle>
-      {sorted.length === 0 ? <EmptyState title="No expenses yet" hint="Add one above to start tracking." /> : page.visible.map((e) => (
+      {page.visible.map((e) => (
         <Card key={e.id}>
           {editingId === e.id ? (
             <ExpenseForm
               editingId={e.id}
               initial={{ amount: toDecimalString(e.amountMinor, e.currency), currency: e.currency, walletId: e.walletId, category: e.category, note: e.note, date: e.date }}
+              onSaved={onSaved}
               onDone={() => setEditingId(null)}
             />
           ) : (
@@ -222,7 +199,120 @@ function Expenses() {
         </Card>
       ))}
       {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
-      {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more expense')}`} onPress={() => setPaging(showMore(paging, ''))} /> : null}
+      {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more expense')}`} onPress={() => setLimit(page.visible.length + PAGE_SIZE)} /> : null}
+    </>
+  );
+}
+
+/** One month or year: tap to show or hide what is in it. */
+function ExpenseGroupRow({ title, group, open, onPress }: { title: string; group: ExpenseGroup; open: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  const count = countOf(group.items.length, 'expense');
+  const total = group.totals.map(([currency, minor]) => formatMoney(minor, currency)).join(' / ');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${count}, ${total}`}
+      aria-expanded={open}
+      onPress={onPress}
+      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH, paddingHorizontal: space.lg, paddingVertical: space.sm, borderWidth: 1, borderColor: c.border, borderRadius: radius, backgroundColor: c.card, opacity: pressed ? 0.7 : 1 }]}>
+      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 }}>
+        <View>
+          <Text style={[typography.cardTitle, { color: c.text }]}>{title}</Text>
+          <Text style={[typography.caption, { color: c.sub }]}>{count}</Text>
+        </View>
+        <Text style={[typography.cardTitle, { color: c.text, flexShrink: 1 }]}>{total}</Text>
+      </View>
+      <Text aria-hidden style={{ color: c.primary, fontSize: 13 }}>{open ? '▲' : '▼'}</Text>
+    </Pressable>
+  );
+}
+
+function Expenses() {
+  const { data, today } = useApp();
+  const { c } = useTheme();
+  const cur = data.settings.currency;
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [openMonths, setOpenMonths] = useState<Record<string, boolean>>({});
+
+  const sorted = useMemo(() => newestFirst(data.expenses), [data.expenses]);
+  const years = useMemo(() => expenseYears(sorted), [sorted]);
+  // The search box is gone once the last expense is deleted.
+  const needle = sorted.length ? query.trim().toLowerCase() : '';
+  const found = useMemo(() => searchExpenses(sorted, needle), [sorted, needle]);
+  // This month starts open; without one, the latest month that has something.
+  const thisMonth = today.slice(0, 7);
+  const firstOpen = sorted.some((e) => e.date.startsWith(thisMonth)) ? thisMonth : sorted[0]?.date.slice(0, 7);
+  const [openYear, setOpenYear] = useState<string | null>(() => firstOpen?.slice(0, 4) ?? null);
+  // A saved expense can belong to a folded month.
+  function reveal(date: string) {
+    setOpenMonths((now) => ({ ...now, [date.slice(0, 7)]: true }));
+    if (date.slice(0, 4) !== today.slice(0, 4)) setOpenYear(date.slice(0, 4));
+  }
+  const cards = { editingId, setEditingId, onSaved: reveal };
+  const trackedExpenses = trackedExpensesForTotals(data);
+  const month = Object.entries(monthTotals(trackedExpenses, today));
+  const monthItems = trackedExpenses.filter((e) => e.date.startsWith(today.slice(0, 7)));
+  const breakdown = categoryTotals(monthItems, cur);
+  const includesMess = monthItems.length > data.expenses.filter((e) => e.date.startsWith(today.slice(0, 7))).length;
+
+  return (
+    <>
+      <Card>
+        <Text style={[typography.secondary, { color: c.sub }]}>This month - {monthItems.length} {monthItems.length === 1 ? 'expense' : 'expenses'}</Text>
+        {month.length ? month.map(([k, v]) => <Text key={k} style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(v, k)}</Text>) : <Text style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(0, cur)}</Text>}
+        {breakdown.map((b) => <Text key={b.category} style={[typography.body, { color: c.sub }]}>{b.category}: {formatMoney(b.total, cur)}</Text>)}
+        {includesMess ? <Text style={[typography.caption, { color: c.sub, marginTop: 6 }]}>Includes mess expenses paid from your wallets; details are in the Mess section.</Text> : null}
+      </Card>
+      {open ? (
+        <Card>
+          <ExpenseForm
+            initial={{ amount: '', currency: cur, walletId: null, category: 'Food', note: '', date: today }}
+            onSaved={reveal}
+            onDone={() => setOpen(false)}
+          />
+        </Card>
+      ) : <Button label="＋ Add expense" onPress={() => setOpen(true)} />}
+      {data.expenses.length ? <ExpenseExportCard /> : null}
+      <SectionTitle>All expenses</SectionTitle>
+      {sorted.length === 0 ? <EmptyState title="No expenses yet" hint="Add one above to start tracking." /> : (
+        <Field label="Search expenses" value={query} onChangeText={setQuery} placeholder="Search…" />
+      )}
+      {needle ? (
+        <>
+          {found.length ? (
+            <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>
+              {Object.entries(totalsByCurrency(found)).map(([k, v]) => formatMoney(v, k)).join(' / ')}
+              <Text style={[typography.secondary, { color: c.sub, fontWeight: '400' }]}> - {countOf(found.length, 'expense')}</Text>
+            </Text>
+          ) : <EmptyState title="No matching expenses" hint="Try a different search." />}
+          <ExpenseCards key={needle} items={found} {...cards} />
+        </>
+      ) : (
+        <View style={{ gap: 8 }}>
+          {years.map((year) => {
+            const months = year.months.map((month) => {
+              const shown = openMonths[month.key] ?? month.key === firstOpen;
+              return (
+                <View key={month.key} style={{ gap: 8 }}>
+                  <ExpenseGroupRow title={monthTitle(month.key)} group={month} open={shown} onPress={() => setOpenMonths((now) => ({ ...now, [month.key]: !shown }))} />
+                  {shown ? <View><ExpenseCards items={month.items} {...cards} /></View> : null}
+                </View>
+              );
+            });
+            if (year.key === today.slice(0, 4)) return <Fragment key={year.key}>{months}</Fragment>;
+            const shown = openYear === year.key;
+            return (
+              <View key={year.key} style={{ gap: 8 }}>
+                <ExpenseGroupRow title={year.key} group={year} open={shown} onPress={() => setOpenYear(shown ? null : year.key)} />
+                {shown ? <View style={{ gap: 8, marginLeft: 12 }}>{months}</View> : null}
+              </View>
+            );
+          })}
+        </View>
+      )}
     </>
   );
 }

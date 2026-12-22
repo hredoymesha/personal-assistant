@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
-import { addDays, getMonthCalendarGrid, isValidDateStr, toDateStr, type DateStr } from '../domain/dates';
+import { addDays, getMonthCalendarGrid, isValidDateStr, MONTH_NAMES, toDateStr, type DateStr } from '../domain/dates';
 import { radiusSm, space, type as typography, useTheme } from './theme';
 
 export interface CalendarPickerProps {
@@ -11,11 +11,6 @@ export interface CalendarPickerProps {
   today?: DateStr;
   showQuickShortcuts?: boolean;
 }
-
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
