@@ -29,5 +29,5 @@ describe('nextDueAfter', () => {
 
 test('completing a task uses the date it was completed on', () => {
   const source = readFileSync(join(__dirname, '../src/state/AppProvider.tsx'), 'utf8');
-  expect(source).toContain('nextDueAfter(t, toDateStr(new Date()))');
+  expect(source).toContain('dueAfterTick(t, new Date()');
 });

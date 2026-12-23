@@ -3,6 +3,7 @@ import { AppState, Linking, View } from 'react-native';
 import { parseTimeInput } from '../domain/dates';
 import {
   earlyTimesAfter,
+  keyDueDate,
   liveSnoozes,
   openReminderKeys,
   reminderSettings,
@@ -117,7 +118,7 @@ export function ReminderSync() {
       }
       void dismissReminder(press.notificationId);
       const id = taskToFinish(press.key, latest.current.data.tasks);
-      if (id) latest.current.toggleTask(id);
+      if (id) latest.current.toggleTask(id, keyDueDate(press.key));
     });
   }, [status]);
 

@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Platform } from 'react-native';
 import { toDateStr } from '../domain/dates';
 import { newId } from '../domain/ids';
-import { movedTo, nextDueAfter, repeatDayFor } from '../domain/recurrence';
+import { dueAfterTick, movedTo, repeatDayFor } from '../domain/recurrence';
 import { currenciesInUse } from '../domain/currencyUse';
 import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } from '../domain/money';
 import { applyDebtPayment } from '../domain/debts';
@@ -76,7 +76,8 @@ interface Ctx {
   /** Return an error message when the record fails domain validation (nothing is saved), else null. */
   addTask: (t: NewTask) => Promise<string | null>;
   updateTask: (id: string, patch: Partial<Task>) => Promise<string | null>;
-  toggleTask: (id: string) => void;
+  /** `finished` is the day a reminder was about; without it, the task's own due date. */
+  toggleTask: (id: string, finished?: string | null) => void;
   deleteTask: (id: string) => void;
   addExpense: (e: NewExpense) => Promise<string | null>;
   /** Saves several new entries in one step, with one Undo for all of them. */
@@ -407,10 +408,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!v.ok) return v.error;
         return mutate(upd('tasks', id, () => updated), undefined, true);
       },
-      toggleTask: (id) => {
+      toggleTask: (id, finished) => {
         const t = dataRef.current.tasks.find((x) => x.id === id);
         if (!t) return;
-        const next = !t.done ? nextDueAfter(t, toDateStr(new Date())) : null;
+        const next = !t.done ? dueAfterTick(t, new Date(), finished ?? undefined) : null;
         if (next) mutate(upd('tasks', id, (x) => ({ ...x, ...movedTo(x, next) })), `Repeats. Next due ${next}`);
         else mutate(upd('tasks', id, (x) => ({ ...x, done: !x.done })), t.done ? 'Marked not done' : 'Task completed');
       },

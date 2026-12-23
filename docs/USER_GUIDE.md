@@ -20,7 +20,7 @@ To speak instead of typing, tap **Speak English** or **Speak বাংলা**, 
 
 ## Tasks
 
-Tap **＋ New**, give the task a title and, if you like, notes, a due date, a time, a priority, a category and a repeat. A repeating task moves to its next date when you finish it.
+Tap **＋ New**, give the task a title and, if you like, notes, a due date, a time, a priority, a category and a repeat. A repeating task moves to its next date when you finish it. If it was late and today's time is still ahead, that is today.
 
 Search finds tasks as you type. Finished tasks can be reopened. Deleted tasks go to Trash.
 

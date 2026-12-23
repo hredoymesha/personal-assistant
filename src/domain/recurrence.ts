@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayOf, withDay } from './dates';
+import { addDays, addMonths, dayOf, toDateStr, toLocalStamp, withDay } from './dates';
 import type { Recurrence, Task } from './types';
 
 export const RECURRENCES: readonly Recurrence[] = ['none', 'daily', 'weekly', 'monthly'];
@@ -40,6 +40,18 @@ export function repeatOnOrAfter(task: Repeating, day: string): string | null {
   const step = task.recurrence === 'weekly' ? 7 : 1;
   const late = Math.round((Date.parse(day) - Date.parse(task.dueDate)) / 86_400_000);
   return addDays(task.dueDate, Math.ceil(late / step) * step);
+}
+
+/**
+ * Next due date for a repeating task ticked at `now`. A late one is still due today when today's time
+ * is ahead. `finished` is the day that was done, when a reminder says so.
+ */
+export function dueAfterTick(task: Repeating & Pick<Task, 'dueTime'>, now: Date, finished: string | null = task.dueDate): string | null {
+  const today = toDateStr(now);
+  if (!task.dueDate || !finished) return null;
+  if (finished >= today) return nextDueAfter({ ...task, dueDate: finished, repeatDay: task.repeatDay ?? dayOf(task.dueDate) }, today);
+  const laterToday = task.dueTime !== null && `${today} ${task.dueTime}` > toLocalStamp(now) && repeatOnOrAfter(task, today) === today;
+  return laterToday ? today : nextDueAfter(task, today);
 }
 
 /** Day to remember for a task; a later day is kept only when this month is too short for it. */
