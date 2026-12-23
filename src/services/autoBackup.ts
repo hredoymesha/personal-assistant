@@ -2,6 +2,8 @@
  * Automatic Google Drive backup, off by default. The passphrase sits in the secure vault only
  * while the switch is on and is deleted the moment it's turned off. It runs when the app is
  * opened, at most once a day. Each attempt records when it ran and, if it failed, why.
+ * A browser has no such vault and Google signs it in for an hour at a time, so there only a key is
+ * kept and the day's backup starts with a tap on Home.
  */
 
 import { Platform } from 'react-native';
@@ -16,9 +18,10 @@ import { systemRandom } from './random';
 import { KeyValueStore } from '../storage/store';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { Vault, secureVault } from './vault';
-import { clearTokens, getStoredTokens, getValidAccessToken, FetchFunction } from './googleAuth';
+import { browserBackupKey, oneTabAtATime, type BrowserBackupKey } from './browserBackupKey';
+import { clearTokens, getStoredTokens, getValidAccessToken, requestGoogleIdentityToken, saveTokens, FetchFunction, GoogleTokens } from './googleAuth';
 import { DriveError, computeSha256Hex, findOrCreateBackupFolder, reserveFileId, uploadEncryptedBackupFile, enforceRetentionPolicy } from './googleDrive';
-import { DriveConfig, getDriveConfig, isDriveConfigured, isDriveFeatureEnabled, getRetentionCopy } from './driveConfig';
+import { DriveConfig, getDriveConfig, getEffectiveScopes, isDriveConfigured, isDriveFeatureEnabled, getRetentionCopy } from './driveConfig';
 
 export const AUTOBACKUP_PASSPHRASE_KEY = 'aio.autobackup.passphrase';
 /** The key made from that passphrase, so a short visit to the app is enough for a backup. */
@@ -30,13 +33,19 @@ export const AUTO_BACKUP_DISCLOSURE_TEXT =
 
 export const BACKUP_RETENTION_NOTE = getRetentionCopy();
 
-/** A browser tab forgets the passphrase and the Google sign-in when it closes. */
-export const autoBackupAvailable = Platform.OS !== 'web';
+export const DAILY_BACKUP_DISCLOSURE_TEXT = 'Once a day Home offers the backup. Google may ask you to sign in.';
+
+/** False in a browser, where the day's backup needs a tap. */
+export const backsUpByItself = Platform.OS !== 'web';
 
 const RETRY_AFTER_MS = 60 * 60 * 1000;
 const STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 const SIGNED_OUT_MESSAGE = 'Google Drive is signed out. Connect it again in Settings.';
 const OFFLINE_MESSAGE = 'Could not reach Google Drive. It will try again when you open the app.';
+const NO_PASSPHRASE_MESSAGE = 'The backup passphrase is no longer on this phone. Turn automatic backup off and on again in Settings.';
+const TAP_SIGNED_OUT_MESSAGE = 'Google Drive sign-in expired. Try again.';
+const TAP_OFFLINE_MESSAGE = 'Could not reach Google Drive. Check the internet and try again.';
+const NO_KEY_MESSAGE = 'The backup key is no longer in this browser. Turn daily backup off and on again in Settings.';
 
 export interface BackupStatus {
   enabled: boolean;
@@ -46,7 +55,7 @@ export interface BackupStatus {
   /** The last error stays until the user does something, such as signing in again. */
   needsUser: boolean;
   retryAfter: string | null;
-  /** Marks this phone's automatic backups, so cleaning up never touches any other file. */
+  /** Marks the automatic backups of this phone or browser, so cleaning up never touches any other file. */
   source: string | null;
 }
 
@@ -84,7 +93,15 @@ const listeners = new Set<StatusListener>();
 
 export function onBackupStatus(listener: StatusListener): () => void {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  if (backsUpByItself) return () => { listeners.delete(listener); };
+  const onOtherTab = (event: StorageEvent) => {
+    if (event.key === BACKUP_STATUS_STORE_KEY || event.key === null) void getBackupStatus().then(listener);
+  };
+  window.addEventListener('storage', onOtherTab);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', onOtherTab);
+  };
 }
 
 // One change at a time, so a backup that is finishing cannot undo "Turn OFF".
@@ -115,19 +132,24 @@ async function forgetKey(vault: Vault): Promise<void> {
   }
 }
 
-/** Turns automatic backup on or off. Turning it off deletes the stored passphrase and its key. */
+/** Turns automatic backup on or off. Turning it off deletes the stored passphrase and every key made from it. */
 export async function setAutoBackupConfig(
   enabled: boolean,
   passphrase?: string,
   vault: Vault = secureVault,
   store: KeyValueStore = asyncStorageStore,
+  browserKey: BrowserBackupKey | null = browserBackupKey,
 ): Promise<void> {
   if (enabled) {
     if (!passphrase || passphrase.trim().length === 0) {
       throw new Error('A backup passphrase is required to enable automated backup.');
     }
-    await forgetKey(vault);
-    await vault.set(AUTOBACKUP_PASSPHRASE_KEY, passphrase);
+    if (browserKey) {
+      await browserKey.make(passphrase);
+    } else {
+      await forgetKey(vault);
+      await vault.set(AUTOBACKUP_PASSPHRASE_KEY, passphrase);
+    }
     await recordBackupStatus({ enabled: true, lastError: null, needsUser: false, retryAfter: null }, store);
   } else {
     try {
@@ -136,6 +158,7 @@ export async function setAutoBackupConfig(
       // Ignore if key is not present
     }
     await forgetKey(vault);
+    await browserKey?.forget().catch(() => undefined);
     await recordBackupStatus({ enabled: false, lastError: null, needsUser: false, retryAfter: null }, store);
   }
 }
@@ -163,11 +186,47 @@ async function backupKeyFor(passphrase: string, vault: Vault, store: KeyValueSto
   return made;
 }
 
+/** Makes the encrypted file, and tells whether what it was made with is still the one in use. */
+interface Sealer {
+  seal(data: AppData): Promise<string>;
+  stillInUse(): Promise<boolean>;
+}
+
+async function passphraseSealer(vault: Vault, store: KeyValueStore): Promise<Sealer | null> {
+  const passphrase = await vault.get(AUTOBACKUP_PASSPHRASE_KEY).catch(() => null);
+  if (!passphrase) return null;
+  return {
+    seal: async (data) => {
+      const savedKey = await backupKeyFor(passphrase, vault, store);
+      return createEncryptedBackup(data, passphrase, { random: systemRandom, savedKey, seal: sealOnPhone });
+    },
+    stillInUse: async () => {
+      if ((await getBackupStatus(store)).enabled && (await vault.get(AUTOBACKUP_PASSPHRASE_KEY)) === passphrase) return true;
+      await forgetKey(vault);
+      return false;
+    },
+  };
+}
+
+async function browserSealer(browserKey: BrowserBackupKey, store: KeyValueStore): Promise<Sealer | null> {
+  const keptKey = await browserKey.load().catch(() => null);
+  if (!keptKey) return null;
+  const salt = base64Encode(keptKey.salt);
+  return {
+    seal: (data) => createEncryptedBackup(data, '', { random: systemRandom, keptKey }),
+    stillInUse: async () => {
+      const now = (await getBackupStatus(store)).enabled ? await browserKey.load() : null;
+      return now !== null && base64Encode(now.salt) === salt;
+    },
+  };
+}
+
 export interface AutoBackupDeps {
   vault?: Vault;
   store?: KeyValueStore;
   config?: DriveConfig;
   fetchFn?: FetchFunction;
+  browserKey?: BrowserBackupKey | null;
 }
 
 export type AutoBackupResult =
@@ -184,6 +243,9 @@ export async function performAutoBackup(
   const store = deps.store ?? asyncStorageStore;
   const config = deps.config ?? getDriveConfig();
   const fetchFn = deps.fetchFn ?? fetch;
+  const browserKey = deps.browserKey ?? browserBackupKey;
+  const offlineMessage = browserKey ? TAP_OFFLINE_MESSAGE : OFFLINE_MESSAGE;
+  const signedOutMessage = browserKey ? TAP_SIGNED_OUT_MESSAGE : SIGNED_OUT_MESSAGE;
 
   // Drive switched off entirely
   if (!isDriveFeatureEnabled(config)) {
@@ -204,18 +266,11 @@ export async function performAutoBackup(
     return { status: 'error', error };
   };
   const noToken = async () => ((await getStoredTokens(vault))
-    ? fail(OFFLINE_MESSAGE, false)
-    : fail(SIGNED_OUT_MESSAGE, true));
+    ? fail(offlineMessage, false)
+    : fail(signedOutMessage, !browserKey));
 
-  let passphrase: string | null = null;
-  try {
-    passphrase = await vault.get(AUTOBACKUP_PASSPHRASE_KEY);
-  } catch {
-    passphrase = null;
-  }
-  if (!passphrase) {
-    return fail('The backup passphrase is no longer on this phone. Turn automatic backup off and on again in Settings.', true);
-  }
+  const sealer = browserKey ? await browserSealer(browserKey, store) : await passphraseSealer(vault, store);
+  if (!sealer) return fail(browserKey ? NO_KEY_MESSAGE : NO_PASSPHRASE_MESSAGE, true);
 
   try {
     let accessToken = await getValidAccessToken(vault, config, fetchFn);
@@ -226,21 +281,19 @@ export async function performAutoBackup(
     // Encrypt on the device before anything leaves it
     let encryptedText: string;
     try {
-      const savedKey = await backupKeyFor(passphrase, vault, store);
-      encryptedText = await createEncryptedBackup(data, passphrase, { random: systemRandom, savedKey, seal: sealOnPhone });
+      encryptedText = await sealer.seal(data);
     } catch (err) {
       return await fail(err instanceof Error ? err.message : 'Encryption failed during auto-backup', true);
     }
 
     // Turned off, or given another passphrase, while this one was being encrypted
-    if (!(await getBackupStatus(store)).enabled || (await vault.get(AUTOBACKUP_PASSPHRASE_KEY)) !== passphrase) {
-      await forgetKey(vault);
+    if (!(await sealer.stillInUse())) {
       return { status: 'skipped', reason: 'Automated backup was changed.' };
     }
     accessToken = await getValidAccessToken(vault, config, fetchFn);
     if (!accessToken) return await noToken();
 
-    const source = status.source ?? newId('phone');
+    const source = status.source ?? newId(browserKey ? 'web' : 'phone');
     if (!status.source) await recordBackupStatus({ source }, store, true);
     const filename = `personal-assistant-backup-${nowIso.replace(/[:.]/g, '-')}.json`;
     const uploaded = await uploadEncryptedBackupFile(
@@ -258,11 +311,11 @@ export async function performAutoBackup(
     return { status: 'success', fileId: uploaded.id, filename };
   } catch (err) {
     const kind = err instanceof DriveError ? err.kind : null;
-    if (kind === 'network_error') return fail(OFFLINE_MESSAGE, false);
+    if (kind === 'network_error') return fail(offlineMessage, false);
     if (kind === 'auth_expired') {
       // Google no longer accepts this sign-in; without it Settings offers to connect again.
       await clearTokens(vault);
-      return fail(SIGNED_OUT_MESSAGE, true);
+      return fail(signedOutMessage, !browserKey);
     }
     return fail(
       err instanceof Error ? err.message : 'Upload to Google Drive failed',
@@ -303,6 +356,48 @@ export function backUpIfDue(data: AppData, deps: AutoBackupDeps = {}): Promise<A
   running = { since: Date.now(), result };
   return result;
 }
+
+/** True while a browser still has to make the day's backup. A tap never has to wait after a failed try. */
+export function isTapBackupDue(status: BackupStatus, now = new Date()): boolean {
+  return isBackupDue({ ...status, retryAfter: null }, now);
+}
+
+export interface TapBackupDeps extends AutoBackupDeps {
+  signIn?: (config: DriveConfig) => Promise<GoogleTokens>;
+}
+
+let tapped: Promise<AutoBackupResult | null> | null = null;
+
+/**
+ * The day's backup in a browser. Call it straight from a tap: otherwise the browser blocks Google's
+ * sign-in window. Null when there is nothing to back up or another tab has already done it.
+ */
+export function backUpByTap(readData: () => Promise<AppData>, deps: TapBackupDeps = {}): Promise<AutoBackupResult | null> {
+  tapped ??= (async (): Promise<AutoBackupResult | null> => {
+    const vault = deps.vault ?? secureVault;
+    const store = deps.store ?? asyncStorageStore;
+    const config = deps.config ?? getDriveConfig();
+    const signIn = deps.signIn ?? ((c) => requestGoogleIdentityToken(c.clientId, getEffectiveScopes(c).join(' '), ''));
+    try {
+      if (!(await (deps.browserKey ?? browserBackupKey)?.load().catch(() => null))) {
+        await recordBackupStatus({ lastError: NO_KEY_MESSAGE, needsUser: true }, store, true);
+        return { status: 'error', error: NO_KEY_MESSAGE };
+      }
+      if (!(await getValidAccessToken(vault, config, deps.fetchFn))) await saveTokens(await signIn(config), vault);
+      return await oneTabAtATime(async () => {
+        if (!isTapBackupDue(await getBackupStatus(store))) return null;
+        const data = await readData();
+        return hasOwnRecords(data) ? performAutoBackup(data, deps) : null;
+      });
+    } catch (err) {
+      return { status: 'error', error: err instanceof Error ? err.message : 'Could not back up to Google Drive.' };
+    }
+  })().finally(() => { tapped = null; });
+  return tapped;
+}
+
+/** The backup a tap has started and that is still running. */
+export const tapBackupRunning = () => tapped;
 
 /** What Home says when automatic backup has stopped working, or null. */
 export function backupWarning(status: BackupStatus, now = new Date()): string | null {

@@ -43,13 +43,15 @@ import {
   DriveError,
 } from '../services/googleDrive';
 import {
-  autoBackupAvailable,
+  backsUpByItself,
+  backUpByTap,
   backUpIfDue,
   recordBackupStatus,
   setAutoBackupConfig,
   AUTO_BACKUP_DISCLOSURE_TEXT,
+  DAILY_BACKUP_DISCLOSURE_TEXT,
 } from '../services/autoBackup';
-import { useBackupStatus } from './AutoBackup';
+import { useBackupStatus, useNewestData } from './AutoBackup';
 import { Banner, Button, Card, Field, Loading, ProgressBar } from './components';
 import { space, type, useTheme } from './theme';
 
@@ -61,6 +63,7 @@ const GOOGLE_DISCOVERY: AuthSession.DiscoveryDocument = {
   revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
 };
 
+const AUTO_BACKUP_NAME = backsUpByItself ? 'Automatic backup' : 'Daily backup';
 const UNREACHABLE_MESSAGE = 'Could not reach Google Drive. Check the internet and try again.';
 
 /** A failed connection arrives with the phone's own technical text. */
@@ -124,6 +127,8 @@ export function GoogleDriveBackupSection({
   const [autoBackupPassInput, setAutoBackupPassInput] = useState('');
   const [autoBackupPassConfirm, setAutoBackupPassConfirm] = useState('');
   const [autoBackupError, setAutoBackupError] = useState<string | null>(null);
+  const [autoBackupSaving, setAutoBackupSaving] = useState(false);
+  const newestData = useNewestData();
 
   // Delete cloud file confirmation
   const [fileToDelete, setFileToDelete] = useState<DriveBackupFile | null>(null);
@@ -291,11 +296,12 @@ export function GoogleDriveBackupSection({
     await signOutGoogle();
     setIsConnected(false);
     setCloudFiles(null);
-    setMessage({ tone: 'info', text: `Disconnected from Google Drive.${autoWasOn ? ' Automatic backup is off.' : ''}` });
+    setMessage({ tone: 'info', text: `Disconnected from Google Drive.${autoWasOn ? ` ${AUTO_BACKUP_NAME} is off.` : ''}` });
   };
 
   const startAutoBackup = async () => {
-    const result = await backUpIfDue(data).catch(() => null);
+    const run = backsUpByItself ? backUpIfDue(data) : backUpByTap(newestData);
+    const result = await run.catch(() => null);
     if (result?.status === 'success') void refreshCloudFiles();
   };
 
@@ -364,7 +370,7 @@ export function GoogleDriveBackupSection({
   const handleToggleAutoBackup = async () => {
     if (backupStatus.enabled) {
       await setAutoBackupConfig(false);
-      setMessage({ tone: 'info', text: 'Automatic backup is off. The passphrase was removed from this phone.' });
+      setMessage({ tone: 'info', text: backsUpByItself ? 'Automatic backup is off. The passphrase was removed from this phone.' : 'Daily backup is off.' });
     } else {
       // Need passphrase to turn ON
       setShowAutoBackupPassForm(true);
@@ -378,13 +384,22 @@ export function GoogleDriveBackupSection({
     if (autoBackupPassInput !== autoBackupPassConfirm) {
       return setAutoBackupError('Passphrases do not match.');
     }
+    setAutoBackupSaving(true);
     try {
       await setAutoBackupConfig(true, autoBackupPassInput);
       closeAutoBackupForm();
-      setMessage({ tone: 'info', text: 'Automatic backup is on. It runs at most once a day, when you open the app.' });
-      void startAutoBackup();
+      setMessage({
+        tone: 'info',
+        text: backsUpByItself
+          ? 'Automatic backup is on. It runs at most once a day, when you open the app.'
+          : 'Daily backup is on.',
+      });
+      // In a browser an expired sign-in waits for the tap on Home
+      if (backsUpByItself || (await getValidAccessToken())) void startAutoBackup();
     } catch (err) {
-      setAutoBackupError(err instanceof Error ? err.message : 'Could not turn on automatic backup.');
+      setAutoBackupError(err instanceof Error ? err.message : `Could not turn on ${AUTO_BACKUP_NAME.toLowerCase()}.`);
+    } finally {
+      setAutoBackupSaving(false);
     }
   };
 
@@ -470,25 +485,25 @@ export function GoogleDriveBackupSection({
       <View style={[st.subCard, { borderColor: c.border, marginTop: 12 }]}>
         <View style={st.rowBetween}>
           <View style={{ flex: 1, paddingRight: 8 }}>
-            <Text style={[type.cardTitle, { color: c.text }]}>Automated Cloud Backup</Text>
+            <Text style={[type.cardTitle, { color: c.text }]}>{backsUpByItself ? 'Automated' : 'Daily'} Cloud Backup</Text>
             <Text style={[type.caption, { color: c.sub, marginTop: 2 }]}>
-              {!autoBackupAvailable ? 'Phone app only' : backupStatus.enabled ? 'On' : 'Off'}
+              {backupStatus.enabled ? 'On' : 'Off'}
             </Text>
           </View>
-          {autoBackupAvailable ? (
-            <Button
-              kind={backupStatus.enabled ? 'danger' : 'secondary'}
-              label={backupStatus.enabled ? 'Turn OFF' : 'Turn ON'}
-              onPress={handleToggleAutoBackup}
-            />
-          ) : null}
+          <Button
+            kind={backupStatus.enabled ? 'danger' : 'secondary'}
+            label={backupStatus.enabled ? 'Turn OFF' : 'Turn ON'}
+            onPress={handleToggleAutoBackup}
+          />
         </View>
 
         {showAutoBackupPassForm ? (
           <View style={{ marginTop: 8 }}>
             <Banner
               tone="warn"
-              text="The passphrase is kept safely on this phone so backups run by themselves. Write it down too: without it nobody can open them."
+              text={backsUpByItself
+                ? 'The passphrase is kept safely on this phone so backups run by themselves. Write it down too: without it nobody can open them.'
+                : 'Write the passphrase down. It is not kept here, and without it nobody can open the backups.'}
             />
             <Field
               label={`Backup passphrase - minimum ${MIN_PASSPHRASE_CHARS} chars`}
@@ -504,30 +519,28 @@ export function GoogleDriveBackupSection({
             />
             {autoBackupError ? <Text style={[type.secondary, { color: c.danger, marginBottom: 8 }]}>{autoBackupError}</Text> : null}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <Button label="Save & Enable" onPress={handleConfirmAutoBackupEnable} style={{ flex: 1 }} />
-              <Button kind="secondary" label="Cancel" onPress={closeAutoBackupForm} style={{ flex: 1 }} />
+              <Button label={autoBackupSaving ? 'Saving…' : 'Save & Enable'} disabled={autoBackupSaving} onPress={handleConfirmAutoBackupEnable} style={{ flex: 1 }} />
+              <Button kind="secondary" label="Cancel" disabled={autoBackupSaving} onPress={closeAutoBackupForm} style={{ flex: 1 }} />
             </View>
           </View>
         ) : null}
 
         <Text style={[type.caption, { color: c.sub, marginTop: 8 }]}>
-          • {autoBackupAvailable ? AUTO_BACKUP_DISCLOSURE_TEXT : 'A browser forgets the passphrase when its tab closes, so here you back up by hand.'}
+          • {backsUpByItself ? AUTO_BACKUP_DISCLOSURE_TEXT : DAILY_BACKUP_DISCLOSURE_TEXT}
         </Text>
       </View>
 
-      {autoBackupAvailable ? (
-        <View style={{ marginTop: 8, paddingHorizontal: 4 }}>
-          <Text style={[type.caption, { color: c.sub }]}>
-            Last attempt: {backupStatus.lastAttempt ? new Date(backupStatus.lastAttempt).toLocaleString() : 'Never'}
-            {backupStatus.lastSuccess ? ` · Last success: ${new Date(backupStatus.lastSuccess).toLocaleString()}` : ''}
+      <View style={{ marginTop: 8, paddingHorizontal: 4 }}>
+        <Text style={[type.caption, { color: c.sub }]}>
+          Last attempt: {backupStatus.lastAttempt ? new Date(backupStatus.lastAttempt).toLocaleString() : 'Never'}
+          {backupStatus.lastSuccess ? ` · Last success: ${new Date(backupStatus.lastSuccess).toLocaleString()}` : ''}
+        </Text>
+        {backupStatus.lastError ? (
+          <Text style={[type.caption, { color: c.danger, marginTop: 2 }]}>
+            Error: {backupStatus.lastError}
           </Text>
-          {backupStatus.lastError ? (
-            <Text style={[type.caption, { color: c.danger, marginTop: 2 }]}>
-              Error: {backupStatus.lastError}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </>
   );
 
@@ -628,7 +641,7 @@ export function GoogleDriveBackupSection({
                   </View>
                   <Text style={[type.caption, { color: c.sub, marginTop: 4, marginBottom: 4 }]}>
                     • {getRetentionCopy()}
-                    {backupStatus.enabled && autoBackupAvailable ? ' Automatic ones and the ones you make are counted separately.' : ''}
+                    {backupStatus.enabled ? ` ${backsUpByItself ? 'Automatic' : 'Daily'} ones and the ones you make are counted separately.` : ''}
                     {'\n'}• Items in Trash are not backed up.
                   </Text>
 
@@ -673,7 +686,7 @@ export function GoogleDriveBackupSection({
                   )}
                 </View>
               </>
-            ) : backupStatus.enabled && autoBackupAvailable ? autoBackupCard : null}
+            ) : backupStatus.enabled ? autoBackupCard : null}
           </View>
         )}
       </Card>

@@ -84,6 +84,8 @@ On the phone you can also turn on Automated Cloud Backup:
 - The newest five automatic backups and the newest five you made yourself are kept.
 - If it stops working, Home says so. Usually connecting Google Drive again fixes it.
 
+In a browser the same switch is called Daily Cloud Backup. Home shows when the day's backup is due and one tap on Back up makes it; Google may ask you to sign in. The passphrase is not kept, only a key made from it that the browser uses but doesn't give out. If you clear the browser's data, turn it on again.
+
 ## Phone and browser are separate
 
 Data in the Android app and data in a browser don't sync. To move between them, make an encrypted backup on one and restore it on the other.

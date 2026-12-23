@@ -60,4 +60,4 @@ Create an iOS client for bundle ID `com.assistant.personal` and set `EXPO_PUBLIC
 
 ## Automatic backup
 
-Off by default and only in the phone app. A browser forgets the passphrase and the Google sign-in, so on the web you back up by hand.
+Off by default. The phone app makes one a day by itself. In a browser Google ends the sign-in after about an hour, so there Home offers the day's backup and you tap Back up.

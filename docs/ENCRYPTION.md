@@ -1,6 +1,6 @@
 # Encrypted backups
 
-A backup file is encrypted with AES-256-GCM. The key comes from your passphrase through scrypt (N = 32768, r = 8, p = 1) with a fresh random salt for every file, so two backups made with the same passphrase still use different keys. The file header (format, KDF settings, schema version) is authenticated too, so editing any of it makes the file fail to open.
+A backup file is encrypted with AES-256-GCM. The key comes from your passphrase through scrypt (N = 32768, r = 8, p = 1) with a fresh random salt for every file, so two backups made with the same passphrase still use different keys. The automatic and daily Drive backups are the exception: they keep one key and use a new random nonce for every file. The file header (format, KDF settings, schema version) is authenticated too, so editing any of it makes the file fail to open.
 
 The passphrase is the only way in. The app never stores it and nobody can recover it. Keep it somewhere other than the backup file itself.
 

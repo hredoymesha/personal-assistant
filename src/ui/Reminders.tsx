@@ -35,7 +35,7 @@ import {
   type ReminderAction,
 } from '../services/reminders';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
-import { Repository } from '../storage/repository';
+import { savedData } from '../storage/savedData';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Chips, Field } from './components';
 import { askForOnTimeRemindersOnce } from './onTimePrompt';
@@ -51,13 +51,6 @@ async function askForPermissionOnce(): Promise<void> {
   if ((await asyncStorageStore.getItem(ASKED_KEY)) !== null) return;
   await asyncStorageStore.setItem(ASKED_KEY, new Date().toISOString());
   await allowReminderNotifications();
-}
-
-/** What is saved on this device now, for a tab whose own copy is out of date. */
-async function savedData() {
-  const saved = await new Repository(asyncStorageStore).load();
-  if (saved.status === 'error') throw new Error(saved.error);
-  return saved.data;
 }
 
 /** Keeps the reminders in step with tasks, bills and reminder settings. */

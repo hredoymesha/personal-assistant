@@ -35,7 +35,7 @@ export interface GoogleIdentityTokenResponse {
 }
 
 interface GoogleIdentityTokenClient {
-  requestAccessToken(options: { prompt: 'consent' | 'select_account' }): void;
+  requestAccessToken(options: { prompt: 'consent' | 'select_account' | '' }): void;
 }
 
 interface GoogleIdentityServices {
@@ -60,6 +60,8 @@ declare global {
 export async function requestGoogleIdentityToken(
   clientId: string,
   scope: string,
+  /** Empty: Google asks only for what it still needs. */
+  prompt: 'consent' | '' = 'consent',
 ): Promise<GoogleTokens> {
   if (typeof window === 'undefined') {
     throw new Error('Google browser sign-in is available only on the web.');
@@ -78,7 +80,11 @@ export async function requestGoogleIdentityToken(
       script.async = true;
       script.defer = true;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Could not load Google sign-in.'));
+      script.onerror = () => {
+        // Left in the page, the next try would wait for it forever
+        script.remove();
+        reject(new Error('Could not load Google sign-in.'));
+      };
       document.head.appendChild(script);
     });
   }
@@ -113,7 +119,7 @@ export async function requestGoogleIdentityToken(
         ));
       },
     });
-    client.requestAccessToken({ prompt: 'consent' });
+    client.requestAccessToken({ prompt });
   });
 }
 

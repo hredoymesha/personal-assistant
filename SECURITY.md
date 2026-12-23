@@ -19,7 +19,7 @@ Google OAuth client IDs are public by design, but this repo still leaves them ou
 - Everything is stored locally. There is no server, account, analytics or ads SDK.
 - The app's working data isn't encrypted by the app itself. Encrypted backups are; see docs/ENCRYPTION.md.
 - Google Drive uses only the `drive.file` scope, so the app can see the files it created and nothing else in your Drive. Sign-in tokens are kept in the phone's secure storage, or in the browser tab's session storage on the web.
-- Automatic Drive backup is off by default and hasn't been tested on a phone yet.
+- Automatic Drive backup is off by default. The phone keeps the passphrase in its secure storage. A browser keeps only a key made from it, stored so that it can be used but not read out.
 - Contacts and location are read only when you tap the button that needs them.
 - The microphone is on only while you speak a Quick command. The phone's or browser's speech service, usually Google, gets the sound; the app doesn't keep it.
 

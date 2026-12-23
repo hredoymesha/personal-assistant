@@ -12,7 +12,7 @@ import type { RandomSource } from './random';
  * Only reputable primitives (@noble/hashes, @noble/ciphers, MIT, pure JS) are used; nothing custom.
  * On the phone, backups and restores use the phone's own AES instead (services/phoneCipher); the file is the same.
  * Neither the passphrase nor the key is ever written here. A fresh salt (=> a fresh key) and nonce
- * are generated per backup. Automatic backups are the exception: they pass in a key made once, and
+ * are generated per backup. Automatic and daily backups are the exception: they use a key made once, and
  * only the nonce is fresh. It is 96 random bits, so one backup a day never gets near a repeat. The
  * header is authenticated, so editing any of it (KDF cost, schema number, ...) makes decryption fail.
  */
@@ -155,6 +155,8 @@ export interface EncryptDeps {
   savedKey?: BackupKey;
   /** Defaults to the JavaScript cipher. */
   seal?: SealText;
+  /** Used instead of a passphrase. */
+  keptKey?: KeptKey;
 }
 
 /** AES-256-GCM of the text as base64, tag at the end. Must check that it decrypts back before returning. */
@@ -176,6 +178,9 @@ const openInJs: OpenText = async (key, nonce, ciphertext, aad) => gcm(key, nonce
 
 export interface BackupKey { salt: Uint8Array; key: Uint8Array }
 
+/** A key that cannot be read out, only used. seal has the same duty as SealText. */
+export interface KeptKey { salt: Uint8Array; seal: (nonce: Uint8Array, text: string, aad: Uint8Array) => Promise<string> }
+
 /** The slow part of a backup on its own, for a caller that keeps the key between backups. */
 export async function deriveBackupKey(passphrase: string, random: RandomSource): Promise<BackupKey> {
   const salt = random.bytes(16);
@@ -185,10 +190,13 @@ export async function deriveBackupKey(passphrase: string, random: RandomSource):
 
 /** Throws (never returns a file) if anything is wrong; there is no plaintext fallback. */
 export async function encryptBackup(plaintext: string, passphrase: string, deps: EncryptDeps): Promise<string> {
-  if (passphraseLength(passphrase) < MIN_PASSPHRASE_CHARS) throw new Error(`Passphrase must be at least ${MIN_PASSPHRASE_CHARS} characters.`);
-  if (!/\S/.test(passphrase)) throw new Error('Passphrase cannot be only spaces.');
+  const { keptKey } = deps;
+  if (!keptKey) {
+    if (passphraseLength(passphrase) < MIN_PASSPHRASE_CHARS) throw new Error(`Passphrase must be at least ${MIN_PASSPHRASE_CHARS} characters.`);
+    if (!/\S/.test(passphrase)) throw new Error('Passphrase cannot be only spaces.');
+  }
   if (plaintext.length > MAX_PLAINTEXT_CHARS) throw new Error('Your data is too large for a backup. Remove some receipt photos, then try again.');
-  const salt = deps.savedKey?.salt ?? deps.random.bytes(16);
+  const salt = keptKey?.salt ?? deps.savedKey?.salt ?? deps.random.bytes(16);
   const nonce = deps.random.bytes(12);
   if (salt?.length !== 16 || nonce?.length !== 12) throw new Error('Secure random generator failed; nothing was written.');
   let kdf: BackupHeader['kdf'] = { ...DEFAULT_KDF, salt: base64Encode(salt) };
@@ -219,6 +227,7 @@ export async function encryptBackup(plaintext: string, passphrase: string, deps:
     if (Date.now() - startedAt >= timeoutMs) throw new Error('Backup key derivation timed out; no file was created.');
   };
   checkCanContinue();
+  if (keptKey) return JSON.stringify({ ...header, ciphertext: await keptKey.seal(nonce, plaintext, aadFor(header)) });
   const key = deps.savedKey?.key.slice() ?? await deriveKey(passphrase, header, deps.onProgress, checkCanContinue);
   try {
     checkCanContinue();

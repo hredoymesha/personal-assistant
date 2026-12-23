@@ -1,6 +1,7 @@
 import { KeyValueStore } from '../storage/store';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
 import { AUTOBACKUP_KEY_KEY, AUTOBACKUP_PASSPHRASE_KEY } from './autoBackup';
+import { browserBackupKey, type BrowserBackupKey } from './browserBackupKey';
 import { clearCachedFiles } from './files';
 import { clearTokens, signOutGoogle, type FetchFunction } from './googleAuth';
 import { clearPreRestoreSnapshot, snapshotVaultKey } from './restoreRollback';
@@ -18,6 +19,7 @@ export interface EraseDeps {
   store?: ErasableStore;
   vault?: Vault;
   fetchFn?: FetchFunction;
+  browserKey?: BrowserBackupKey | null;
   clearCache?: () => boolean;
   now?: number;
 }
@@ -47,6 +49,7 @@ export async function eraseDeviceData(deps: EraseDeps = {}): Promise<void> {
   try {
     await vault.remove(AUTOBACKUP_PASSPHRASE_KEY);
     await vault.remove(AUTOBACKUP_KEY_KEY);
+    await (deps.browserKey ?? browserBackupKey)?.forget();
   } catch {
     failed.push('auto-backup passphrase');
   }
