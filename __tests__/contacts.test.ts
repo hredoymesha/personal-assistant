@@ -511,11 +511,11 @@ describe('Cached Contacts Search & Empty-State Summarizer (Pure Domain Behavior)
 
 describe('uniquePhones', () => {
   it('lists a number once even when the phone repeats it per account', () => {
-    expect(uniquePhones(['+8801739286043', '+8801739286043', '+8801739286043'])).toEqual(['+8801739286043']);
+    expect(uniquePhones(['+8801700000001', '+8801700000001', '+8801700000001'])).toEqual(['+8801700000001']);
   });
 
   it('treats +880 1..., 880 1... and 01... as the same Bangladesh number', () => {
-    expect(uniquePhones(['01676492177', '+880 1676-492177', '8801676492177'])).toEqual(['01676492177']);
+    expect(uniquePhones(['01700000001', '+880 1700-000001', '8801700000001'])).toEqual(['01700000001']);
   });
 
   it('keeps genuinely different numbers', () => {
@@ -529,18 +529,18 @@ describe('Duplicate device contacts', () => {
 
   it('shows a person kept twice on the phone once', () => {
     const out = mergeDuplicateContacts([
-      entry('sim1', 'Abir Phtogrphr', ['+8801789159082']),
-      entry('g1', 'Abir Phtogrphr', ['01789159082'], ['abir@example.com'], 'file://abir.jpg'),
-      entry('g2', 'Abir', ['+8801863968081']),
+      entry('sim1', 'Karim Uddin', ['+8801700000001']),
+      entry('g1', 'Karim Uddin', ['01700000001'], ['karim@example.com'], 'file://karim.jpg'),
+      entry('g2', 'Karim', ['+8801800000002']),
     ]);
     expect(out.map((c) => c.id)).toEqual(['sim1', 'g2']);
-    expect(out[0]).toMatchObject({ emails: ['abir@example.com'], photoUri: 'file://abir.jpg' });
+    expect(out[0]).toMatchObject({ emails: ['karim@example.com'], photoUri: 'file://karim.jpg' });
   });
 
   it('keeps people who only share a name or only share a number', () => {
     const out = mergeDuplicateContacts([
-      entry('a', 'Office', ['01712474607']), entry('b', 'Office', ['01713103818']),
-      entry('c', 'Ac Shop', ['01712474607']), entry('d', 'No number', []), entry('e', 'No number', []),
+      entry('a', 'Office', ['01700000001']), entry('b', 'Office', ['01700000002']),
+      entry('c', 'Shop', ['01700000001']), entry('d', 'No number', []), entry('e', 'No number', []),
     ]);
     expect(out.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
   });

@@ -12,23 +12,23 @@ This is a testing preview of version 1.0.0. It isn't on Google Play yet.
 ## Features
 
 - Home: today's tasks, a month summary, and an Emergency SOS panel that calls your emergency number (999 by default) or sends your location to someone you choose.
-- Tasks: due dates, times, priorities, repeating tasks, search and undo. Optional reminders for tasks and bills, on the due day or the day before.
+- Tasks: due dates, times, priorities, repeating tasks, search and undo. Optional reminders for tasks and bills, on the due day or the day before. In the browser they show while the app is open.
 - Money: expenses with receipts, savings goals, debts paid oldest first, wallets with transfers, and mess groups that split meals and shared costs.
 - Cycle: monthly bills and income, partial payments, a month overview, month locking, CSV, Excel and PDF export of each month, and a daily expense sheet with custom columns and CSV, Excel and PDF export.
-- Settings: theme, currency, reminders, emergency number, sample data, Trash, contacts, passphrase-encrypted backups and optional Google Drive backup.
+- Settings: theme, currency, reminders, emergency number, sample data, Trash, contacts from the phone or a .vcf file, passphrase-encrypted backups and optional Google Drive backup.
 
 Money is stored in whole poisha or cents, so totals are exact, and amounts in different currencies are never added together.
 
 ## Running it
 
-You need Node.js 20 or newer.
+You need Node.js 22 (22.13 or newer).
 
 ```bash
 npm install
-npx expo start
+npx expo start --web
 ```
 
-Scan the QR code with Expo Go. Phone and computer have to be on the same Wi-Fi. For the browser version run `npx expo start --web`.
+That opens the browser version. Expo Go can't run the phone app, because it lacks the speech module; install the APK or build one.
 
 Tap Load sample data on Home to look around with made-up records. Settings > Remove sample data takes them out again.
 
@@ -36,15 +36,15 @@ Phone and browser data are separate. To move data between them, make an encrypte
 
 ## Building the APK
 
-The APK is built with Expo's EAS service; see [docs/APK_GUIDE.md](docs/APK_GUIDE.md). Release builds are attached to [GitHub Releases](https://github.com/hredoymesha/personal-assistant/releases) with their SHA-256 checksum.
+The APK is built with EAS; see [docs/APK_GUIDE.md](docs/APK_GUIDE.md). Release builds are attached to [GitHub Releases](https://github.com/hredoymesha/personal-assistant/releases) with their SHA-256 checksum.
 
 ## Google Drive backup
 
-Optional, and off until set up with your own Google Cloud project; see [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md). Once set up, you can back up to your own Drive from the browser and the Android app. The Android app can also do it by itself, at most once a day when you open it.
+Optional, and off until set up with your own Google Cloud project; see [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md). Once set up, you can back up to your own Drive from the browser and the Android app. The Android app can also do it by itself, at most once a day when you open it; in the browser, Home offers the day's backup.
 
 ## Privacy
 
-- The app doesn't encrypt its working data. On a phone it sits in the app's private storage; in a browser, in localStorage.
+- The app doesn't encrypt its working data. On a phone it sits in the app's private storage; in a browser, in that site's localStorage and IndexedDB.
 - Backups are encrypted with AES-256-GCM using a key derived from your passphrase. A lost passphrase can't be recovered.
 - Plain JSON and CSV exports are readable by anyone who has the file.
 - Contacts and location are only read when you tap the button that needs them.
@@ -66,8 +66,8 @@ GitHub Actions runs these and a web export on every push. Pushes to `main` also 
 
 - Tested on one Android phone so far, and not on iPhone.
 - Reloading the web version while offline doesn't work.
-- Long lists slow down past roughly 10,000 records.
-- Backups and imports are capped at 5 million characters.
+- Long lists get slow after a few thousand records.
+- Receipts can use up to 20 MB in all, and a whole backup about 30 MB.
 - The interface is in English; the command box also understands Bangla.
 
 ## License

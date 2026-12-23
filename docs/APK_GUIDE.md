@@ -1,6 +1,6 @@
 # Building the Android APK
 
-Builds run on Expo's EAS service, which needs a free Expo account. Android Studio isn't required.
+Builds run on Expo's EAS service, which needs a free Expo account. Android Studio isn't required. On Linux or macOS with the Android SDK and NDK, add `--local` to the build command to build on your own machine.
 
 | Profile | Output | For |
 | --- | --- | --- |
@@ -29,7 +29,10 @@ For Google Drive on Android, set `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` as an EA
 - The keyboard doesn't hide the field being typed in
 - Encrypted backup: create, share, verify, restore
 - Daily sheet: CSV, Excel and PDF export open in other apps; CSV and Excel import
-- Contacts permission and refresh
+- Contacts: permission and refresh, import from a .vcf file
+- Receipts: take a photo, attach a file, open it again
+- Reminders: one rings on time, Snooze and Mark done work
+- Google Drive: connect, back up, restore
 - Quick command: Speak English and Speak বাংলা, microphone permission prompt
 - SOS: dialer opens (don't call), location permission prompt
 - Data is still there after closing the app and reopening it offline

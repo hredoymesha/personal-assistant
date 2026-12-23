@@ -4,7 +4,7 @@ Issues and pull requests are welcome. A few things keep the app what it is:
 
 - It works without an account, a server, analytics or ads. Please open an issue before adding a paid service, analytics, remote AI or automatic cloud sync.
 - Money is always whole minor units (poisha, cents), never floating point, and different currencies are never added together.
-- The app never guesses a missing amount, currency, date or category. It asks.
+- The app never guesses a missing amount or category. It asks. A missing currency becomes the default one and an expense without a date is today's; both can be changed before saving.
 - No `console.*` in `src` (lint enforces it), so nothing personal ends up in logs.
 
 ## Before a pull request

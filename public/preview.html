@@ -18,7 +18,7 @@
   p { margin: 0 0 16px; }
   .sub { color: var(--sub); }
   .links { display: grid; gap: 12px; margin: 24px 0; }
-  .links a, .links span { display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-decoration: none; }
+  .links a { display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); text-decoration: none; }
   .links a:hover, .links a:focus-visible { border-color: var(--accent); }
   .links small { display: block; color: var(--sub); }
   h2 { font-size: 20px; margin: 32px 0 8px; }
@@ -40,8 +40,7 @@
   <h2>Still in testing</h2>
   <ul>
     <li>The Android app has been tried on one phone so far.</li>
-    <li>Google Drive backup isn't set up in this preview. Encrypted backup files work.</li>
-    <li>Contacts, SOS calling and location sharing only work in the Android app.</li>
+    <li>Reading the phone's contacts and sharing your location only work in the Android app.</li>
     <li>The web version needs a connection when you reload it.</li>
   </ul>
 
@@ -65,13 +64,8 @@
     a.appendChild(s);
     links.appendChild(a);
   }
-  if (APK_URL) add(APK_URL, 'Download the Android APK', 'Test build. Check the SHA-256 checksum on the release page before installing.');
-  else {
-    var p = document.createElement('span');
-    p.textContent = 'Android APK: not published yet';
-    links.appendChild(p);
-  }
-  if (SOURCE_URL) add(SOURCE_URL, 'Source code on GitHub', 'Build it yourself or read how it works.');
+  add(APK_URL, 'Download the Android APK', 'Test build. Check the SHA-256 checksum on the release page before installing.');
+  add(SOURCE_URL, 'Source code on GitHub', 'Build it yourself or read how it works.');
   add('./privacy-policy.html', 'Privacy policy', 'What the app stores and where.');
 </script>
 </body>
