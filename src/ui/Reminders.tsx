@@ -1,17 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Linking, View } from 'react-native';
 import { parseTimeInput } from '../domain/dates';
-import { liveSnoozes, reminderSettings, remindersShowingNow, remindersToSchedule, taskToFinish } from '../domain/reminders';
+import {
+  earlyTimesAfter,
+  liveSnoozes,
+  openReminderKeys,
+  reminderSettings,
+  remindersShowingNow,
+  remindersToSchedule,
+  taskToFinish,
+} from '../domain/reminders';
 import type { ReminderSettings } from '../domain/types';
 import {
   allowExactReminders,
   allowReminderNotifications,
+  clearShownReminders,
   dismissReminder,
   exactRemindersAllowed,
+  loadEarlyTimes,
   loadSnoozes,
   onReminderAction,
   reminderPermission,
   remindersUseSystemNotifications,
+  saveEarlyTimes,
   saveSnoozes,
   scheduleReminders,
   snoozeReminder,
@@ -35,42 +46,66 @@ async function askForPermissionOnce(): Promise<void> {
   await allowReminderNotifications();
 }
 
-/** Rebuilds the phone's scheduled reminders whenever tasks, bills or reminder settings change. */
+/** Keeps the phone's reminders in step with tasks, bills and reminder settings. */
 export function ReminderSync() {
   const app = useApp();
   const { status, data } = app;
   const latest = useRef(app);
   useEffect(() => { latest.current = app; });
   const lastPlan = useRef<string | null>(null);
-  // Runs one rebuild at a time so a slow one cannot leave old reminders behind a newer one.
+  const lastAllowed = useRef<string | null>(null);
+  // Runs one update at a time so a slow one cannot leave old reminders behind a newer one.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const exact = useExactReminders();
   const { value: permission, refresh: refreshPermission } = useReminderPermission();
 
+  const update = useCallback(async () => {
+    const now = new Date();
+    const current = latest.current.data;
+    const early = await loadEarlyTimes(asyncStorageStore);
+    const plan = remindersToSchedule(current, now, early);
+    const snoozes = await loadSnoozes(asyncStorageStore);
+    const live = liveSnoozes(snoozes, current, now);
+    const findOpen = (keys: string[]) => openReminderKeys(keys, current);
+    const allowed = JSON.stringify([exact, permission]);
+    const signature = JSON.stringify([allowed, plan, live]);
+    if (signature !== lastPlan.current) {
+      const inFront = AppState.currentState !== 'background';
+      if (inFront) {
+        if (plan.length && permission === 'ask') await askForPermissionOnce().then(refreshPermission, () => {});
+        // Not awaited: the question waits for the logo screen, and reminders should not wait for it.
+        if (plan.length && !exact) askForOnTimeRemindersOnce().catch(() => {});
+      }
+      if (live.length !== snoozes.length) await saveSnoozes(live, asyncStorageStore);
+      // Alarms set before exact timing was allowed (or after it was taken away) are set again.
+      const all = allowed !== lastAllowed.current;
+      await scheduleReminders(plan, live, { all, findOpen: reminderSettings(current).enabled ? findOpen : undefined });
+      const nextEarly = earlyTimesAfter(permission === 'granted' ? plan : [], early, now);
+      if (JSON.stringify(nextEarly) !== JSON.stringify(early)) await saveEarlyTimes(nextEarly, asyncStorageStore);
+      lastAllowed.current = allowed;
+      // A question skipped in the background is asked when the app is back in front.
+      lastPlan.current = inFront ? signature : null;
+    }
+    await clearShownReminders(findOpen);
+  }, [exact, permission, refreshPermission]);
+
   useEffect(() => {
     if (status !== 'ready' || !remindersUseSystemNotifications || exact === null || permission === null) return;
-    const handle = setTimeout(() => {
-      const plan = remindersToSchedule(data, new Date());
-      // Alarms set before exact timing was allowed (or after it was taken away) are set again.
-      const signature = JSON.stringify([exact, permission, plan]);
-      if (signature === lastPlan.current) return;
-      lastPlan.current = signature;
-      queue.current = queue.current
-        .then(() => (plan.length && permission === 'ask' ? askForPermissionOnce().then(refreshPermission, () => {}) : undefined))
-        .then(() => {
-          // Not awaited: the question waits for the logo screen, and reminders should not wait for it.
-          if (plan.length && !exact) askForOnTimeRemindersOnce().catch(() => {});
-        })
-        .then(async () => {
-          const all = await loadSnoozes(asyncStorageStore);
-          const live = liveSnoozes(all, data, new Date());
-          if (live.length !== all.length) await saveSnoozes(live, asyncStorageStore);
-          await scheduleReminders(plan, live);
-        })
-        .catch(() => { lastPlan.current = null; });
-    }, 800);
-    return () => clearTimeout(handle);
-  }, [status, data, exact, permission, refreshPermission]);
+    const run = () => { queue.current = queue.current.then(update).catch(() => { lastPlan.current = null; }); };
+    // Android stops timers once the app leaves the screen, so a change made just before is not left waiting.
+    if (AppState.currentState === 'background') { run(); return; }
+    let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => { timer = null; run(); }, 800);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && timer === null) return;
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      run();
+    });
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [status, data, exact, permission, update]);
 
   useEffect(() => {
     if (status !== 'ready' || !remindersUseSystemNotifications) return;

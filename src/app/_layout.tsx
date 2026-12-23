@@ -13,6 +13,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { ReminderSync } from '../ui/Reminders';
 import { AutoBackup } from '../ui/AutoBackup';
 import { markSplashGone } from '../ui/splashGone';
+import { useRestartOnNewTimeZone } from '../ui/timeZone';
 
 export { ErrorBoundary };
 
@@ -126,6 +127,7 @@ function Shell() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 420;
+  useRestartOnNewTimeZone();
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />

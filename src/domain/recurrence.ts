@@ -28,6 +28,20 @@ export function nextDueAfter(task: Repeating, today: string): string | null {
   return next;
 }
 
+/** The first date on or after `day` that a repeating task falls on; its own date when that is not past. */
+export function repeatOnOrAfter(task: Repeating, day: string): string | null {
+  if (!task.dueDate || task.recurrence === 'none') return null;
+  if (task.dueDate >= day) return task.dueDate;
+  if (task.recurrence === 'monthly') {
+    const repeatDay = task.repeatDay ?? dayOf(task.dueDate);
+    const sameMonth = withDay(day, repeatDay);
+    return sameMonth >= day ? sameMonth : withDay(addMonths(`${day.slice(0, 7)}-01`, 1), repeatDay);
+  }
+  const step = task.recurrence === 'weekly' ? 7 : 1;
+  const late = Math.round((Date.parse(day) - Date.parse(task.dueDate)) / 86_400_000);
+  return addDays(task.dueDate, Math.ceil(late / step) * step);
+}
+
 /** Day to remember for a task; a later day is kept only when this month is too short for it. */
 export function repeatDayFor(dueDate: string | null, recurrence: Recurrence, chosen?: number | null): number | null {
   if (recurrence !== 'monthly' || !dueDate) return null;

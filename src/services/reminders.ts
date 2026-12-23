@@ -1,7 +1,19 @@
 import * as Notifications from 'expo-notifications';
 import { AndroidAudioContentType, AndroidAudioUsage, AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
-import { reminderFireDate, parseSnoozes, SNOOZE_MINUTES, withSnooze, type Reminder, type SnoozedReminder } from '../domain/reminders';
+import { toDateStr } from '../domain/dates';
+import {
+  keyDueDate,
+  parseEarlyTimes,
+  parseSnoozes,
+  reminderFireDate,
+  reminderItem,
+  SNOOZE_MINUTES,
+  withSnooze,
+  type EarlyTimes,
+  type Reminder,
+  type SnoozedReminder,
+} from '../domain/reminders';
 import type { KeyValueStore } from '../storage/store';
 import { addInCallReminderTime, setInCallReminderTimes } from '../../modules/reminder-alarm';
 
@@ -14,6 +26,10 @@ const BILL_CATEGORY = 'bill-due';
 const SNOOZE_PREFIX = 'snooze:';
 // Device-local: a snooze is about this phone's notifications, not part of the backup.
 export const SNOOZES_KEY = 'aio.reminders.snoozed';
+// Device-local too: which "1 day before" reminders this phone has already set.
+export const EARLY_KEY = 'aio.reminders.early';
+// A reminder this late is not coming by itself any more, or is held back by battery saving.
+const LATE_MS = 60_000;
 export const SNOOZE_ACTION = 'snooze';
 export const DONE_ACTION = 'done';
 
@@ -79,32 +95,131 @@ function categoryFor(key: string): string {
   return key.startsWith('task:') ? TASK_CATEGORY : BILL_CATEGORY;
 }
 
-function schedule(identifier: string, key: string, title: string, body: string, date: Date) {
+/** The task or bill a notification is about, or null when it is not a reminder. */
+function reminderKey(notificationId: string): string | null {
+  const key = notificationId.startsWith(SNOOZE_PREFIX) ? notificationId.slice(SNOOZE_PREFIX.length) : notificationId;
+  return keyDueDate(key) ? key : null;
+}
+
+/** One alarm on the phone: a reminder or a snoozed one. */
+interface Alarm {
+  id: string;
+  title: string;
+  body: string;
+  at: number;
+}
+
+/** Without a time it shows at once. */
+function schedule({ id, title, body, at }: Omit<Alarm, 'at'> & { at?: number }) {
   return Notifications.scheduleNotificationAsync({
-    identifier,
-    content: { title, body, sound: SOUND, priority: Notifications.AndroidNotificationPriority.MAX, categoryIdentifier: categoryFor(key) },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL_ID },
+    identifier: id,
+    content: { title, body, sound: SOUND, priority: Notifications.AndroidNotificationPriority.MAX, categoryIdentifier: categoryFor(reminderKey(id) ?? id) },
+    trigger: at === undefined
+      ? { channelId: CHANNEL_ID }
+      : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at), channelId: CHANNEL_ID },
   });
 }
 
+/** What the phone has waiting now, or null when it cannot say. */
+async function waitingAlarms(): Promise<Alarm[] | null> {
+  try {
+    return (await Notifications.getAllScheduledNotificationsAsync()).map(({ identifier, content, trigger }) => {
+      const at = (trigger as { value?: unknown } | null)?.value;
+      return { id: identifier, title: content.title ?? '', body: content.body ?? '', at: typeof at === 'number' ? at : NaN };
+    });
+  } catch {
+    return null;
+  }
+}
+
+type FindOpen = (keys: string[]) => Set<string>;
+
+interface ScheduleOptions {
+  /** Set unchanged alarms again too: after the app starts or on-time permission changes. */
+  all?: boolean;
+  /** Which of these reminders are about something still open. */
+  findOpen?: FindOpen;
+}
+
 /**
- * Replaces every scheduled reminder with `reminders` and the snoozes still due. The app schedules
- * nothing else, so clearing all of them is how changed, paid, finished and deleted items lose their old reminder.
+ * Makes the phone's alarms match `reminders` and the snoozes still due. Only what differs is
+ * touched, so closing the app halfway never leaves the other reminders unset.
  */
-export async function scheduleReminders(reminders: Reminder[], snoozes: SnoozedReminder[] = []): Promise<void> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
-  setInCallReminderTimes([]);
-  if (reminders.length === 0 && snoozes.length === 0) return;
-  if (!(await Notifications.getPermissionsAsync()).granted) return;
+export async function scheduleReminders(reminders: Reminder[], snoozes: SnoozedReminder[] = [], { all = true, findOpen = () => new Set() }: ScheduleOptions = {}): Promise<void> {
+  const wanted: Alarm[] = [
+    ...reminders.map((r) => ({ id: r.key, title: r.title, body: r.body, at: reminderFireDate(r).getTime() })),
+    ...snoozes.map((s) => ({ ...s, id: SNOOZE_PREFIX + s.key })),
+  ];
+  const { granted } = await Notifications.getPermissionsAsync();
+  const waiting = granted ? await waitingAlarms() : null;
+  if (waiting === null) {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    setInCallReminderTimes([]);
+    if (!granted || wanted.length === 0) return;
+  }
+
+  const wantedIds = new Set(wanted.map((a) => a.id));
+  const old = (waiting ?? []).filter((a) => !wantedIds.has(a.id));
+  const late = lateAlarms(old, findOpen);
+  for (const alarm of old) {
+    if (!late.includes(alarm)) await Notifications.cancelScheduledNotificationAsync(alarm.id);
+  }
+  setInCallReminderTimes(wanted.map((a) => a.at));
+
+  const now = new Map((waiting ?? []).map((a) => [a.id, a]));
+  const same = (a: Alarm) => {
+    const b = now.get(a.id);
+    return b !== undefined && a.at === b.at && a.title === b.title && a.body === b.body;
+  };
+  const changed = wanted.filter((a) => !same(a));
+  const toSet = all ? [...changed, ...wanted.filter(same)] : changed;
+  const toShow = all ? late.filter((a) => a.at < Date.now() - LATE_MS) : [];
+  if (toSet.length === 0 && toShow.length === 0) return;
   await ensureChannel();
   await ensureCategories();
-  for (const reminder of reminders) {
-    await schedule(reminder.key, reminder.key, reminder.title, reminder.body, reminderFireDate(reminder));
+  for (const alarm of toSet) await schedule(alarm);
+  for (const { id, title, body, at } of toShow) {
+    await schedule({ id, title: toDateStr(new Date(at)) === toDateStr(new Date()) ? title : 'Missed reminder', body });
+    await Notifications.cancelScheduledNotificationAsync(id);
   }
-  for (const snooze of snoozes) {
-    await schedule(SNOOZE_PREFIX + snooze.key, snooze.key, snooze.title, snooze.body, new Date(snooze.at));
+}
+
+/** Alarms whose time has passed but that have not rung, for things still open; the last one of each task or bill. */
+function lateAlarms(alarms: Alarm[], findOpen: FindOpen): Alarm[] {
+  const passed = alarms.filter((a) => a.at <= Date.now() && reminderKey(a.id));
+  if (passed.length === 0) return [];
+  const open = findOpen(passed.map((a) => reminderKey(a.id) as string));
+  const last = new Map<string, Alarm>();
+  for (const alarm of passed.sort((a, b) => a.at - b.at)) {
+    const key = reminderKey(alarm.id) as string;
+    if (open.has(key)) last.set(reminderItem(key), alarm);
   }
-  setInCallReminderTimes([...reminders.map((r) => reminderFireDate(r).getTime()), ...snoozes.map((s) => s.at)]);
+  return [...last.values()];
+}
+
+/** Takes away shown reminders whose task or bill is done, paid, moved or deleted, or has a newer one showing. */
+export async function clearShownReminders(findOpen: FindOpen): Promise<void> {
+  const shown = (await Notifications.getPresentedNotificationsAsync())
+    .map((n) => ({ id: n.request.identifier, key: reminderKey(n.request.identifier) ?? '', at: n.date }))
+    .filter((n) => n.key !== '');
+  if (shown.length === 0) return;
+  const open = findOpen(shown.map((n) => n.key));
+  const newest = new Map<string, number>();
+  for (const { key, at } of shown) {
+    if (open.has(key)) newest.set(reminderItem(key), Math.max(at, newest.get(reminderItem(key)) ?? 0));
+  }
+  for (const { id, key, at } of shown) {
+    if (!open.has(key) || at < (newest.get(reminderItem(key)) ?? 0)) await dismissReminder(id);
+  }
+}
+
+export async function loadEarlyTimes(store: KeyValueStore): Promise<EarlyTimes> {
+  return parseEarlyTimes(await store.getItem(EARLY_KEY));
+}
+
+export async function saveEarlyTimes(early: EarlyTimes, store: KeyValueStore): Promise<void> {
+  if (Object.keys(early).length === 0) await store.removeItem(EARLY_KEY);
+  else await store.setItem(EARLY_KEY, JSON.stringify(early));
 }
 
 export async function loadSnoozes(store: KeyValueStore): Promise<SnoozedReminder[]> {
@@ -135,8 +250,8 @@ export function readReminderAction(payload: unknown): ReminderAction | null {
   const request = p?.notification?.request;
   const id = request?.identifier;
   if ((action !== SNOOZE_ACTION && action !== DONE_ACTION) || typeof id !== 'string') return null;
-  const key = id.startsWith(SNOOZE_PREFIX) ? id.slice(SNOOZE_PREFIX.length) : id;
-  if (!/^(task|bill):/.test(key)) return null;
+  const key = reminderKey(id);
+  if (!key) return null;
   const title = typeof request?.content?.title === 'string' ? request.content.title : 'Reminder';
   const body = typeof request?.content?.body === 'string' ? request.content.body : '';
   return { action, key, notificationId: id, title, body };
@@ -149,7 +264,7 @@ export async function snoozeReminder(press: ReminderAction, store: KeyValueStore
   await saveSnoozes(withSnooze(await loadSnoozes(store), snooze), store);
   await ensureChannel();
   await ensureCategories();
-  await schedule(SNOOZE_PREFIX + snooze.key, snooze.key, snooze.title, snooze.body, new Date(snooze.at));
+  await schedule({ ...snooze, id: SNOOZE_PREFIX + snooze.key });
   addInCallReminderTime(snooze.at);
 }
 

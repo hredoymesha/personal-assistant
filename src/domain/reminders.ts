@@ -1,6 +1,7 @@
 import { computeGroupedMonthSheet } from './cycle';
 import { addDays, addMonths, isValidDateStr, toDateStr, toLocalStamp, type DateStr } from './dates';
 import { formatMoney } from './money';
+import { repeatOnOrAfter } from './recurrence';
 import { activeTasks } from './summaries';
 import type { AppData, ReminderSettings, Task } from './types';
 
@@ -10,6 +11,8 @@ export const DEFAULT_REMINDERS: ReminderSettings = { enabled: true, when: 'same_
 // Android keeps a few hundred alarms per app; the nearest ones are enough because the list is
 // rebuilt every time the data changes or the app opens.
 const MAX_SCHEDULED = 60;
+// A repeating task left undone rings again on its next dates too, even if the app is not opened.
+const REPEATS_AHEAD = 14;
 
 export interface Reminder {
   /** Stable per item, so the same reminder is not shown twice. */
@@ -32,25 +35,37 @@ function fireTime(settings: ReminderSettings, dueDate: DateStr, dueTime: string 
   return { date: dueDate, time: dueTime ?? settings.time };
 }
 
-function dueLabel(settings: ReminderSettings): string {
-  return settings.when === 'day_before' ? 'due tomorrow' : 'due today';
+interface DueItem {
+  key: string;
+  kind: 'Task' | 'Bill';
+  text: string;
+  dueDate: DateStr;
+  dueTime: string | null;
+  task?: Task;
 }
 
-/** Every open task and unpaid Cycle bill due from `today` on, with the time its reminder fires. */
-export function allReminders(data: AppData, today: DateStr): Reminder[] {
-  const settings = reminderSettings(data);
-  const out: Reminder[] = [];
+function taskDue(task: Task, dueDate: DateStr): DueItem {
+  const text = task.dueTime ? `${task.title} at ${task.dueTime}` : task.title;
+  return { key: `task:${task.id}:${dueDate}`, kind: 'Task', text, dueDate, dueTime: task.dueTime, task };
+}
+
+function toReminder(item: DueItem, settings: ReminderSettings): Reminder {
+  const label = settings.when === 'day_before' ? 'due tomorrow' : 'due today';
+  return { key: item.key, title: `${item.kind} ${label}`, body: item.text, dueDate: item.dueDate, ...fireTime(settings, item.dueDate, item.dueTime) };
+}
+
+function byTime(a: Reminder, b: Reminder): number {
+  return `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || a.key.localeCompare(b.key);
+}
+
+/** Open tasks and unpaid Cycle bills due from `today` on. A late repeating task counts from its next date. */
+function dueItems(data: AppData, today: DateStr): DueItem[] {
+  const out: DueItem[] = [];
 
   for (const task of activeTasks(data.tasks)) {
-    if (task.done || !task.dueDate || task.dueDate < today) continue;
-    const at = fireTime(settings, task.dueDate, task.dueTime);
-    out.push({
-      key: `task:${task.id}:${task.dueDate}`,
-      title: `Task ${dueLabel(settings)}`,
-      body: task.dueTime ? `${task.title} at ${task.dueTime}` : task.title,
-      dueDate: task.dueDate,
-      ...at,
-    });
+    if (task.done || !task.dueDate) continue;
+    const dueDate = task.dueDate >= today ? task.dueDate : repeatOnOrAfter(task, today);
+    if (dueDate) out.push(taskDue(task, dueDate));
   }
 
   for (const monthKey of [today.slice(0, 7), addMonths(today, 1).slice(0, 7)]) {
@@ -58,25 +73,81 @@ export function allReminders(data: AppData, today: DateStr): Reminder[] {
     for (const state of sheet.groups.flatMap((group) => group.billStates)) {
       const { bill } = state;
       if (state.status === 'paid' || state.status === 'paused' || state.remainingMinor <= 0 || state.computedDueDate < today) continue;
-      const at = fireTime(settings, state.computedDueDate, null);
       out.push({
         key: `bill:${bill.id}:${state.computedDueDate}`,
-        title: `Bill ${dueLabel(settings)}`,
-        body: `${bill.name}: ${formatMoney(state.remainingMinor, bill.currency)} left to pay`,
+        kind: 'Bill',
+        text: `${bill.name}: ${formatMoney(state.remainingMinor, bill.currency)} left to pay`,
         dueDate: state.computedDueDate,
-        ...at,
+        dueTime: null,
       });
     }
   }
 
-  return out.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || a.key.localeCompare(b.key));
+  return out;
 }
 
-/** Reminders to hand to the phone's alarm system: only those still in the future. */
-export function remindersToSchedule(data: AppData, now: Date): Reminder[] {
-  if (!reminderSettings(data).enabled) return [];
+/** Every open task and unpaid Cycle bill due from `today` on, with the time its reminder fires. */
+export function allReminders(data: AppData, today: DateStr): Reminder[] {
+  const settings = reminderSettings(data);
+  return dueItems(data, today).map((item) => toReminder(item, settings)).sort(byTime);
+}
+
+/** When each "1 day before" reminder was set to ring, in ms by key; kept on the device only. */
+export type EarlyTimes = Record<string, number>;
+
+/**
+ * Reminders to hand to the phone's alarm system: only those still in the future. An item added or
+ * moved after its day-before time has passed rings on the due day instead.
+ */
+export function remindersToSchedule(data: AppData, now: Date, early: EarlyTimes = {}): Reminder[] {
+  const settings = reminderSettings(data);
+  if (!settings.enabled) return [];
   const stamp = toLocalStamp(now);
-  return allReminders(data, toDateStr(now)).filter((r) => `${r.date} ${r.time}` > stamp).slice(0, MAX_SCHEDULED);
+  const ahead = (r: Reminder) => `${r.date} ${r.time}` > stamp;
+  const plan = (item: DueItem) => {
+    const r = toReminder(item, settings);
+    const rang = early[item.key] <= now.getTime();
+    return ahead(r) || rang || settings.when === 'same_day' ? r : toReminder(item, { ...settings, when: 'same_day' });
+  };
+  const items = dueItems(data, toDateStr(now));
+  const first = items.map(plan).filter(ahead).sort(byTime).slice(0, MAX_SCHEDULED);
+  const repeats = items
+    .filter((item) => item.task && item.task.recurrence !== 'none')
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .slice(0, MAX_SCHEDULED)
+    .flatMap(({ task, dueDate }) => laterDates(task as Task, dueDate).map((day) => plan(taskDue(task as Task, day))))
+    .filter(ahead)
+    .sort(byTime)
+    .slice(0, MAX_SCHEDULED);
+  return [...first, ...repeats].sort(byTime);
+}
+
+function laterDates(task: Task, from: DateStr): DateStr[] {
+  const out: DateStr[] = [];
+  let day = repeatOnOrAfter(task, addDays(from, 1));
+  while (day && out.length < REPEATS_AHEAD) {
+    out.push(day);
+    day = repeatOnOrAfter(task, addDays(day, 1));
+  }
+  return out;
+}
+
+/** What to remember once `plan` is set: day-before times still ahead, and those that rang for days not yet over. */
+export function earlyTimesAfter(plan: readonly Reminder[], early: EarlyTimes, now: Date): EarlyTimes {
+  const today = toDateStr(now);
+  const rang = Object.entries(early).filter(([key, at]) => at <= now.getTime() && (keyDueDate(key) ?? '') >= today);
+  const waiting = plan.filter((r) => r.date < r.dueDate).map((r) => [r.key, reminderFireDate(r).getTime()] as const);
+  return Object.fromEntries([...rang, ...waiting]);
+}
+
+export function parseEarlyTimes(raw: string | null): EarlyTimes {
+  try {
+    const saved: unknown = JSON.parse(raw ?? '{}');
+    if (typeof saved !== 'object' || saved === null) return {};
+    return Object.fromEntries(Object.entries(saved).filter(([key, at]) => keyDueDate(key) !== null && Number.isFinite(at)));
+  } catch {
+    return {};
+  }
 }
 
 /** Reminders whose time has come and whose item is not yet overdue, for showing inside the app. */
@@ -107,8 +178,13 @@ export interface SnoozedReminder {
   at: number;
 }
 
+/** The key without its date, so reminders of the same task or bill can be told apart from others. */
+export function reminderItem(key: string): string {
+  return key.slice(0, key.lastIndexOf(':'));
+}
+
 /** The key's last part is the due date: `task:<id>:<date>` or `bill:<id>:<date>`. */
-function keyDueDate(key: string): DateStr | null {
+export function keyDueDate(key: string): DateStr | null {
   const date = key.slice(key.lastIndexOf(':') + 1);
   return /^(task|bill):/.test(key) && isValidDateStr(date) ? date : null;
 }
@@ -135,19 +211,25 @@ export function withSnooze(list: SnoozedReminder[], snooze: SnoozedReminder): Sn
 export function liveSnoozes(list: SnoozedReminder[], data: AppData, now: Date): SnoozedReminder[] {
   if (!reminderSettings(data).enabled) return [];
   const ahead = list.filter((s) => s.at > now.getTime());
-  if (ahead.length === 0) return [];
-  const earliest = ahead.map((s) => keyDueDate(s.key) as DateStr).sort()[0];
-  const open = new Set(allReminders(data, earliest).map((r) => r.key));
+  const open = openReminderKeys(ahead.map((s) => s.key), data);
   return ahead.filter((s) => open.has(s.key));
+}
+
+/** Of these reminders, the ones whose task or bill is still open and still falls on that day. */
+export function openReminderKeys(keys: readonly string[], data: AppData): Set<string> {
+  const asked = new Set(keys);
+  const days = new Set(keys.map(keyDueDate).filter((day) => day !== null));
+  return new Set([...days].flatMap((day) => dueItems(data, day).map((item) => item.key)).filter((key) => asked.has(key)));
 }
 
 /**
  * The task "Mark done" on a reminder should finish: only the open task it was about, still due that
- * day. Done, moved or deleted since means there is nothing left to do.
+ * day or late and repeating on it. Done, moved or deleted since means there is nothing left to do.
  */
 export function taskToFinish(key: string, tasks: readonly Task[]): string | null {
-  if (!key.startsWith('task:') || keyDueDate(key) === null) return null;
-  const id = key.slice(5, key.lastIndexOf(':'));
-  const task = tasks.find((t) => t.id === id);
-  return task && !task.done && !task.deletedAt && key === `task:${task.id}:${task.dueDate}` ? task.id : null;
+  const day = keyDueDate(key);
+  if (!key.startsWith('task:') || day === null) return null;
+  const task = tasks.find((t) => t.id === reminderItem(key).slice(5));
+  if (!task || task.done || task.deletedAt) return null;
+  return day === task.dueDate || day === repeatOnOrAfter(task, day) ? task.id : null;
 }
