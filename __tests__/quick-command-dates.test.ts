@@ -80,7 +80,7 @@ describe('days written out in an expense', () => {
     expect(brief('on 15 december bus 20 taka, lunch 150 taka')).toEqual(['expense | Bus | 20 | 2026-12-15', 'expense | Lunch | 150 | 2026-12-15']);
   });
 
-  it.each(['kal bus 20 taka, lunch 150 taka, tea 10 taka', 'bus 20 taka, lunch 150 taka, tea 10 taka last week'])('asks the open day for the whole list: %s', (s) => {
+  it.each(['kal bus 20 taka, lunch 150 taka, tea 10 taka debo', 'bus 20 taka, lunch 150 taka, tea 10 taka last week'])('asks the open day for the whole list: %s', (s) => {
     const list = read(s);
     expect(list).toHaveLength(3);
     expect(new Set(list.map((d) => d.questions.date)).size).toBe(1);

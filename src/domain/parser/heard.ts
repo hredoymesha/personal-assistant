@@ -1,3 +1,5 @@
+import { DEFAULT_CURRENCY } from '../money';
+import { CURRENCY_QUESTION } from './amount';
 import { ENGLISH_PERIOD_WORDS, LETTER, PERIOD_WORDS, SCALE_WORDS, alt } from './lexicon';
 import { WORD } from './numberWords';
 import { PRICE_NOTE, type CommandDraft } from './parse';
@@ -25,6 +27,12 @@ const tidy = (text: string) => text.normalize('NFC').replace(DOLLAR_GARBLED_TAKA
 
 const toValue = (amount: string) => Number(amount.replace(/,/g, ''));
 const amountsOf = (d: CommandDraft) => (d.amountText ? [d.amountText] : d.amountChoices.map((x) => x.amountText));
+/** The currency an amount is offered in again. One that was not said is filled in later. */
+const currencyOf = (d: CommandDraft) => (d.questions.currency === CURRENCY_QUESTION ? DEFAULT_CURRENCY : d.questions.currency ? null : d.currency);
+const askAgain = (d: CommandDraft, amounts: string[], question: string): CommandDraft => ({
+  ...d, amountText: '', amountChoices: amounts.map((amountText) => ({ amountText, currency: currencyOf(d) })),
+  questions: { ...d.questions, amount: question, currency: undefined },
+});
 const settled = (d: CommandDraft) => !!d.kind && !d.questions.kind && !d.questions.amount && !d.questions.currency && !d.questions.time;
 
 /** A later guess may fill in what the first left open, but not change or add an amount or a time. */
@@ -65,12 +73,9 @@ export function readHeard(guesses: readonly string[], today: string, customCurre
 
 /** English speech often hears seventy as 17. Bangla number words sound nothing alike. */
 function askTeen(d: CommandDraft, text: string): CommandDraft {
-  if (d.kind !== 'expense' || !d.amountText || !d.currency || !/^1[3-9]$/.test(d.amountText) || !TEEN_RE.test(text) || /[ঀ-৿]/.test(text)) return d;
+  if (d.kind !== 'expense' || !d.amountText || !currencyOf(d) || !/^1[3-9]$/.test(d.amountText) || !TEEN_RE.test(text) || /[ঀ-৿]/.test(text)) return d;
   const tens = String((Number(d.amountText) - 10) * 10);
-  return {
-    ...d, amountText: '', amountChoices: [d.amountText, tens].map((amountText) => ({ amountText, currency: d.currency })),
-    questions: { ...d.questions, amount: `Speech can mix up ${d.amountText} and ${tens}. Tap the right one.` },
-  };
+  return askAgain(d, [d.amountText, tens], `Speech can mix up ${d.amountText} and ${tens}. Tap the right one.`);
 }
 
 const ENDS_IN_NUMBER_RE = new RegExp(`(?:[\\d০-৯]|(?<![${LETTER}])${WORD}|${alt(SCALE_WORDS.flatMap(([, ws]) => ws))})\\s*$`, 'iu');
@@ -106,11 +111,8 @@ function askTime(d: CommandDraft, dayPart: string): CommandDraft {
 function askCut(d: CommandDraft, cut: number[], next: string[]): CommandDraft {
   if (d.kind === 'task' || d.kind === 'reminder') return d;
   if (d.amountText) {
-    if (!cut.includes(toValue(d.amountText)) || !d.currency || d.questions.currency) return d;
-    return {
-      ...d, amountText: '', amountChoices: [{ amountText: d.amountText, currency: d.currency }],
-      questions: { ...d.questions, amount: 'You paused inside the amount. Tap it if it is right, or type the full amount.' },
-    };
+    if (!cut.includes(toValue(d.amountText)) || !currencyOf(d)) return d;
+    return askAgain(d, [d.amountText], 'You paused inside the amount. Tap it if it is right, or type the full amount.');
   }
   // "200 ... 20 taka" is most likely 220, "500 ... 600 taka" is not a sum.
   const has = (n: number) => d.amountChoices.find((x) => toValue(x.amountText) === n);
@@ -124,11 +126,8 @@ function askCut(d: CommandDraft, cut: number[], next: string[]): CommandDraft {
 }
 
 function askAmount(d: CommandDraft, guesses: CommandDraft[]): CommandDraft {
-  if (d.kind !== 'expense' || !d.amountText || !d.currency || d.questions.currency) return d;
+  if (d.kind !== 'expense' || !d.amountText || !currencyOf(d)) return d;
   const amounts = [...new Map([d, ...guesses].flatMap(amountsOf).map((x) => [toValue(x), x])).values()].slice(0, MAX_AMOUNTS);
   if (amounts.length < 2) return d;
-  return {
-    ...d, amountText: '', amountChoices: amounts.map((amountText) => ({ amountText, currency: d.currency })),
-    questions: { ...d.questions, amount: 'More than one amount was heard. Tap the right one.' },
-  };
+  return askAgain(d, amounts, 'More than one amount was heard. Tap the right one.');
 }

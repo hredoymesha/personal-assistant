@@ -1,11 +1,11 @@
 import { addDays, isValidDateStr, parseTimeInput } from '../dates';
-import { normalizeDigits } from '../money';
+import { DEFAULT_CURRENCY, normalizeDigits } from '../money';
 import type { Priority, Recurrence } from '../types';
-import { extractAmount, plainTaka, type AmountChoice, type AmountOut } from './amount';
+import { CURRENCY_QUESTION, extractAmount, plainTaka, type AmountChoice, type AmountOut } from './amount';
 import { kindDoubt } from './doubt';
 import {
-  COUNTED_ITEM_WORDS, DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
-  LETTER, NOUN_ENDING, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS, STILL_TO_PAY_WORDS, TAKE_BACK_WORDS, TASK_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
+  AHEAD_WORDS, COUNTED_ITEM_WORDS, CURRENCY_WORDS, DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, GAVE_WORDS, HALF_WORDS,
+  LETTER, NOTE_VERBS, NOUN_ENDING, OTHER_CURRENCY_WORDS, OTHER_MONEY_WORDS, PERIOD_WORDS, PRICE_VERBS, REMINDER_WORDS, SCHOOL_FEE_WORDS, STILL_TO_PAY_WORDS, TAKE_BACK_WORDS, TASK_WORDS, UNIT_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
 } from './lexicon';
 import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
@@ -135,6 +135,7 @@ const MAYBE_HOUR_RE = new RegExp(`^(?:(${ANY_PERIOD})\\s*)?(?:(${HALF_WORDS.flat
 /** "9:30" is open, "09:30" and "17:30" are not. */
 const isTwelveHour = (h: string) => !h.startsWith('0') && Number(h) <= 12;
 const bothHalves = (h: number, m = 0) => (h >= 1 && h <= 12 ? [hhmm(h % 12, m), hhmm((h % 12) + 12, m)] : []);
+const HALF_RE = rx(HALF_WORDS.flatMap(([, ws]) => ws));
 /** সাড়ে ৮টায় is 8:30, পৌনে ৮টায় is 7:45. */
 function hourChoices(said: string): string[] {
   const m = said.match(MAYBE_HOUR_RE);
@@ -166,7 +167,8 @@ const HOUR_TAY_RE = hourTay(`(?:(${PERIOD_BODY})\\s*)?`, `(?:${TAY}|টা|ta)`)
 /** "2 ta shirt" in an expense is a count. */
 const EXPENSE_HOUR_TAY_RE = hourTay(`(?:(${PERIOD_BODY})\\s*)`, TAY);
 
-function extractTime(st: Scan, kind: CommandKind | null): { time: string | null; question?: string; choices?: string[] } {
+/** `mixed`: something else is said too, so a time that is easy to misplace stays a question. */
+function extractTime(st: Scan, kind: CommandKind | null, mixed = false): { time: string | null; question?: string; choices?: string[] } {
   const isExpense = kind === 'expense', mayBeAmount = isExpense || kind === null;
   const found: (string | { q: string; choices?: string[] })[] = [];
   const clockIn = (word: string, hour: string, minute: string | undefined, said: string) => {
@@ -178,7 +180,8 @@ function extractTime(st: Scan, kind: CommandKind | null): { time: string | null;
   const split = take(st, SPLIT_TIME_RE) ?? (mayBeAmount ? null : take(st, WORD_TIME_RE));
   if (split) {
     const said = split[0].trim(), choices = hourChoices(said);
-    found.push({ q: `"${said}" - ${choices.length ? 'tap the time, or write it in digits' : 'write the time in digits'}, like 20:30 or 8:30 pm.`, choices });
+    if (choices.length === 1 && !mixed && HALF_RE.test(said) && ![SPLIT_TIME_RE, WORD_TIME_RE].some((re) => re.test(st.rest))) found.push(choices[0]); // সকাল সাড়ে দশটায়
+    else found.push({ q: `"${said}" - ${choices.length ? 'tap the time, or write it in digits' : 'write the time in digits'}, like 20:30 or 8:30 pm.`, choices });
   }
   for (const m of takeAll(st, AM_PM_RE)) {
     const h = Number(m[1]), mm = Number(m[2] ?? 0);
@@ -240,8 +243,8 @@ function nearestWritten(st: Scan, today: string): WrittenDates {
   return useNext ? next : past;
 }
 
-/** `priced`: no kind was named, but there is a price, so a day can be behind or ahead. */
-function extractDate(st: Scan, today: string, kind: CommandKind | null, priced: boolean): DateOut {
+/** `priced`: no kind was named, but there is a price, so a day can be behind or ahead. `ahead`: "পরশু" and "কাল" stay open. */
+function extractDate(st: Scan, today: string, kind: CommandKind | null, priced: boolean, ahead: boolean): DateOut {
   const isExpense = kind === 'expense';
   const written = kind || priced ? takeWrittenDates(st, today, isExpense || priced) : nearestWritten(st, today);
   const dates = new Set(written.dates), { notes } = written;
@@ -274,7 +277,13 @@ function extractDate(st: Scan, today: string, kind: CommandKind | null, priced: 
       notes.push(`"${names[0]}" was read as the next one after today - ${target}.`);
     }
   });
-  if (take(st, PORSHU_RE)) unclear = '"পরশু/porshu" can mean the day after tomorrow or the day before yesterday - pick the date.';
+  if (take(st, PORSHU_RE)) {
+    if (!kind || ahead) unclear = '"পরশু/porshu" can mean the day after tomorrow or the day before yesterday - pick the date.';
+    else {
+      add(addDays(today, isExpense ? -2 : 2));
+      notes.push(`"পরশু" was read as the day ${isExpense ? 'before yesterday' : 'after tomorrow'}. Change it if needed.`);
+    }
+  }
   if (take(st, BARE_KAL_RE)) bareKal = true;
 
   if (unclear) return { date: null, bareKal: false, question: unclear };
@@ -325,7 +334,11 @@ function titleFrom(rest: string): string {
 
 const CATEGORY_RES = Object.entries(EXPENSE_CATEGORY_WORDS).map(([category, ws]) => [category, rx([...ws, ...(COUNTED_ITEM_WORDS[category] ?? [])], NOUN_ENDING)] as const);
 
-function categoryFrom(title: string): { category: string | null; question?: string } {
+/** চার is four, "এর ফলে" is "because of this", and ঘরের চাল is a roof. */
+const LOOKS_ALIKE_RE = new RegExp(`(?<![${L}])(?:চার|(?:এর|যার|তার)\\s+ফলে|(?:ঘরের|বাড়ির|বাসার|টিনের|দোকানের)\\s+চাল(?:ের|ে|টা)?)(?![${L}])`.normalize('NFC'), 'gu');
+
+function categoryFrom(said: string): { category: string | null; question?: string } {
+  const title = said.replace(LOOKS_ALIKE_RE, ' ');
   const hits = CATEGORY_RES.filter(([, re]) => re.test(title)).map(([c]) => c);
   if (hits.length === 1) return { category: hits[0] };
   if (hits.length > 1) return { category: null, question: `"${title}" could be ${hits.join(' or ')} - pick a category.` };
@@ -335,6 +348,14 @@ function categoryFrom(title: string): { category: string | null; question?: stri
 // ---------- main ----------
 const KIND_RES = { reminder: rx(REMINDER_WORDS, true), expense: rx(EXPENSE_WORDS, true), task: rx(TASK_WORDS, true) };
 const STILL_TO_PAY_RE = rx(STILL_TO_PAY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS), TAKE_BACK_RE = rx(TAKE_BACK_WORDS);
+export const AHEAD_RE = rx(AHEAD_WORDS);
+const SCHOOL_FEE_RE = rxAll(SCHOOL_FEE_WORDS), NOTE_VERB_RE = rx(NOTE_VERBS);
+export const PRICE_VERB_RE = rx(PRICE_VERBS);
+export const isOtherMoney = (s: string) => OTHER_MONEY_RE.test(s.replace(SCHOOL_FEE_RE, ' '));
+/** "to do water the plants", but not "to do with the car". */
+const TO_DO_RE = /^(?:(?:please|also|and)\s+)*(?:(?:(?:i\s+)?(?:had|have|got)\s+)?a\s+|to\s+)?to do(?:\s+list)?\s+(?!(?:with|about|it|this|that|so)(?![\p{L}]))/iu;
+const TITLE_VERBS = PRICE_VERBS.filter((w) => !GAVE_WORDS.includes(w)); // "বোনাস দিলাম" reads better whole
+const EDGE_VERBS_RE = new RegExp(`^(?:${alt([...TITLE_VERBS, ...NOTE_VERBS])}\\s*)+|(?:\\s*${alt([...TITLE_VERBS, 'came'])}(?:\\s+me)?)+$`, 'giu');
 /** "বিল ১৫০০ টাকা দিতে" lost its last word (হবে) to the speech service: not money spent yet. */
 const UNFINISHED_RE = new RegExp(`(?<![${L}])(?:দিতে|করতে|কিনতে|dite|korte|kinte)\\s*$`.normalize('NFC'), 'iu');
 /** "সুমনের কাছ থেকে" can be heard as "কাজ থেকে": a bare কাজ next to a price is not clearly a task. */
@@ -347,6 +368,12 @@ const dayOpen = (d: CommandDraft) => !d.date && (d.questions.date === DATE_QUEST
 const KIND_QUESTION = 'Expense, task or reminder? No word like "spent", "task" or "remind" was found.';
 const NOT_TITLE_RES = [rxAll(REMINDER_WORDS, true), rxAll(EXPENSE_WORDS, true), rxAll(TASK_WORDS, true), rxAll(FILLER_WORDS)];
 
+const JOINED_RE = new RegExp(`${alt(ENTRY_JOINERS)}|,`, 'iu'), ANY_KIND_RE = rxAll([...REMINDER_WORDS, ...EXPENSE_WORDS, ...TASK_WORDS], true);
+const PRICE_LIKE_RE = new RegExp(`(?<![\\d:.,/-])(?:1[3-9]|[2-9]\\d|\\d{3,})(?![\\d:/-]|\\s*(?:${alt(UNIT_WORDS)}|[ap]m))|${alt(Object.values(CURRENCY_WORDS).flat())}`, 'iu');
+/** "remind me at 8 and 680 taka went on rickshaw" can hold two entries. */
+const namesTwo = (text: string) => JOINED_RE.test(text) && (text.match(ANY_KIND_RE)?.length ?? 0) > 1;
+const isMixed = (text: string) => namesTwo(text) || (JOINED_RE.test(text) && PRICE_LIKE_RE.test(numbersFromWords(text).text));
+
 /** The price in a sentence that names no kind. Digits of a date next to it are not a second amount. */
 function priceIn(text: string, today: string, customCurrencies: readonly string[]): AmountOut {
   const st: Scan = { rest: text };
@@ -355,12 +382,12 @@ function priceIn(text: string, today: string, customCurrencies: readonly string[
 }
 
 /** What one part of a longer sentence takes over from the parts around it. */
-export interface Context { kind: CommandKind; date: string | null }
+export interface Context { kind: CommandKind; date: string | null; /** the list names a plan somewhere else */ ahead?: boolean }
 
 /**
  * Parse one pasted/typed command. Pure and local: `today` is the device's LOCAL calendar date
  * (YYYY-MM-DD) and all relative dates are computed from it. Anything missing or ambiguous is left
- * empty with a question. Amounts, currencies, dates and categories are never guessed.
+ * empty with a question, and a day or price that was read in one of two ways is told or offered as well.
  */
 export const parseCommand = (input: string, today: string, customCurrencies: readonly string[] = []) => readCommand(input, today, customCurrencies);
 
@@ -369,10 +396,11 @@ export function readCommand(input: string, today: string, customCurrencies: read
   if (!input.trim()) return { ok: false, error: 'Type or paste a command first.', original: input };
   if (input.length > MAX_COMMAND_LENGTH) return { ok: false, error: `That is too long (max ${MAX_COMMAND_LENGTH} characters).`, original: input };
 
-  const text = normalizeInput(input);
+  const text = normalizeInput(input), ahead = context?.ahead || AHEAD_RE.test(text);
   const isRem = KIND_RES.reminder.test(text);
   const isExp = KIND_RES.expense.test(text);
-  const isTask = KIND_RES.task.test(text);
+  const mixed = !context && isMixed(text);
+  const isTask = KIND_RES.task.test(text) || (!mixed && TO_DO_RE.test(text));
 
   let kind: CommandKind | null = null;
   let candidates: CommandKind[] = [];
@@ -382,13 +410,18 @@ export function readCommand(input: string, today: string, customCurrencies: read
   if (isExp) candidates.push('expense');
   if (!candidates.length && context) candidates.push(context.kind);
 
-  let priced = false;
+  let priced = false, noted = false;
   if (!candidates.length) {
     if (!/\d/.test(numbersFromWords(text).text)) return { ok: false, error: `Not understood as an expense, task or reminder. ${SUPPORTED_HELP}`, original: input };
     // "চা বিস্কুট ৪০ টাকা": a price on its own is money spent
-    const price = STILL_TO_PAY_RE.test(text) || OTHER_MONEY_RE.test(text) || UNFINISHED_RE.test(text) ? null : priceIn(text, today, customCurrencies);
+    const price = STILL_TO_PAY_RE.test(text) || isOtherMoney(text) || UNFINISHED_RE.test(text) ? null : priceIn(text, today, customCurrencies);
     // "রিকশায় ৫০০ না না ৬০০ টাকা" is a price even while it asks which one
     priced = !!price?.currency && (!!price.amountText || (price.choices.length === 2 && TAKE_BACK_RE.test(text)));
+    // "medicine took 310": a price without its currency
+    if (price?.question === CURRENCY_QUESTION && categoryFrom(text).category) {
+      noted = !PRICE_VERB_RE.test(text) && NOTE_VERB_RE.test(text);
+      priced = noted || PRICE_VERB_RE.test(text);
+    }
     candidates = priced ? ['expense'] : ['expense', 'task'];
     if (priced) kind = 'expense';
     else questions.kind = KIND_QUESTION;
@@ -400,15 +433,15 @@ export function readCommand(input: string, today: string, customCurrencies: read
     questions.kind = 'This has a price in it. Should it be a task or an expense?';
   }
 
-  const st: Scan = { rest: text };
+  const st: Scan = { rest: kind === 'task' ? text.replace(TO_DO_RE, '') : text };
   const planned = kind === 'task' || kind === 'reminder';
   const repeat = planned ? takeRepeat(st) : 'none', recurrence = repeat ?? 'none';
   let inMinutes = planned ? takeDelay(st) : null;
   const change = takeChange(st), changed = planned && !change ? takeNewTime(st) : null;
-  const timeOut = extractTime(st, kind);
+  const timeOut = extractTime(st, kind, mixed);
   if (changed) Object.assign(timeOut, { time: null, question: undefined, choices: [] }, changed);
   const unnamed = kind === null && !isRem && !isTask ? priceIn(text, today, customCurrencies) : null;
-  const dateOut: DateOut = repeat ? extractDate(st, today, kind, !!unnamed && (!!unnamed.amountText || unnamed.choices.length > 0)) : { date: null, bareKal: false };
+  const dateOut: DateOut = repeat ? extractDate(st, today, kind, noted || (!!unnamed && (!!unnamed.amountText || unnamed.choices.length > 0)), mixed || (kind === 'expense' && ahead)) : { date: null, bareKal: false };
   if (change) applyChange(dateOut, change, today);
   if (priced && dateOut.date && dateOut.date > today) { // a price for a later day is a bill to pay, or a plan
     priced = false;
@@ -422,7 +455,7 @@ export function readCommand(input: string, today: string, customCurrencies: read
   let priority = planned ? takePriority(st, true) : null;
   for (const re of NOT_TITLE_RES) takeAll(st, re);
   if (planned) priority ??= takePriority(st, false);
-  const title = titleFrom(st.rest);
+  const title = titleFrom(kind === 'expense' ? titleFrom(st.rest).replace(EDGE_VERBS_RE, ' ') : st.rest);
 
   const assumptions: string[] = [];
   if (amt.note) assumptions.push(amt.note);
@@ -432,6 +465,9 @@ export function readCommand(input: string, today: string, customCurrencies: read
     if (kind === 'task' || kind === 'reminder') {
       date = addDays(today, 1);
       assumptions.push('"কাল" can mean yesterday or tomorrow. Tomorrow is used for tasks and reminders. Change it if needed.');
+    } else if (kind === 'expense' && !ahead) {
+      date = addDays(today, -1);
+      assumptions.push('"কাল" was read as yesterday. Change it if needed.');
     } else questions.date = '"কাল / kal" can mean yesterday or tomorrow - pick the date.';
   }
   if (dateOut.question) questions.date = dateOut.question;
@@ -506,3 +542,20 @@ export function asPlanned(d: CommandDraft, kind: 'task' | 'reminder', today: str
 
 /** The dates the card fills in by itself, also after the kind is picked on the card. */
 export const fillDay = (d: CommandDraft, today: string, now: string) => nextTime(spentToday(afterDelay(d, today, now), today), today, now);
+
+const NAMES_CURRENCY_RE = rx([...Object.values(CURRENCY_WORDS).flat(), ...OTHER_CURRENCY_WORDS]);
+
+/** The default currency from Settings goes to prices said without one, unless the sentence names another. */
+export function fillCurrency(drafts: CommandDraft[], currency: string, customCurrencies: readonly string[] = []): CommandDraft[] {
+  if (!drafts.length || drafts.some((d) => d.currency)) return drafts;
+  const text = normalizeInput(drafts[0].original);
+  if (NAMES_CURRENCY_RE.test(text) || (customCurrencies.length && rx([...customCurrencies]).test(text)) || (drafts.length === 1 && namesTwo(text))) return drafts;
+  return drafts.map((d) => {
+    if (d.questions.currency === CURRENCY_QUESTION && d.amountText) {
+      const { currency: _asked, ...questions } = d.questions;
+      return { ...d, currency, questions, amountChoices: d.amountChoices.length > 1 ? d.amountChoices.map((x) => ({ ...x, currency })) : [] };
+    }
+    // Only bare numbers are offered as taka here.
+    return d.amountChoices.every((x) => x.currency === DEFAULT_CURRENCY) ? { ...d, amountChoices: d.amountChoices.map((x) => ({ ...x, currency })) } : d;
+  });
+}

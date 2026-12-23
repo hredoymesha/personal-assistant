@@ -54,8 +54,12 @@ describe('amounts with hundred, thousand and lakh', () => {
 });
 
 describe('more than one possible amount', () => {
+  it('takes the corrected one and still offers the first', () => {
+    expect(parse('spent 500 tk on food today, sorry 600').amountText).toBe('600');
+    expect(offered('spent 500 tk on food today, sorry 600')).toEqual(['600', '500']);
+  });
+
   it.each([
-    ['spent 500 tk on food today, sorry 600', ['600', '500']],
     ['আজ বাজারে ৫০০ টাকা খরচ, না ৬০০', ['600', '500']],
     ['spent 200 to 300 taka on food today', ['200', '300']],
     ['aj 2-3 hajar taka khoroch', ['2000', '3000']],
@@ -134,10 +138,14 @@ describe('dates and times that were read wrongly', () => {
     expect(parse('remind me to call mom on monday').date).toBe('2026-12-21');
   });
 
-  it.each(['remind me to call tomorrow at half past 8 pm', 'remind me to leave tomorrow at quarter to 9 am', 'kal sondha 7 ta 15 te dawat mone koriye dio', 'কাল সকাল সাড়ে ৮টায় অফিস মনে করিয়ে দিও'])('asks for the time: %s', (s) => {
+  it.each(['remind me to call tomorrow at half past 8 pm', 'remind me to leave tomorrow at quarter to 9 am', 'kal sondha 7 ta 15 te dawat mone koriye dio'])('asks for the time: %s', (s) => {
     const d = parse(s);
     expect(d.time).toBeNull();
     expect(d.questions.time).toMatch(/in digits/);
+  });
+
+  it('half past in Bangla with a part of the day is a time', () => {
+    expect(parse('কাল সকাল সাড়ে ৮টায় অফিস মনে করিয়ে দিও')).toMatchObject({ title: 'অফিস', time: '08:30' });
   });
 
   it('midnight tonight needs a date', () => {

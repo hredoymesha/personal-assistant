@@ -6,7 +6,7 @@ import { findDuplicateExpense } from '../domain/duplicates';
 import { formatMoney, parseMoney } from '../domain/money';
 import { checkDraft } from '../domain/parser/draft';
 import { readParts } from '../domain/parser/heard';
-import { SUPPORTED_HELP, asPlanned, fillDay, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
+import { SUPPORTED_HELP, asPlanned, fillCurrency, fillDay, type CommandDraft, type CommandKind, type DraftField } from '../domain/parser/parse';
 import { parseCommands, type SplitResult } from '../domain/parser/split';
 import { RECURRENCE_LABELS } from '../domain/recurrence';
 import { useApp } from '../state/AppProvider';
@@ -46,6 +46,8 @@ export function CommandEntry() {
     show(heard.result, heard.text);
   }
 
+  const fill = (drafts: CommandDraft[]) => fillCurrency(drafts, data.settings.currency, customCurrencies).map((d) => fillDay(d, today, timeNow()));
+
   function show(r: SplitResult, from: string) {
     reviewed.current = from;
     setSaveError(null);
@@ -53,7 +55,7 @@ export function CommandEntry() {
     setSeveral(null);
     if (!r.ok) { setRejected(r.error); return; }
     setRejected(null);
-    const drafts = r.drafts.map((d) => fillDay(d, today, timeNow()));
+    const drafts = fill(r.drafts);
     if (drafts.length > 1) { setSeveral({ key: ++reviews.current, drafts }); return; }
     const [only] = drafts;
     parsed.current = only;
@@ -77,7 +79,7 @@ export function CommandEntry() {
   function edit(patch: Partial<CommandDraft>, field?: DraftField) {
     if (patch.kind === 'expense' && draft && !draft.kind && draft === parsed.current) {
       const r = parseCommands(draft.original, today, customCurrencies, 'expense');
-      if (r.ok && r.drafts.length > 1) { setDraft(null); setSeveral({ key: ++reviews.current, drafts: r.drafts.map((d) => fillDay(d, today, timeNow())) }); return; }
+      if (r.ok && r.drafts.length > 1) { setDraft(null); setSeveral({ key: ++reviews.current, drafts: fill(r.drafts) }); return; }
     }
     if (patch.kind && patch.kind !== 'expense' && draft && !draft.kind && draft === parsed.current) {
       const planned = asPlanned(draft, patch.kind, today);

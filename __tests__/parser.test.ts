@@ -132,20 +132,21 @@ describe('never invents missing financial details', () => {
 });
 
 describe('ambiguous dates', () => {
-  it('bare "kal" in an expense is not guessed', () => {
+  it('bare "kal" in an expense is read as yesterday AND disclosed as an assumption', () => {
     const d = parse('Kal lunch e 200 taka khoroch');
-    expect(d.date).toBeNull();
-    expect(d.questions.date).toMatch(/yesterday or tomorrow/);
-    expect(checkDraft(d, TODAY).issues.date).toBeDefined();
+    expect(d.date).toBe('2026-10-09');
+    expect(d.assumptions.join(' ')).toMatch(/yesterday/);
+    expect(checkDraft(d, TODAY).issues.date).toBeUndefined();
   });
   it('bare "kal" in a reminder/task is read as tomorrow AND disclosed as an assumption', () => {
     const d = parse('কাল ডাক্তারের কাছে যাওয়ার কথা মনে করিয়ে দাও');
     expect(d.date).toBe(TOMORROW);
     expect(d.assumptions.join(' ')).toMatch(/tomorrow/);
   });
-  it('পরশু / porshu is ambiguous in every case', () => {
-    expect(parse('Remind me to call mom porshu').date).toBeNull();
-    expect(parse('পরশু বাজার করার কাজ যোগ করো').date).toBeNull();
+  it('পরশু / porshu is ahead in a plan and behind in an expense', () => {
+    expect(parse('Remind me to call mom porshu').date).toBe('2026-10-12');
+    expect(parse('পরশু বাজার করার কাজ যোগ করো').date).toBe('2026-10-12');
+    expect(parse('পরশু বাজারে ৫০০ টাকা খরচ').date).toBe('2026-10-08');
   });
   it('reads relative dates from the supplied local date', () => {
     expect(parse('Remind me to call mom in 3 days').date).toBe('2026-10-13');

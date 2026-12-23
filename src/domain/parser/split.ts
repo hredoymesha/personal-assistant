@@ -1,12 +1,12 @@
 import { normalizeDigits } from '../money';
 import {
-  ASIDE_WORDS, CURRENCY_WORDS, DATE_WORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_WORDS, FILLER_WORDS, LETTER, OTHER_MONEY_WORDS, PERIOD_WORDS, REMINDER_WORDS, REPEAT_WORDS,
+  ASIDE_WORDS, CURRENCY_WORDS, DATE_WORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_WORDS, FILLER_WORDS, LETTER, PERIOD_WORDS, REMINDER_WORDS, REPEAT_WORDS,
   SAME_MONEY_WORDS, SCALE_WORDS, SPAN_WORDS, STILL_TO_PAY_WORDS, TASK_WORDS, escapeRe, rx, rxAll,
 } from './lexicon';
-import { plainTaka } from './amount';
+import { CURRENCY_QUESTION, plainTaka } from './amount';
 import { WORD, numbersFromWords } from './numberWords';
 import { tidyWords } from './tidyWords';
-import { DATE_QUESTION, parseCommand, readCommand, spentToday, type CommandDraft, type CommandKind, type ParseResult } from './parse';
+import { AHEAD_RE, DATE_QUESTION, PRICE_VERB_RE, isOtherMoney, parseCommand, readCommand, spentToday, type CommandDraft, type CommandKind, type ParseResult } from './parse';
 
 export type SplitResult = { ok: true; drafts: CommandDraft[] } | Extract<ParseResult, { ok: false }>;
 
@@ -30,7 +30,7 @@ const AMOUNT_ON_RE = new RegExp(`^${AMOUNT_ON}`, 'iu');
 const SCALE_END_RE = new RegExp(`(?:(?<![${L}])|\\d|${WORD})(?:${words(SCALE_WORDS.flatMap(([, ws]) => ws))})(?:ের|র|ে)?$`.normalize('NFC'), 'iu');
 const NUMBER_START_RE = new RegExp(`^(?:\\d|${WORD}(?![${L}]))`, 'iu');
 
-const ASIDE_RE = rx(ASIDE_WORDS), SAME_MONEY_RE = rx(SAME_MONEY_WORDS), OTHER_MONEY_RE = rx(OTHER_MONEY_WORDS), SPAN_RE = rx(SPAN_WORDS), REPEAT_RE = rx(REPEAT_WORDS);
+const ASIDE_RE = rx(ASIDE_WORDS), SAME_MONEY_RE = rx(SAME_MONEY_WORDS), SPAN_RE = rx(SPAN_WORDS), REPEAT_RE = rx(REPEAT_WORDS);
 const EXPENSE_RE = rx(EXPENSE_WORDS, true), REMINDER_RE = rx(REMINDER_WORDS, true);
 const KIND_RE = rx([...EXPENSE_WORDS, ...REMINDER_WORDS, ...TASK_WORDS], true);
 /** "finish the task" is a title, "add a task to" is a command. */
@@ -66,8 +66,8 @@ export function parseCommands(input: string, today: string, customCurrencies: re
 
 function split(input: string, today: string, customCurrencies: readonly string[], chosen?: 'expense'): CommandDraft[] | null {
   const text = tidyWords(plainTaka(normalizeDigits(input.normalize('NFC'))));
-  const read = (s: string, kind: CommandKind, date: string | null = null) => {
-    const r = readCommand(s, today, customCurrencies, { kind, date });
+  const read = (s: string, kind: CommandKind, date: string | null = null, ahead = false) => {
+    const r = readCommand(s, today, customCurrencies, { kind, date, ahead });
     return r.ok ? r.draft : null;
   };
 
@@ -92,20 +92,22 @@ function split(input: string, today: string, customCurrencies: readonly string[]
   if (paid.length && !isExpense(parts[firstOwn]) && !ABOUT_PRICE_RE.test(text.slice(parts[firstOwn].start)) && paid.every((p) => isPrice(p, today, read))) {
     for (const p of paid) p.own = 'expense';
   }
+  // "remind me to call mom tomorrow and lunch cost 200"
+  if (firstOwn >= 0) for (const p of parts) if (PRICE_VERB_RE.test(p.text) && isPrice(p, today, read, true)) p.own = 'expense';
 
   // A price list like "bus 20 taka, lunch 150 taka" names no kind.
   const unnamed = !parts.some((p) => p.own);
   if (unnamed) {
     const first = parts.find((p) => p.amount);
-    if (!first || OTHER_MONEY_RE.test(text)) return null;
+    if (!first || isOtherMoney(text)) return null;
     if (!chosen && (!CURRENCY_RE.test(text) || parts.some((p) => p.title && !p.amount))) return null;
     first.own = 'expense';
   }
   const entries = group(parts, text);
   if (!entries || entries.length < 2) return null;
-  const list: Entry[] = [];
+  const list: Entry[] = [], ahead = entries.every((e) => e.kind === 'expense') && AHEAD_RE.test(text);
   for (const e of entries) {
-    const draft = read(span(text, e.parts), e.kind);
+    const draft = read(span(text, e.parts), e.kind, null, ahead);
     if (!draft) return null;
     list.push({ ...e, draft });
   }
@@ -115,7 +117,7 @@ function split(input: string, today: string, customCurrencies: readonly string[]
   if (list.some((e) => e.kind !== 'expense' && !e.draft.title)) return null;
   if (unnamed && !chosen && !list.some((e) => e.draft.category)) return null;
 
-  shareDates(list, (e, date) => read(span(text, e.parts), e.kind, date));
+  shareDates(list, (e, date) => read(span(text, e.parts), e.kind, date, ahead));
   shareCurrency(spent);
   // Not spent, received, planned: the question is about the whole sentence.
   if (list.some((e) => e.draft.questions.kind)) return null;
@@ -124,9 +126,9 @@ function split(input: string, today: string, customCurrencies: readonly string[]
 }
 
 /** "bus 20 taka" and "lunch 150 taka", not "mom 500 taka". */
-function isPrice(p: Part, today: string, read: (s: string, kind: CommandKind) => CommandDraft | null): boolean {
-  const d = p.amount && !p.time && !p.own && !OTHER_MONEY_RE.test(p.text) && !STILL_TO_PAY_RE.test(p.text) ? read(p.text, 'expense') : null;
-  return !!d?.amountText && !!d.currency && !!d.title && !!d.category && !d.questions.kind && !(d.date && d.date > today);
+function isPrice(p: Part, today: string, read: (s: string, kind: CommandKind) => CommandDraft | null, bare = false): boolean {
+  const d = p.amount && !p.time && !p.own && !isOtherMoney(p.text) && !STILL_TO_PAY_RE.test(p.text) ? read(p.text, 'expense') : null;
+  return !!d?.amountText && (!!d.currency || (bare && d.questions.currency === CURRENCY_QUESTION)) && !!d.title && !!d.category && !d.questions.kind && !(d.date && d.date > today);
 }
 
 const span = (text: string, parts: Part[]) => text.slice(parts[0].start, parts[parts.length - 1].end);
@@ -140,7 +142,7 @@ function describe(text: string, start: number, read: (s: string, kind: CommandKi
   const bare = numbersFromWords(text.replace(NOISE_RE, ' ')).text.trim(); // "lunch two hundred" ends in an amount too
   const asExpense = read(text, 'expense'), asTask = read(text.replace(VERBS_RE, ' '), 'task');
   if (!asExpense) return null;
-  const loose = LOOSE_AMOUNT_RE.test(bare) || (spent && PAID_AMOUNT_RE.test(text));
+  const loose = LOOSE_AMOUNT_RE.test(bare) || (spent && PAID_AMOUNT_RE.test(text)) || (PRICE_VERB_RE.test(text) && asExpense.questions.currency === CURRENCY_QUESTION);
   return {
     start, end: start + text.length, text, own,
     leads: !!after.trim() && !!read(after, 'task')?.title,
@@ -174,7 +176,7 @@ function group(parts: Part[], text: string): Omit<Entry, 'draft'>[] | null {
   if (sources.some((s) => !s)) return null;
   for (const [i, p] of parts.entries()) {
     const source = sources[i]!, kind = source.own!, last = entries[entries.length - 1];
-    if (kind === 'expense' && p !== source && p.amount && OTHER_MONEY_RE.test(p.text)) return null;
+    if (kind === 'expense' && p !== source && p.amount && isOtherMoney(p.text)) return null;
     if (last && !(last.kind === 'expense' ? startsExpense(last, p, parts.slice(i + 1), sources.slice(i), text) : startsTask(last, p, source, parts.some((x, k) => k >= i && sources[k] === source && x.title), text))) {
       last.parts.push(p);
       if (p.own) { last.kind = p.own; last.source = p; }

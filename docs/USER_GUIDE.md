@@ -8,7 +8,7 @@ Today's tasks and the next 7 days, then this month's income and bills. Below tha
 
 The **＋ Task** and **＋ Expense** buttons jump straight to a new entry.
 
-The quick command box takes a sentence like "I spent 120 taka on transport yesterday" or "kal 200 taka bazar" and turns it into a draft. Nothing is saved until you check the draft and tap Confirm. If the sentence leaves something out, such as the currency or which day "kal" means, it asks instead of guessing. Amounts like "2 thousand 500", "আড়াই হাজার" or "fifty taka" are read in full. If there is more than one amount, as in "500 taka, sorry 600", tap the right one. A time without am or pm, like "at 9:30", gives you both to tap; "রাত আটটায়" is read as 20:00.
+The quick command box takes a sentence like "I spent 120 taka on transport yesterday" or "kal 200 taka bazar" and turns it into a draft. Nothing is saved until you check the draft and tap Confirm. If the sentence leaves something out, such as the amount or the category, it asks instead of guessing. A price without a currency gets the default one from Settings, and "kal" is yesterday for an expense and tomorrow for a task or reminder. Amounts like "2 thousand 500", "আড়াই হাজার" or "fifty taka" are read in full. After a correction like "500 taka, sorry 600" the last amount is used and the first stays one tap away. A time without am or pm, like "at 9:30", gives you both to tap; "রাত আটটায়" is read as 20:00 and "রাত সাড়ে আটটায়" as 20:30.
 
 One sentence can hold several entries: "spent 40 taka on bus and 220 on lunch today, remind me to call mom tomorrow at 5 pm". Each one gets its own box, where you can edit it or remove it. Save stores them together, and Undo takes them all back.
 

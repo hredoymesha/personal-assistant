@@ -42,7 +42,25 @@ export const STILL_TO_PAY_WORDS = [
   'dite hobe', 'dite hbe', 'korte hobe', 'kinte hobe', 'lagbe', 'dibo', 'debo', 'baki',
   'দিতে হবে', 'করতে হবে', 'কিনতে হবে', 'লাগবে', 'দিব', 'দিবো', 'দেব', 'দেবো', 'বাকি',
 ];
-export const TASK_WORDS = ['add to do', 'add a to do', 'new to do', 'to do list', 'to-do', 'todo', 'task', 'টাস্ক', 'টুডু', 'কাজ', 'kaaj', 'kaj'];
+/** With one of these "কাল" is not clearly yesterday, even in an expense. */
+export const AHEAD_WORDS = [
+  ...STILL_TO_PAY_WORDS, 'want to', 'plan to', 'korbo', 'kinbo', 'khabo', 'jabo', 'anbo', 'nebo', 'nibo', 'hobe',
+  'করব', 'করবো', 'কিনব', 'কিনবো', 'খাব', 'খাবো', 'যাব', 'যাবো', 'আনব', 'আনবো', 'নেব', 'নেবো', 'নিব', 'নিবো', 'পাঠাব', 'পাঠাবো', 'হবে',
+];
+export const TASK_WORDS = [
+  'add to do', 'add a to do', 'new to do', 'to do list', 'to-do', 'todo', 'task', 'kaaj', 'kaj',
+  'টাস্ক', 'টুডু', 'টু ডু', 'টু ডু লিস্ট', 'টু ডু লিস্টে রাখ', 'কাজ',
+];
+export const GAVE_WORDS = ['dilam', 'diyechi', 'disi', 'দিলাম', 'দিয়েছি', 'দিছি', 'দিসি'];
+/** These say that money went out, but only next to a price: "medicine took 310", "ওষুধে ৪০ দিলাম". */
+export const PRICE_VERBS = [
+  ...GAVE_WORDS,
+  'took', 'cost', 'costs', 'gone', 'spended', 'came to', 'put down',
+  'gese', 'geche', 'gelo', 'laglo', 'lagse', 'legeche',
+  'গেছে', 'গেসে', 'গেল', 'গেলো', 'লাগলো', 'লাগল', 'লাগছে', 'লেগেছে',
+];
+/** "log 500 for lunch": it does not say if the money is already spent. */
+export const NOTE_VERBS = ['log', 'note', 'record'];
 
 /** Command filler removed from the description (never from the middle of a sentence's content words). */
 export const FILLER_WORDS = [
@@ -78,6 +96,8 @@ export const CURRENCY_WORDS: Record<string, string[]> = {
   AUD: ['aud'],
   CAD: ['cad'],
 };
+/** Money of some other kind, so the default currency would be wrong. */
+export const OTHER_CURRENCY_WORDS = ['rupee', 'rupees', 'rupi', 'riyal', 'dinar', 'dinars', 'yuan', 'bucks', 'cent', 'cents', 'রুপি', 'রিয়াল', 'দিরহাম', 'দিনার', 'রিঙ্গিত', 'ইয়েন', 'সেন্ট'];
 export const CURRENCY_SYMBOLS: Record<string, string> = { '৳': 'BDT', $: 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR' };
 
 /** Words that multiply the number in front of them: ২ হাজার, 5 sho, 1.5 lakh. */
@@ -112,6 +132,8 @@ export const MONTHS: string[][] = [
 export const MONTH_WORDS = MONTHS.flat();
 /** A number after one of these is a label: room 12, road 27. */
 export const PLACE_WORDS = ['number', 'room', 'road', 'house', 'flat', 'sector', 'block', 'table', 'level', 'floor', 'class', 'নম্বর', 'নাম্বার', 'রোড', 'বাসা', 'রুম', 'সেক্টর'];
+/** "bill no 4521", "for 2026": a number after one of these is not a price. */
+export const LABEL_WORDS = ['no', 'id', 'order', 'invoice', 'ticket', 'page', 'pin', 'code', 'year'];
 export const JOIN_WORDS = ['and', 'or', 'to', 'then', 'plus', 'ar', 'aar', 'r', 'ebong', 'theke', 'ba', 'tarpor', 'আর', 'এবং', 'ও', 'থেকে', 'বা', 'তারপর'];
 /** Said when correcting the previous words: "500 taka, sorry 600". */
 export const ASIDE_WORDS = ['no', 'na', 'oh', 'sorry', 'wait', 'actually', 'i mean', 'rather', 'mane', 'vul', 'bhul', 'thuri', 'না', 'সরি', 'মানে', 'ভুল', 'থুড়ি'];
@@ -133,6 +155,8 @@ export const OTHER_MONEY_WORDS = [
   'বেতন', 'বিক্রি', 'পেলাম', 'পেয়েছি', 'দিলো', 'দিল', 'নিলাম', 'তুললাম', 'জমালাম', 'আয়',
   'পাঠালো', 'পাঠাল', 'পাঠাইলো', 'পাঠাইছে', 'পাঠিয়েছে', 'পাঠালাম', 'পাঠাইলাম', 'পাঠিয়েছি',
 ];
+/** School fees go out, a salary comes in. */
+export const SCHOOL_FEE_WORDS = ['স্কুলের বেতন', 'কলেজের বেতন', 'schooler beton', 'school er beton', 'colleger beton', 'college er beton'];
 /** One plan with a start and an end, not two reminders. */
 export const SPAN_WORDS = ['from', 'between', 'until', 'till', 'ends', 'closes', 'finishes', 'theke', 'porjonto', 'থেকে', 'পর্যন্ত', 'শেষ'];
 /** "every day at 8 am and 9 pm to drink water" is one plan too. */
@@ -181,13 +205,13 @@ export const NOUN_ENDING = '(?:(?:টা|টি|গুলো|গুলি)?(?:�
 export const EXPENSE_CATEGORY_WORDS: Record<string, string[]> = {
   Food: ['food', 'lunch', 'dinner', 'breakfast', 'snack', 'snacks', 'grocery', 'groceries', 'meal', 'tea', 'coffee', 'restaurant', 'khabar', 'nasta', 'খাবার', 'খাবারের', 'খাওয়া', 'নাস্তা', 'নাস্তার',
     'cha', 'rice', 'fish', 'meat', 'chicken', 'vegetables', 'milk', 'cake', 'sweets', 'juice', 'biryani', 'samosa', 'singara',
-    'কফি', 'মাছ', 'মাংস', 'সবজি', 'দুধ', 'ফলমূল', 'ভাত', 'বিরিয়ানি', 'লাঞ্চ', 'ডিনার', 'রেস্টুরেন্ট', 'মিষ্টি', 'কেক', 'সিঙ্গারা', 'জুস',
+    'কফি', 'চা', 'চায়ে', 'চাল', 'ফল', 'মাছ', 'মাংস', 'সবজি', 'দুধ', 'ফলমূল', 'ভাত', 'বিরিয়ানি', 'লাঞ্চ', 'ডিনার', 'রেস্টুরেন্ট', 'মিষ্টি', 'কেক', 'সিঙ্গারা', 'জুস',
     'khailam', 'khaisi', 'khelam', 'kheyechi', 'খাইলাম', 'খাইছি', 'খেলাম', 'খেয়েছি'],
   Transport: ['transport', 'bus', 'rickshaw', 'cng', 'uber', 'pathao', 'taxi', 'ট্যাক্সি', 'বাইক', 'সিএনজি', 'উবার', 'পাঠাও', 'ট্রেন', 'train', 'fuel', 'petrol', 'jatayat', 'যাতায়াত', 'যাতায়াতে', 'বাস', 'রিকশা', 'রিকশায়', 'রিক্সা', 'রিক্সায়'],
   Bills: ['bill', 'bills', 'electricity', 'gas', 'water', 'internet', 'wifi', 'rent', 'recharge', 'রিচার্জ', 'bidyut', 'biddut', ...HOUSE_RENT, 'বিল', 'বিদ্যুৎ', 'ইন্টারনেট'],
   Shopping: ['shopping', 'clothes', 'shirt', 'shoes', 'laptop', 'fridge', 'kenakata', 'কেনাকাটা', 'শপিং', 'জামা', 'শার্ট', 'প্যান্ট', 'ল্যাপটপ', 'ফ্রিজ'],
   Health: ['medicine', 'doctor', 'hospital', 'pharmacy', 'oshudh', 'ousudh', 'ওষুধ', 'ঔষধ', 'ডাক্তার'],
-  Education: ['tuition', 'school', 'book', 'books', 'course', 'photocopy', 'বই', 'বইমেলা', 'টিউশন', 'ফটোকপি'],
+  Education: ['tuition', 'school', 'book', 'books', 'course', 'photocopy', 'বই', 'বইমেলা', 'স্কুলের বেতন', 'কলেজের বেতন', 'টিউশন', 'ফটোকপি'],
   Family: ['family', 'gift', 'ammu', 'abbu', 'amma', 'abba', 'পরিবার', 'উপহার', 'আম্মু', 'আব্বু', 'আম্মা', 'আব্বা'],
   Other: ['haircut', 'salon', 'movie', 'cinema', 'সেলুন', 'সিনেমা', 'চুল কাটা'],
 };

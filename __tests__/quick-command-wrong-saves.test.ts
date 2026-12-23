@@ -18,6 +18,8 @@ describe('the day of an expense', () => {
     ['বাজার ৫০০ টাকা গতকালকের', '2026-12-22'],
     ['গতকাইল বাজার ৫০০ টাকা', '2026-12-22'],
     ['গতকল বাজার ৫০০ টাকা', '2026-12-22'],
+    ['কাইল বাজার ৫০০ টাকা', '2026-12-22'],
+    ['পরশুদিন বাজার ৫০০ টাকা', '2026-12-21'],
     ['গতরাতে বাজার ৫০০ টাকা', '2026-12-22'],
     ['গত শুক্রবার বাজার ৫০০ টাকা', '2026-12-18'],
     ['গেল শুক্রবার বাজার ৫০০ টাকা', '2026-12-18'],
@@ -29,13 +31,14 @@ describe('the day of an expense', () => {
     ['lunch 500 taka yday', '2026-12-22'],
     ['lunch 500 taka gotokalke', '2026-12-22'],
     ['lunch 500 taka gtokal', '2026-12-22'],
+    ['lunch 500 taka kalk', '2026-12-22'],
     ['lunch 500 taka the day umm before yesterday', '2026-12-21'],
     ['lunch 500 taka on firday', '2026-12-18'],
     ['lunch 500 taka on fri', '2026-12-18'],
     ['lunch 500 taka yesterday no wait make it the day before', '2026-12-21'],
   ])('%s', (s, date) => expect(brief(s)).toEqual([`expense | Lunch | 500 | ${date}`]));
 
-  it.each(['কাইল বাজার ৫০০ টাকা', 'পরশুদিন বাজার ৫০০ টাকা', 'তরশু বাজার ৫০০ টাকা', 'সেদিন বাজার ৫০০ টাকা', 'lunch 500 taka kalk', 'lunch 500 taka the other day', 'lunch 500 taka last weekend', 'lunch 500 taka last wensday'])(
+  it.each(['তরশু বাজার ৫০০ টাকা', 'সেদিন বাজার ৫০০ টাকা', 'lunch 500 taka the other day', 'lunch 500 taka last weekend', 'lunch 500 taka last wensday'])(
     '%s: asks for the day', (s) => {
       expect(read(s)[0].date).toBeNull();
       expect(canSave(s)).toBe(false);

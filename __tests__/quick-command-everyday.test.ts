@@ -143,8 +143,8 @@ describe('the day the card fills in', () => {
 describe('a correction between two amounts', () => {
   const one = (s: string) => read(s)[0];
 
-  it('asks which one, the later first, and still sees the price as an expense', () => {
-    expect(one('রিকশায় ৫০০ না না ৬০০ টাকা')).toMatchObject({ kind: 'expense', category: 'Transport', amountText: '' });
+  it('takes the later one, keeps the first one to tap, and still sees the price as an expense', () => {
+    expect(one('রিকশায় ৫০০ না না ৬০০ টাকা')).toMatchObject({ kind: 'expense', category: 'Transport', amountText: '600' });
     expect(one('রিকশায় ৫০০ না না ৬০০ টাকা').amountChoices.map((x) => x.amountText)).toEqual(['600', '500']);
   });
 

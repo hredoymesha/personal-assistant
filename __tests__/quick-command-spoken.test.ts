@@ -56,14 +56,18 @@ describe('part of the day next to a clock time', () => {
   it.each([
     ['আগামীকাল রাত আটটায় ফোন করার কথা মনে করিয়ে দিও', '20:00'], ['আগামীকাল রাতে আট টায় ফোন করার কথা মনে করিয়ে দিও', '20:00'],
     ['আগামীকাল রাত আটটার সময় ফোন করার কথা মনে করিয়ে দিও', '20:00'], ['আগামীকাল দুপুর একটায় ফোন করার কথা মনে করিয়ে দিও', '13:00'],
-    ['আগামীকাল ভোর পাঁচটায় ফোন করার কথা মনে করিয়ে দিও', '05:00'],
+    ['আগামীকাল ভোর পাঁচটায় ফোন করার কথা মনে করিয়ে দিও', '05:00'], ['আগামীকাল রাত সাড়ে আটটায় ফোন করার কথা মনে করিয়ে দিও', '20:30'],
   ])('reads the Bangla hour in words: %s', (s, time) => expect(parse(s)).toMatchObject({ title: 'ফোন করার', time }));
 
   it.each([
     ['remind me to call tomorrow at 9:30', ['09:30', '21:30']], ['remind me to call tomorrow at 12:15', ['00:15', '12:15']], ['remind me to call tomorrow at 9', ['09:00', '21:00']],
     ['আগামীকাল ৯:৩০ মিটিং মনে করিয়ে দিও', ['09:30', '21:30']], ['আগামীকাল আটটায় মিটিং মনে করিয়ে দিও', ['08:00', '20:00']],
-    ['আগামীকাল রাত সাড়ে আটটায় মিটিং মনে করিয়ে দিও', ['20:30']], ['আগামীকাল বিকাল পৌনে ৫টায় মিটিং মনে করিয়ে দিও', ['16:45']], ['আগামীকাল রাত আটটা মিটিং মনে করিয়ে দিও', ['20:00']],
+    ['আগামীকাল রাত আটটা মিটিং মনে করিয়ে দিও', ['20:00']],
   ])('offers the time instead of guessing: %s', (s, timeChoices) => expect(parse(s)).toMatchObject({ time: null, timeChoices }));
+
+  it.each([
+    ['আগামীকাল রাত সাড়ে আটটায় মিটিং মনে করিয়ে দিও', '20:30'], ['আগামীকাল বিকাল পৌনে ৫টায় মিটিং মনে করিয়ে দিও', '16:45'],
+  ])('reads half and quarter hours: %s', (s, time) => expect(parse(s)).toMatchObject({ title: 'মিটিং', time }));
 
   it('does not ask about a 24-hour time', () => {
     expect(parse('remind me to call tomorrow at 09:30')).toMatchObject({ time: '09:30', timeChoices: [] });
@@ -73,7 +77,6 @@ describe('part of the day next to a clock time', () => {
 
   it.each([
     'remind me to call tomorrow at eight seventeen pm', 'আগামীকাল রাত আটটা ফোন করার কথা মনে করিয়ে দিও', 'আগামীকাল বিকাল চারটে ফোন করার কথা মনে করিয়ে দিও',
-    'আগামীকাল রাত সাড়ে আটটায় ফোন করার কথা মনে করিয়ে দিও',
   ])('asks for digits instead of dropping the time: %s', (s) => {
     expect(parse(s).time).toBeNull();
     expect(parse(s).questions.time).toMatch(/digits/);
@@ -191,8 +194,8 @@ describe('amounts in words', () => {
     expect(parse('Add a task to buy two hundred bricks').title).toBe('Buy two hundred bricks');
   });
 
-  it('asks which amount after "no", the later one first', () => {
-    expect(parse('spent fifty, no sixty taka on tea today')).toMatchObject({ amountText: '', amountChoices: [{ amountText: '60', currency: 'BDT' }, { amountText: '50', currency: 'BDT' }] });
+  it('takes the amount after "no" and keeps the first one to tap', () => {
+    expect(parse('spent fifty, no sixty taka on tea today')).toMatchObject({ amountText: '60', amountChoices: [{ amountText: '60', currency: 'BDT' }, { amountText: '50', currency: 'BDT' }] });
   });
 
   it('reads a price as an expense, but asks about a bill still to pay', () => {

@@ -1,7 +1,7 @@
 import { DEFAULT_CURRENCY } from '../money';
 import {
   ASIDE_WORDS, TAKE_BACK_WORDS, CURRENCY_SYMBOLS, CURRENCY_WORDS, EACH_WORDS, EDGE_STOPWORDS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, HALF_WORDS,
-  JOIN_WORDS, LETTER, MAYBE_HALF_WORDS, MONTH_WORDS, PLACE_WORDS, SCALE_WORDS, SUBUNIT_WORDS, UNIT_WORDS, alt, escapeRe, rx,
+  DATE_WORDS, JOIN_WORDS, LABEL_WORDS, LETTER, MAYBE_HALF_WORDS, MONTH_WORDS, NOUN_ENDING, PERIOD_WORDS, PLACE_WORDS, PRICE_VERBS, SCALE_WORDS, SUBUNIT_WORDS, UNIT_WORDS, alt, escapeRe, rx,
 } from './lexicon';
 import { TAG, WORD, numbersFromWords } from './numberWords';
 import type { Scan } from './scan';
@@ -16,6 +16,8 @@ export interface AmountOut extends AmountChoice {
 }
 
 export const CURRENCY_QUESTION = 'No currency was written next to the amount. Choose one.';
+/** "bought 5 pens": the number can be a count. */
+const PRICE_QUESTION = 'Is this number the price? Choose a currency.';
 
 const L = LETTER;
 /** 250 | 1,250.50 | 1,50,000 */
@@ -139,6 +141,7 @@ const UNIT_RE = new RegExp(`^(?:%|${alt(UNIT_WORDS, true)})`, 'iu');
 const RANGE_JOIN_RE = new RegExp(`([\\d${MARK}])\\s*(?:to|or|theke|ba|থেকে|বা)\\s*(?=[\\d${MARK}])`, 'giu');
 const MONTH_RE = word(MONTH_WORDS, true), PLACE_RE = word(PLACE_WORDS, true), JOIN_RE = word(JOIN_WORDS), ASIDE_RE = word(ASIDE_WORDS);
 const PAID_RE = word(EXPENSE_WORDS.filter((w) => w !== 'bought'), true), CATEGORY_RE = word(Object.values(EXPENSE_CATEGORY_WORDS).flat());
+const CATEGORY_START_RE = new RegExp(`^${alt(Object.values(EXPENSE_CATEGORY_WORDS).flat().map((w) => w.split(' ')[0]), NOUN_ENDING)}$`, 'iu');
 const VERB_RE = word([...EXPENSE_WORDS, ...FILLER_WORDS], true);
 
 type Role = 'measure' | 'count' | 'amount';
@@ -149,7 +152,7 @@ const HEARD_TAKA_RE = new RegExp(`(?<=(?:${MARK}|\\d)\\s*)(?:tacos?|talker|talk|
 /** "minus 50 taka", "five point 5 taka": taking only the last number would be wrong. */
 const PART_LEFT_RE = new RegExp(`((?<![${L}])(?:minus|negative|মাইনাস)|(?<=(?:\\d|(?<![${L}])${WORD})\\s+)(?:point|doshomik|দশমিক))\\s*${MARK}`, 'iu');
 
-interface Spare { raw: string; text: string; role: Role; at: number }
+interface Spare { raw: string; text: string; role: Role; at: number; clear: boolean }
 
 /**
  * What a number without a currency is doing in the sentence. "2 kg" and "room 12" are measures,
@@ -165,6 +168,18 @@ function roleOf(value: number, prev: string, next: string, inWords: boolean): Ro
   return 'amount';
 }
 
+const FOR_RE = /^(?:on|for)$/i, LABEL_RE = word(LABEL_WORDS), YEAR_RE = /^20[2-3]\d$/;
+const SPENT_NEXT_RE = word(['on', 'for', 'diye', 'দিয়ে', ...PRICE_VERBS, ...EXPENSE_WORDS]);
+const AFTER_PRICE_RE = word([...Object.values(DATE_WORDS), ...Object.values(PERIOD_WORDS)].flat().map((w) => w.split(' ')[0]));
+
+/** A bare number that can only be the price, so just the currency is open. */
+function clearPrice(value: number, text: string, prev: string, next: string, role: Role): boolean {
+  if (LABEL_RE.test(prev) || YEAR_RE.test(text)) return false;
+  if (value <= 12) return FOR_RE.test(next) && PAID_RE.test(prev);
+  if (SPENT_NEXT_RE.test(next)) return role !== 'measure';
+  return role === 'amount' && (!next || /^[,/]/.test(next) || AFTER_PRICE_RE.test(next) || CATEGORY_START_RE.test(next) || PAID_RE.test(prev));
+}
+
 function spareNumbers(s: string): Spare[] {
   return [...s.matchAll(NUMBER_RE)].flatMap((m) => {
     const before = s.slice(0, m.index).replace(TAG_RE, ''), after = s.slice(m.index + m[0].length).replace(TAG_RE, '').trimStart();
@@ -173,7 +188,8 @@ function spareNumbers(s: string): Spare[] {
     const prev = before.trimEnd().match(/[^\s,]+$|,$/)?.[0] ?? '';
     const next = after.match(/^(?:[,/–-]|[^\s,]+)/)?.[0] ?? '';
     const text = (m[1] ? '-' : '') + m[2].replace(/,/g, '');
-    return [{ raw: m[0].trim(), text, role: roleOf(toNumber(m[2]), prev, next, TAG_END_RE.test(s.slice(0, m.index))), at: m.index }];
+    const value = toNumber(m[2]), role = roleOf(value, prev, next, TAG_END_RE.test(s.slice(0, m.index)));
+    return [{ raw: m[0].trim(), text, role, at: m.index, clear: clearPrice(value, text, prev, next, role) }];
   });
 }
 
@@ -188,6 +204,29 @@ const TAKE_BACK_RE = rx(TAKE_BACK_WORDS);
 /** "500, no wait, four fifty taka": the new amount was said but could not be read. */
 const TAKEN_BACK_RE = new RegExp(`${TAKE_BACK_RE.source}[^\\d]*(?<![${L}])(?:${CUR_WORDS})(?![${L}])`, 'iu');
 const WORD_BETWEEN_RE = new RegExp(`${MARK}\\s+([^\\s,\\d]+)\\s+(${CUR_WORDS})(?![${L}])`, 'iu');
+
+const CUR_NEXT = `(?:(?:${CUR_WORDS})(?![${L}])[\\s,]*)?`;
+/** "৫০০ না না ৬০০", "500 taka on food, sorry 600". A lone "no" needs a pause or the amount right in front: "room no 12" is a label. */
+const TAKE_BACK_NEXT_RE = new RegExp(
+  `(^|.*?[\\s,])((?:${alt(ASIDE_WORDS)}[\\s,]*)+)(?:(?:it|its|was|is|make)\\s+)*$`, 'iu',
+);
+const PAUSE_ONLY_RE = /^(?:(?:মানে|mane|i\s+mean)[\s,]*)+$/iu;
+const ONLY_CURRENCY_RE = new RegExp(`^[\\s,]*${CUR_NEXT}$`, 'iu');
+const ENDS_HERE_RE = new RegExp(`^[\\s,]*${CUR_NEXT}(?:${alt([...EXPENSE_WORDS, ...PRICE_VERBS, ...FILLER_WORDS, ...DATE_WORDS.today, ...DATE_WORDS.yesterday])}[\\s,]*)*$`, 'iu');
+
+/** The second of two amounts when it clearly replaces the first. */
+function takesBack(line: string, a: { at: number; raw: string; amountText: string }, b: { at: number; raw: string; amountText: string }): boolean {
+  const end = (x: { at: number; raw: string }) => x.at + (line[x.at] === MARK ? 1 : x.raw.length);
+  const m = line.slice(end(a), b.at).replace(TAG_RE, '').match(TAKE_BACK_NEXT_RE);
+  if (!m || !TAKE_BACK_RE.test(m[2])) return false;
+  const near = ONLY_CURRENCY_RE.test(m[1]);
+  if (!near && (!ENDS_HERE_RE.test(line.slice(end(b)).replace(TAG_RE, '')) || (/^no[\s]*$/i.test(m[2]) && !/,\s*$/.test(m[1])))) return false;
+  const from = Number(a.amountText), to = Number(b.amountText);
+  // "দুইশ মানে চল্লিশ টাকা" is mostly 240 said with a pause.
+  if (PAUSE_ONLY_RE.test(m[2]) && to < from && from % 10 ** String(Math.trunc(to)).length === 0) return false;
+  const share = to / from; // "550 sorry 5 taka" lost something
+  return share >= 0.1 && share <= 10;
+}
 
 function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   const spaced = st.rest.match(SPACED_RE)?.[0];
@@ -237,6 +276,10 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
     return { amountText: '', currency: shared, question: `"${left}" with ${all[0].raw} can be read two ways. Pick the right one.`, choices: bothWays([half, all[0].amountText].map((amountText) => ({ amountText, currency: shared }))) };
   }
   if (left) return { amountText: '', currency: shared, question: `Part of the amount is in words ("${left}"). Enter it in digits.`, choices: [] };
+  if (all.length === 2 && !dollarSign && !maybe.length && !spaced && takesBack(rest, all[0], all[1])) {
+    const { amountText, currency } = all[1];
+    return { amountText, currency, ...(currency ? {} : { question: CURRENCY_QUESTION }), choices: bothWays([all[1], all[0]].map((x) => ({ amountText: x.amountText, currency: x.currency }))) };
+  }
   if (all.length > 1) {
     const choices = offer([...maybe, ...(spaced ? [spaced.replace(/ /g, '')] : [])]);
     const found = all.map((x) => x.raw).join(', ');
@@ -274,7 +317,7 @@ function readAmount(st: Scan, customCurrencies: readonly string[]): AmountOut {
   }
   if (written.length) return { amountText: only.amountText, currency: only.currency, choices: [] };
   return {
-    amountText: only.amountText, currency: null, question: CURRENCY_QUESTION,
+    amountText: only.amountText, currency: null, question: spare.find((n) => n.at === only.at)?.clear ? CURRENCY_QUESTION : PRICE_QUESTION,
     choices: [{ amountText: only.amountText, currency: DEFAULT_CURRENCY }],
   };
 }
