@@ -89,22 +89,33 @@ function areFieldsEqual(a: SyncedContact, b: SyncedContact): boolean {
   return true;
 }
 
+function numbersOrEmails(contact: SyncedContact): string {
+  const phones = contact.phones.map(cleanPhone).filter(Boolean).map((phone) => phoneKey(phone) || phone);
+  const values = phones.length ? phones : contact.emails.map((email) => `@${email.trim().toLowerCase()}`);
+  return [...new Set(values)].sort().join(',');
+}
+
 /**
  * Compares device contacts with the cached ones and decides what importing each would do.
  *
  * An existing record is only updated when it's clearly the same person: same ID, same name
  * and at least one phone number in common, or (across devices) the same name and the same set
- * of phones. A matching name alone is never enough, and two different names sharing one number
- * (a family or office line) is a conflict, not an overwrite. Anything else is new. Conflicts are
- * shown to the user and change nothing.
+ * of phones, or of emails when neither has a phone. A matching name alone is never enough, and
+ * two different names sharing one number (a family or office line) is a conflict, not an
+ * overwrite. Anything else is new. Conflicts are shown to the user and change nothing.
  */
 export function planContactImport(
   existing: readonly SyncedContact[],
   incoming: readonly SyncedContact[],
 ): StagingPlan {
   const existingById = new Map<string, SyncedContact>();
+  const existingByName = new Map<string, SyncedContact[]>();
   for (const c of existing) {
     existingById.set(c.id, c);
+    const name = c.fullName.trim().toLowerCase();
+    const sameName = existingByName.get(name);
+    if (sameName) sameName.push(c);
+    else existingByName.set(name, [c]);
   }
 
   const candidates: ContactCandidate[] = [];
@@ -173,19 +184,12 @@ export function planContactImport(
       });
       updateCount++;
     } else {
-      // No ID match. Across devices, accept only an identical name and identical phone set.
+      // No ID match. Across devices, accept only an identical name and the same numbers, or the
+      // same emails when neither has a number.
       let contentMatch: SyncedContact | undefined;
-      if (inc.fullName.trim() && inc.phones.length > 0) {
-        const incPhones = inc.phones.map(cleanPhone).filter(Boolean).sort().join(',');
-        for (const ex of existing) {
-          if (ex.fullName.trim().toLowerCase() === inc.fullName.trim().toLowerCase()) {
-            const exPhones = ex.phones.map(cleanPhone).filter(Boolean).sort().join(',');
-            if (incPhones === exPhones) {
-              contentMatch = ex;
-              break;
-            }
-          }
-        }
+      if (inc.fullName.trim()) {
+        const incValues = numbersOrEmails(inc);
+        contentMatch = existingByName.get(inc.fullName.trim().toLowerCase())?.find((ex) => numbersOrEmails(ex) === incValues);
       }
 
       if (contentMatch) {
@@ -198,6 +202,7 @@ export function planContactImport(
           identicalCount++;
         } else {
           const changes: string[] = [];
+          if (JSON.stringify(contentMatch.phones) !== JSON.stringify(inc.phones)) changes.push('phones');
           if (JSON.stringify(contentMatch.emails) !== JSON.stringify(inc.emails)) changes.push('emails');
           if ((contentMatch.photoUri ?? null) !== (inc.photoUri ?? null)) changes.push('photo');
 
@@ -210,7 +215,7 @@ export function planContactImport(
           updateCount++;
         }
       } else {
-        // Completely new contact (including same name with different or empty phones)
+        // Completely new contact (including same name with different phones)
         candidates.push({
           contact: inc,
           status: 'new',
@@ -227,6 +232,67 @@ export function planContactImport(
     identicalCount,
     conflictCount,
   };
+}
+
+/** The most numbers, and the most emails, one saved contact can hold. */
+export const MAX_CONTACT_VALUES = 100;
+
+/** Adds the numbers and emails `to` does not have yet, and removes nothing. */
+function withMore(to: SyncedContact, from: SyncedContact): SyncedContact {
+  const add = (list: string[], more: string[], keyOf: (value: string) => string) => {
+    const known = new Set(list.map(keyOf));
+    const extra = more.filter((value) => !known.has(keyOf(value))).slice(0, Math.max(0, MAX_CONTACT_VALUES - list.length));
+    return extra.length ? [...list, ...extra] : list;
+  };
+  const phones = add(to.phones, from.phones, (phone) => phoneKey(phone) || phone);
+  const emails = add(to.emails, from.emails, (email) => email.toLowerCase());
+  return phones === to.phones && emails === to.emails ? to : { ...to, phones, emails };
+}
+
+/**
+ * The plan for contacts from a file. A file has no ids of this phone, so a saved contact is the
+ * same person when the name matches and so does a number or an email. Updates only add to it.
+ */
+export function planFileImport(
+  existing: readonly SyncedContact[],
+  incoming: readonly SyncedContact[],
+): StagingPlan {
+  interface Person { saved: SyncedContact | null; contact: SyncedContact; inFile: boolean }
+  const known = new Map<string, Person>();
+  const people: Person[] = [];
+  const keysOf = (contact: SyncedContact) => {
+    const values = [...contact.phones.map((phone) => phoneKey(phone) || phone), ...contact.emails.map((email) => email.toLowerCase())];
+    const name = contact.fullName.trim().toLowerCase();
+    return (values.length ? values : ['']).map((value) => JSON.stringify([name, value]));
+  };
+  const remember = (person: Person) => {
+    for (const key of keysOf(person.contact)) if (!known.has(key)) known.set(key, person);
+  };
+
+  for (const contact of existing) {
+    const person = { saved: contact, contact, inFile: false };
+    people.push(person);
+    remember(person);
+  }
+  for (const contact of incoming) {
+    const key = keysOf(contact).find((k) => known.has(k));
+    const person = key === undefined ? { saved: null, contact, inFile: true } : known.get(key)!;
+    if (key === undefined) people.push(person);
+    person.contact = withMore(person.contact, contact);
+    person.inFile = true;
+    remember(person);
+  }
+
+  const candidates = people.filter((person) => person.inFile).map(({ saved, contact }): ContactCandidate => {
+    if (!saved) return { contact, status: 'new' };
+    if (contact === saved) return { contact, status: 'identical', matchingExistingId: saved.id };
+    const changes: string[] = [];
+    if (contact.phones !== saved.phones) changes.push('phones');
+    if (contact.emails !== saved.emails) changes.push('emails');
+    return { contact, status: 'update', matchingExistingId: saved.id, changes };
+  });
+  const count = (status: ContactCandidateStatus) => candidates.filter((candidate) => candidate.status === status).length;
+  return { candidates, newCount: count('new'), updateCount: count('update'), identicalCount: count('identical'), conflictCount: 0 };
 }
 
 /**

@@ -17,16 +17,21 @@ import {
   hasPlanDrifted,
   mergeSelectedContacts,
   planContactImport,
+  planFileImport,
   summarizeCachedContactsView,
   type StagingPlan,
 } from '../domain/contacts';
 import type { SyncedContact } from '../domain/types';
+import { countOf } from '../domain/plural';
+import { decodeVcardBytes, parseVcards } from '../domain/vcard';
+import { pickBinaryFile } from '../services/files';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, ConfirmButton, ExpandableSection, Field } from './components';
 import { type as typography, useTheme } from './theme';
 
 const BATCH_SIZE = 200;
 const PAGE_SIZE = 25;
+const MAX_FILE_BYTES = 30 * 1024 * 1024;
 const FIELDS = [ContactField.FULL_NAME, ContactField.PHONES, ContactField.EMAILS, ContactField.IMAGE] as const;
 
 export default function ContactsSync() {
@@ -41,7 +46,7 @@ export default function ContactsSync() {
     };
   }, []);
 
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'phone' | 'file' | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [search, setSearch] = useState('');
@@ -49,6 +54,7 @@ export default function ContactsSync() {
   // Staging / review state for native import
   const [stagedPlan, setStagedPlan] = useState<StagingPlan | null>(null);
   const [rawFetched, setRawFetched] = useState<SyncedContact[] | null>(null);
+  const [fromFile, setFromFile] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [candidateFilter, setCandidateFilter] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -91,9 +97,49 @@ export default function ContactsSync() {
     );
   }, [stagedPlan, candidateQuery]);
 
+  function review(plan: StagingPlan, contactsRead: SyncedContact[], isFile: boolean) {
+    setRawFetched(contactsRead);
+    setStagedPlan(plan);
+    setFromFile(isFile);
+    // Default selection: select all candidates except conflicts
+    setSelectedIds(
+      new Set(
+        plan.candidates
+          .filter((c) => c.status !== 'conflict')
+          .map((c) => c.contact.id),
+      ),
+    );
+    setCandidateFilter('');
+    setVisibleCount(PAGE_SIZE);
+  }
+
+  async function importFile() {
+    if (busy || saving) return;
+    setBusy('file');
+    setMessage(null);
+    try {
+      const picked = await pickBinaryFile(MAX_FILE_BYTES);
+      if (!picked || !isMountedRef.current) return;
+      const read = parseVcards(decodeVcardBytes(picked.bytes), new Date().toISOString());
+      if (!read.length) throw new Error('This file has no contacts.');
+      const plan = planFileImport(app.data.syncedContacts, read);
+      review(plan, read, true);
+      setMessage({
+        tone: 'info',
+        text: `Found ${countOf(plan.candidates.length, 'contact')} in this file. Choose which ones to import below.`,
+      });
+    } catch (error) {
+      if (isMountedRef.current) {
+        setMessage({ tone: 'danger', text: error instanceof Error ? error.message : 'Could not read this file.' });
+      }
+    } finally {
+      if (isMountedRef.current) setBusy(null);
+    }
+  }
+
   async function startNativeRefresh() {
     if (busy || saving) return;
-    setBusy(true);
+    setBusy('phone');
     setMessage(null);
 
     try {
@@ -137,18 +183,7 @@ export default function ContactsSync() {
       const plan = planContactImport(app.data.syncedContacts, merged);
 
       if (isMountedRef.current) {
-        setRawFetched(merged);
-        setStagedPlan(plan);
-        // Default selection: select all candidates except conflicts
-        setSelectedIds(
-          new Set(
-            plan.candidates
-              .filter((c) => c.status !== 'conflict')
-              .map((c) => c.contact.id),
-          ),
-        );
-        setCandidateFilter('');
-        setVisibleCount(PAGE_SIZE);
+        review(plan, merged, false);
         const limited = permission.accessPrivileges === 'limited';
         setMessage({
           tone: 'info',
@@ -166,7 +201,7 @@ export default function ContactsSync() {
       }
     } finally {
       if (isMountedRef.current) {
-        setBusy(false);
+        setBusy(null);
       }
     }
   }
@@ -178,7 +213,7 @@ export default function ContactsSync() {
 
     try {
       // The cache may have changed since the preview, so check again
-      const freshPlan = planContactImport(app.data.syncedContacts, rawFetched);
+      const freshPlan = (fromFile ? planFileImport : planContactImport)(app.data.syncedContacts, rawFetched);
 
       // Check candidate-by-candidate if status, target ID, diffs, or counts drifted from what was previewed
       if (hasPlanDrifted(stagedPlan, freshPlan)) {
@@ -280,14 +315,27 @@ export default function ContactsSync() {
     );
   }
 
+  const importButton = stagedPlan ? null : (
+    <Button
+      kind="secondary"
+      label={busy === 'file' ? 'Reading file…' : 'Import from file (.vcf)'}
+      disabled={busy !== null || saving}
+      style={{ marginTop: 8 }}
+      onPress={() => {
+        void importFile();
+      }}
+    />
+  );
+
   return (
     <ExpandableSection title="Device contacts">
 
       {Platform.OS === 'web' ? (
         <Card>
           <Text style={[typography.body, { color: c.sub }]}>
-            Phone contacts can only be read in the phone app. Contacts from a restored backup show here; they do not sync by themselves.
+            A browser cannot read phone contacts. Export them from Google Contacts or your phone as a .vcf file.
           </Text>
+          {importButton}
         </Card>
       ) : (
         <Card>
@@ -297,13 +345,14 @@ export default function ContactsSync() {
           </Text>
           {!stagedPlan ? (
             <Button
-              label={busy ? 'Reading device contacts…' : 'Refresh contacts now'}
-              disabled={busy || saving}
+              label={busy === 'phone' ? 'Reading device contacts…' : 'Refresh contacts now'}
+              disabled={busy !== null || saving}
               onPress={() => {
                 void startNativeRefresh();
               }}
             />
           ) : null}
+          {importButton}
         </Card>
       )}
 
@@ -536,7 +585,7 @@ export default function ContactsSync() {
         ) : (
           <Text style={[typography.body, { color: c.sub, marginTop: 4 }]}>
             {Platform.OS === 'web'
-              ? 'There are no cached contacts here. Restore a backup that contains contacts to view and search them.'
+              ? 'There are no cached contacts here.'
               : 'No contacts are cached. Tap "Refresh contacts now" above to import contacts from this phone.'}
           </Text>
         )}

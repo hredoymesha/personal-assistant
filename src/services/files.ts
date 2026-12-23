@@ -204,13 +204,20 @@ export async function pickTextFile(): Promise<string | null> {
   }
 }
 
-export async function pickBinaryFile(): Promise<{ name: string; bytes: Uint8Array } | null> {
+export async function pickBinaryFile(maxBytes = Infinity): Promise<{ name: string; bytes: Uint8Array } | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '*/*'], copyToCacheDirectory: true });
   if (r.canceled || !r.assets?.[0]) return null;
   const asset = r.assets[0];
-  if (asset.file) return { name: asset.name, bytes: new Uint8Array(await asset.file.arrayBuffer()) };
+  const checkSize = (size = 0) => {
+    if (size > maxBytes) throw new Error(`This file is over ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+  };
+  if (asset.file) {
+    checkSize(asset.file.size);
+    return { name: asset.name, bytes: new Uint8Array(await asset.file.arrayBuffer()) };
+  }
   const copy = new File(asset.uri);
   try {
+    checkSize(asset.size);
     return { name: asset.name, bytes: await copy.bytes() };
   } finally {
     try {

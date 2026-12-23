@@ -56,7 +56,7 @@ Theme, default currency for new entries, and these sections:
 - **Emergency SOS**: the number the SOS button calls, 999 by default.
 - **Backup & move your data**: encrypted backups, restore, and plain-text exports. See below.
 - **Trash**: deleted items stay here for 30 days. Restore them, delete them for good, or empty the Trash.
-- **Device contacts** (phone only): reads your contacts only when you tap Refresh contacts.
+- **Device contacts**: on the phone, Refresh contacts reads your contacts when you tap it. In the browser or on the phone you can also import a .vcf file, for example from Google Contacts (Export, then vCard). You choose who to import.
 - **Browser storage** (web only): shows how much space the browser gives the app and can ask it to keep the data.
 - **Google Drive Cloud Backup**: optional; see below.
 - **Privacy & storage**: what is stored where.

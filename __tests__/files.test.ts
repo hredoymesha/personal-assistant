@@ -1,4 +1,4 @@
-import { cleanOrphanedTempFiles, clearCachedFiles, exportTextFile, pickTextFile } from '../src/services/files';
+import { cleanOrphanedTempFiles, clearCachedFiles, exportTextFile, pickBinaryFile, pickTextFile } from '../src/services/files';
 
 const mockFiles = new Map<string, string>();
 
@@ -423,5 +423,19 @@ describe('Web platform fallback and picker behavior', () => {
     });
 
     await expect(pickTextFile()).resolves.toBe('web backup content');
+  });
+
+  it('refuses a file over the limit without reading it, and removes the copy', async () => {
+    Platform.OS = 'web';
+    const arrayBuffer = jest.fn();
+    mockGetDocument.mockResolvedValue({ canceled: false, assets: [{ name: 'big.vcf', uri: 'blob:x', file: { size: 3 * 1024 * 1024, arrayBuffer } }] });
+    await expect(pickBinaryFile(2 * 1024 * 1024)).rejects.toThrow('This file is over 2 MB.');
+    expect(arrayBuffer).not.toHaveBeenCalled();
+
+    Platform.OS = 'android';
+    mockFiles.set('cache/big.vcf', 'x');
+    mockGetDocument.mockResolvedValue({ canceled: false, assets: [{ name: 'big.vcf', uri: 'cache/big.vcf', size: 3 * 1024 * 1024 }] });
+    await expect(pickBinaryFile(2 * 1024 * 1024)).rejects.toThrow('This file is over 2 MB.');
+    expect(mockFiles.has('cache/big.vcf')).toBe(false);
   });
 });
