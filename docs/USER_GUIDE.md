@@ -52,7 +52,7 @@ Search finds tasks as you type. Finished tasks can be reopened. Deleted tasks go
 
 Theme, default currency for new entries, and these sections:
 
-- **Reminders**: a notification for tasks with a due date and unpaid Cycle bills, on the due day or one day before, at the time you choose. A repeating task left undone reminds you again on its next day. The phone asks for notification permission the first time there is something to remind. In the browser, reminders show at the top of Home instead.
+- **Reminders**: a notification for tasks with a due date and unpaid Cycle bills, on the due day or one day before, at the time you choose. A repeating task left undone reminds you again on its next day. The phone asks for notification permission the first time there is something to remind. In the browser, reminders show at the top of Home. Tap **Allow notifications** to get them as notifications too, with the same buttons, while the app is open in a tab. A tab in the background can be up to a minute late, and nothing comes while the browser is closed.
 - **Emergency SOS**: the number the SOS button calls, 999 by default.
 - **Backup & move your data**: encrypted backups, restore, and plain-text exports. See below.
 - **Trash**: deleted items stay here for 30 days. Restore them, delete them for good, or empty the Trash.

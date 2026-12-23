@@ -3,19 +3,23 @@ import { AndroidAudioContentType, AndroidAudioUsage, AndroidImportance } from 'e
 import { Platform } from 'react-native';
 import { toDateStr } from '../domain/dates';
 import {
-  keyDueDate,
-  parseEarlyTimes,
-  parseSnoozes,
+  lastPassedAlarms,
+  notificationReminderKey,
+  outdatedReminders,
   reminderFireDate,
-  reminderItem,
   SNOOZE_MINUTES,
+  SNOOZE_PREFIX,
   withSnooze,
-  type EarlyTimes,
+  type FindOpen,
   type Reminder,
+  type ReminderAlarm,
   type SnoozedReminder,
 } from '../domain/reminders';
 import type { KeyValueStore } from '../storage/store';
 import { addInCallReminderTime, setInCallReminderTimes } from '../../modules/reminder-alarm';
+import { loadSnoozes, saveSnoozes } from './reminderStorage';
+
+export { loadEarlyTimes, loadSnoozes, saveEarlyTimes, saveSnoozes, SNOOZES_KEY } from './reminderStorage';
 
 // Android fixes a channel's sound when it is first made, so the chime needed a new channel.
 const CHANNEL_ID = 'due-reminders-chime';
@@ -23,11 +27,6 @@ const OLD_CHANNEL_IDS = ['due-reminders'];
 const SOUND = 'reminder_chime.wav';
 const TASK_CATEGORY = 'task-due';
 const BILL_CATEGORY = 'bill-due';
-const SNOOZE_PREFIX = 'snooze:';
-// Device-local: a snooze is about this phone's notifications, not part of the backup.
-export const SNOOZES_KEY = 'aio.reminders.snoozed';
-// Device-local too: which "1 day before" reminders this phone has already set.
-export const EARLY_KEY = 'aio.reminders.early';
 // A reminder this late is not coming by itself any more, or is held back by battery saving.
 const LATE_MS = 60_000;
 export const SNOOZE_ACTION = 'snooze';
@@ -38,6 +37,7 @@ Notifications.setNotificationHandler({
 });
 
 export const remindersUseSystemNotifications = true;
+export const remindersCanNotify = true;
 
 /** Asks for notification permission, when the user turns reminders on or the first time there is something to remind. */
 export async function allowReminderNotifications(): Promise<boolean> {
@@ -95,25 +95,11 @@ function categoryFor(key: string): string {
   return key.startsWith('task:') ? TASK_CATEGORY : BILL_CATEGORY;
 }
 
-/** The task or bill a notification is about, or null when it is not a reminder. */
-function reminderKey(notificationId: string): string | null {
-  const key = notificationId.startsWith(SNOOZE_PREFIX) ? notificationId.slice(SNOOZE_PREFIX.length) : notificationId;
-  return keyDueDate(key) ? key : null;
-}
-
-/** One alarm on the phone: a reminder or a snoozed one. */
-interface Alarm {
-  id: string;
-  title: string;
-  body: string;
-  at: number;
-}
-
 /** Without a time it shows at once. */
-function schedule({ id, title, body, at }: Omit<Alarm, 'at'> & { at?: number }) {
+function schedule({ id, title, body, at }: Omit<ReminderAlarm, 'at'> & { at?: number }) {
   return Notifications.scheduleNotificationAsync({
     identifier: id,
-    content: { title, body, sound: SOUND, priority: Notifications.AndroidNotificationPriority.MAX, categoryIdentifier: categoryFor(reminderKey(id) ?? id) },
+    content: { title, body, sound: SOUND, priority: Notifications.AndroidNotificationPriority.MAX, categoryIdentifier: categoryFor(notificationReminderKey(id) ?? id) },
     trigger: at === undefined
       ? { channelId: CHANNEL_ID }
       : { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at), channelId: CHANNEL_ID },
@@ -121,7 +107,7 @@ function schedule({ id, title, body, at }: Omit<Alarm, 'at'> & { at?: number }) 
 }
 
 /** What the phone has waiting now, or null when it cannot say. */
-async function waitingAlarms(): Promise<Alarm[] | null> {
+async function waitingAlarms(): Promise<ReminderAlarm[] | null> {
   try {
     return (await Notifications.getAllScheduledNotificationsAsync()).map(({ identifier, content, trigger }) => {
       const at = (trigger as { value?: unknown } | null)?.value;
@@ -131,8 +117,6 @@ async function waitingAlarms(): Promise<Alarm[] | null> {
     return null;
   }
 }
-
-type FindOpen = (keys: string[]) => Set<string>;
 
 interface ScheduleOptions {
   /** Set unchanged alarms again too: after the app starts or on-time permission changes. */
@@ -146,7 +130,7 @@ interface ScheduleOptions {
  * touched, so closing the app halfway never leaves the other reminders unset.
  */
 export async function scheduleReminders(reminders: Reminder[], snoozes: SnoozedReminder[] = [], { all = true, findOpen = () => new Set() }: ScheduleOptions = {}): Promise<void> {
-  const wanted: Alarm[] = [
+  const wanted: ReminderAlarm[] = [
     ...reminders.map((r) => ({ id: r.key, title: r.title, body: r.body, at: reminderFireDate(r).getTime() })),
     ...snoozes.map((s) => ({ ...s, id: SNOOZE_PREFIX + s.key })),
   ];
@@ -160,14 +144,14 @@ export async function scheduleReminders(reminders: Reminder[], snoozes: SnoozedR
 
   const wantedIds = new Set(wanted.map((a) => a.id));
   const old = (waiting ?? []).filter((a) => !wantedIds.has(a.id));
-  const late = lateAlarms(old, findOpen);
+  const late = lastPassedAlarms(old, findOpen);
   for (const alarm of old) {
     if (!late.includes(alarm)) await Notifications.cancelScheduledNotificationAsync(alarm.id);
   }
   setInCallReminderTimes(wanted.map((a) => a.at));
 
   const now = new Map((waiting ?? []).map((a) => [a.id, a]));
-  const same = (a: Alarm) => {
+  const same = (a: ReminderAlarm) => {
     const b = now.get(a.id);
     return b !== undefined && a.at === b.at && a.title === b.title && a.body === b.body;
   };
@@ -184,51 +168,11 @@ export async function scheduleReminders(reminders: Reminder[], snoozes: SnoozedR
   }
 }
 
-/** Alarms whose time has passed but that have not rung, for things still open; the last one of each task or bill. */
-function lateAlarms(alarms: Alarm[], findOpen: FindOpen): Alarm[] {
-  const passed = alarms.filter((a) => a.at <= Date.now() && reminderKey(a.id));
-  if (passed.length === 0) return [];
-  const open = findOpen(passed.map((a) => reminderKey(a.id) as string));
-  const last = new Map<string, Alarm>();
-  for (const alarm of passed.sort((a, b) => a.at - b.at)) {
-    const key = reminderKey(alarm.id) as string;
-    if (open.has(key)) last.set(reminderItem(key), alarm);
-  }
-  return [...last.values()];
-}
-
 /** Takes away shown reminders whose task or bill is done, paid, moved or deleted, or has a newer one showing. */
 export async function clearShownReminders(findOpen: FindOpen): Promise<void> {
-  const shown = (await Notifications.getPresentedNotificationsAsync())
-    .map((n) => ({ id: n.request.identifier, key: reminderKey(n.request.identifier) ?? '', at: n.date }))
-    .filter((n) => n.key !== '');
-  if (shown.length === 0) return;
-  const open = findOpen(shown.map((n) => n.key));
-  const newest = new Map<string, number>();
-  for (const { key, at } of shown) {
-    if (open.has(key)) newest.set(reminderItem(key), Math.max(at, newest.get(reminderItem(key)) ?? 0));
-  }
-  for (const { id, key, at } of shown) {
-    if (!open.has(key) || at < (newest.get(reminderItem(key)) ?? 0)) await dismissReminder(id);
-  }
-}
-
-export async function loadEarlyTimes(store: KeyValueStore): Promise<EarlyTimes> {
-  return parseEarlyTimes(await store.getItem(EARLY_KEY));
-}
-
-export async function saveEarlyTimes(early: EarlyTimes, store: KeyValueStore): Promise<void> {
-  if (Object.keys(early).length === 0) await store.removeItem(EARLY_KEY);
-  else await store.setItem(EARLY_KEY, JSON.stringify(early));
-}
-
-export async function loadSnoozes(store: KeyValueStore): Promise<SnoozedReminder[]> {
-  return parseSnoozes(await store.getItem(SNOOZES_KEY));
-}
-
-export async function saveSnoozes(list: SnoozedReminder[], store: KeyValueStore): Promise<void> {
-  if (list.length === 0) await store.removeItem(SNOOZES_KEY);
-  else await store.setItem(SNOOZES_KEY, JSON.stringify(list));
+  const shown = await Notifications.getPresentedNotificationsAsync();
+  const outdated = outdatedReminders(shown.map((n) => ({ id: n.request.identifier, at: n.date })), findOpen);
+  for (const id of outdated) await dismissReminder(id);
 }
 
 /** A button press on a reminder: which button, which reminder, and what it said. */
@@ -250,7 +194,7 @@ export function readReminderAction(payload: unknown): ReminderAction | null {
   const request = p?.notification?.request;
   const id = request?.identifier;
   if ((action !== SNOOZE_ACTION && action !== DONE_ACTION) || typeof id !== 'string') return null;
-  const key = reminderKey(id);
+  const key = notificationReminderKey(id);
   if (!key) return null;
   const title = typeof request?.content?.title === 'string' ? request.content.title : 'Reminder';
   const body = typeof request?.content?.body === 'string' ? request.content.body : '';
@@ -292,4 +236,17 @@ export function onReminderAction(handle: (press: ReminderAction) => void): () =>
     take(launch);
   }
   return () => subscription.remove();
+}
+
+// Only a browser has tabs, asks from the page itself or can be held back by the computer's own settings.
+export function onReminderPermissionChange(_handle: () => void): () => void {
+  return () => {};
+}
+
+export function onOtherTabSave(_handle: () => void): () => void {
+  return () => {};
+}
+
+export async function tryReminderNotification(): Promise<boolean> {
+  return true;
 }

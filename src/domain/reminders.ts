@@ -189,6 +189,52 @@ export function keyDueDate(key: string): DateStr | null {
   return /^(task|bill):/.test(key) && isValidDateStr(date) ? date : null;
 }
 
+export const SNOOZE_PREFIX = 'snooze:';
+
+/** The task or bill a notification is about, or null when it is not a reminder. */
+export function notificationReminderKey(notificationId: string): string | null {
+  const key = notificationId.startsWith(SNOOZE_PREFIX) ? notificationId.slice(SNOOZE_PREFIX.length) : notificationId;
+  return keyDueDate(key) ? key : null;
+}
+
+/** A reminder or a snoozed one, waiting to ring. */
+export interface ReminderAlarm {
+  id: string;
+  title: string;
+  body: string;
+  /** In ms. */
+  at: number;
+}
+
+export type FindOpen = (keys: string[]) => Set<string>;
+
+/** Alarms whose time has passed but that have not rung, for things still open; the last one of each task or bill. */
+export function lastPassedAlarms(alarms: ReminderAlarm[], findOpen: FindOpen): ReminderAlarm[] {
+  const passed = alarms.filter((a) => a.at <= Date.now() && notificationReminderKey(a.id));
+  if (passed.length === 0) return [];
+  const open = findOpen(passed.map((a) => notificationReminderKey(a.id) as string));
+  const last = new Map<string, ReminderAlarm>();
+  for (const alarm of passed.sort((a, b) => a.at - b.at)) {
+    const key = notificationReminderKey(alarm.id) as string;
+    if (open.has(key)) last.set(reminderItem(key), alarm);
+  }
+  return [...last.values()];
+}
+
+/** Of the shown notifications, those whose task or bill is done, paid, moved or deleted, or has a newer one showing. */
+export function outdatedReminders(notifications: readonly { id: string; at: number }[], findOpen: FindOpen): string[] {
+  const shown = notifications
+    .map(({ id, at }) => ({ id, key: notificationReminderKey(id) ?? '', at }))
+    .filter((n) => n.key !== '');
+  if (shown.length === 0) return [];
+  const open = findOpen(shown.map((n) => n.key));
+  const newest = new Map<string, number>();
+  for (const { key, at } of shown) {
+    if (open.has(key)) newest.set(reminderItem(key), Math.max(at, newest.get(reminderItem(key)) ?? 0));
+  }
+  return shown.filter(({ key, at }) => !open.has(key) || at < (newest.get(reminderItem(key)) ?? 0)).map((n) => n.id);
+}
+
 export function parseSnoozes(raw: string | null): SnoozedReminder[] {
   if (!raw) return [];
   try {

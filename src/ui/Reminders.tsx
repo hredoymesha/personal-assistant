@@ -20,16 +20,22 @@ import {
   exactRemindersAllowed,
   loadEarlyTimes,
   loadSnoozes,
+  onOtherTabSave,
   onReminderAction,
+  onReminderPermissionChange,
   reminderPermission,
+  remindersCanNotify,
   remindersUseSystemNotifications,
   saveEarlyTimes,
   saveSnoozes,
   scheduleReminders,
   snoozeReminder,
   SNOOZE_ACTION,
+  tryReminderNotification,
+  type ReminderAction,
 } from '../services/reminders';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
+import { Repository } from '../storage/repository';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Chips, Field } from './components';
 import { askForOnTimeRemindersOnce } from './onTimePrompt';
@@ -47,7 +53,14 @@ async function askForPermissionOnce(): Promise<void> {
   await allowReminderNotifications();
 }
 
-/** Keeps the phone's reminders in step with tasks, bills and reminder settings. */
+/** What is saved on this device now, for a tab whose own copy is out of date. */
+async function savedData() {
+  const saved = await new Repository(asyncStorageStore).load();
+  if (saved.status === 'error') throw new Error(saved.error);
+  return saved.data;
+}
+
+/** Keeps the reminders in step with tasks, bills and reminder settings. */
 export function ReminderSync() {
   const app = useApp();
   const { status, data } = app;
@@ -57,12 +70,15 @@ export function ReminderSync() {
   const lastAllowed = useRef<string | null>(null);
   // Runs one update at a time so a slow one cannot leave old reminders behind a newer one.
   const queue = useRef<Promise<void>>(Promise.resolve());
+  // Another tab has saved, so this one cannot save until it reads the data again.
+  const outdated = useRef(false);
+  const pressToFinish = useRef<ReminderAction | null>(null);
   const exact = useExactReminders();
   const { value: permission, refresh: refreshPermission } = useReminderPermission();
 
   const update = useCallback(async () => {
     const now = new Date();
-    const current = latest.current.data;
+    const current = outdated.current ? await savedData() : latest.current.data;
     const early = await loadEarlyTimes(asyncStorageStore);
     const plan = remindersToSchedule(current, now, early);
     const snoozes = await loadSnoozes(asyncStorageStore);
@@ -73,7 +89,8 @@ export function ReminderSync() {
     if (signature !== lastPlan.current) {
       const inFront = AppState.currentState !== 'background';
       if (inFront) {
-        if (plan.length && permission === 'ask') await askForPermissionOnce().then(refreshPermission, () => {});
+        // A browser asks only after a tap, so there the question stays in Settings.
+        if (remindersUseSystemNotifications && plan.length && permission === 'ask') await askForPermissionOnce().then(refreshPermission, () => {});
         // Not awaited: the question waits for the logo screen, and reminders should not wait for it.
         if (plan.length && !exact) askForOnTimeRemindersOnce().catch(() => {});
       }
@@ -89,10 +106,10 @@ export function ReminderSync() {
     }
     await clearShownReminders(findOpen);
   }, [exact, permission, refreshPermission]);
+  const run = useCallback(() => { queue.current = queue.current.then(update).catch(() => { lastPlan.current = null; }); }, [update]);
 
   useEffect(() => {
-    if (status !== 'ready' || !remindersUseSystemNotifications || exact === null || permission === null) return;
-    const run = () => { queue.current = queue.current.then(update).catch(() => { lastPlan.current = null; }); };
+    if (status !== 'ready' || !remindersCanNotify || exact === null || permission === null) return;
     // Android stops timers once the app leaves the screen, so a change made just before is not left waiting.
     if (AppState.currentState === 'background') { run(); return; }
     let timer: ReturnType<typeof setTimeout> | null = setTimeout(() => { timer = null; run(); }, 800);
@@ -106,10 +123,34 @@ export function ReminderSync() {
       if (timer !== null) clearTimeout(timer);
       subscription.remove();
     };
-  }, [status, data, exact, permission, update]);
+  }, [status, data, exact, permission, run]);
 
   useEffect(() => {
-    if (status !== 'ready' || !remindersUseSystemNotifications) return;
+    return onOtherTabSave(() => {
+      outdated.current = true;
+      if (status === 'ready' && remindersCanNotify) run();
+    });
+  }, [status, run]);
+
+  const finish = useCallback((press: ReminderAction) => {
+    if (outdated.current) {
+      outdated.current = false;
+      pressToFinish.current = press;
+      latest.current.retryLoad();
+      return;
+    }
+    const id = taskToFinish(press.key, latest.current.data.tasks);
+    if (id) latest.current.toggleTask(id, keyDueDate(press.key));
+  }, []);
+  useEffect(() => {
+    const press = pressToFinish.current;
+    if (!press || status !== 'ready') return;
+    pressToFinish.current = null;
+    finish(press);
+  }, [status, data, finish]);
+
+  useEffect(() => {
+    if (status !== 'ready' || !remindersCanNotify) return;
     return onReminderAction((press) => {
       if (press.action === SNOOZE_ACTION) {
         // In the queue, so a rebuild running at the same moment cannot clear the new snooze.
@@ -117,10 +158,9 @@ export function ReminderSync() {
         return;
       }
       void dismissReminder(press.notificationId);
-      const id = taskToFinish(press.key, latest.current.data.tasks);
-      if (id) latest.current.toggleTask(id, keyDueDate(press.key));
+      finish(press);
     });
-  }, [status]);
+  }, [status, finish]);
 
   return null;
 }
@@ -145,12 +185,13 @@ function useReminderPermission(): { value: 'granted' | 'ask' | 'blocked' | null;
   useEffect(() => {
     refresh();
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
-    return () => subscription.remove();
+    const stop = onReminderPermissionChange(refresh);
+    return () => { subscription.remove(); stop(); };
   }, [refresh]);
   return { value, refresh };
 }
 
-/** On the web nothing can ring later, so due reminders are listed on Home while the app is open. */
+/** A browser notification is easily missed or not allowed, so on the web due reminders are also listed on Home. */
 export function InAppReminders() {
   const { data } = useApp();
   const [now, setNow] = useState(() => new Date());
@@ -178,9 +219,21 @@ export function ReminderSettingsCard() {
 
   const save = (next: Partial<ReminderSettings>) => app.setSettings({ reminders: { ...current, ...next } });
 
+  const allowNotifications = async () => {
+    const allowed = await allowReminderNotifications().catch(() => false);
+    permission.refresh();
+    if (allowed && !(await tryReminderNotification().catch(() => false))) {
+      setMsg({ tone: 'danger', text: 'This device is holding back notifications from the browser. Allow them in its notification settings.' });
+    }
+    return allowed;
+  };
+
   const turnOn = async () => {
     setMsg(null);
-    const allowed = await allowReminderNotifications().catch(() => false);
+    // On the web reminders show on Home even if the browser's question is left unanswered.
+    if (!remindersUseSystemNotifications) save({ enabled: true });
+    const allowed = await allowNotifications();
+    if (!remindersUseSystemNotifications) return;
     if (!allowed) {
       setMsg({ tone: 'danger', text: 'Notifications are blocked for Personal Assistant. Allow them in your phone settings, then try again.' });
       return;
@@ -209,7 +262,9 @@ export function ReminderSettingsCard() {
       <Text style={[typography.body, { color: c.sub, marginBottom: 12 }]}>
         {remindersUseSystemNotifications
           ? 'Notifications for tasks with a due date and for unpaid Cycle bills. They are set on this phone only and update by themselves.'
-          : 'In the browser, reminders show at the top of Home while the app is open. The phone app can also send notifications.'}
+          : remindersCanNotify
+            ? 'In the browser, reminders show at the top of Home, and as notifications while the app is open.'
+            : 'In the browser, reminders show at the top of Home while the app is open.'}
       </Text>
       {msg ? <View style={{ marginBottom: 12 }}><Banner tone={msg.tone} text={msg.text} /></View> : null}
       {current.enabled ? (
@@ -226,19 +281,22 @@ export function ReminderSettingsCard() {
             maxLength={8}
             keyboardType="default"
           />
-          {remindersUseSystemNotifications && (permission.value === 'ask' || permission.value === 'blocked') ? (
+          {remindersCanNotify && (permission.value === 'ask' || permission.value === 'blocked') ? (
             <View style={{ gap: 8, marginBottom: 12 }}>
               <Text style={[typography.secondary, { color: c.sub }]}>
                 Notifications are off for Personal Assistant, so reminders can&apos;t ring yet.
               </Text>
-              <Button
+              {!remindersUseSystemNotifications && permission.value === 'blocked' ? (
+                <Text style={[typography.secondary, { color: c.sub }]}>Allow them for this site in the browser&apos;s settings.</Text>
+              ) : <Button
                 kind="secondary"
                 label="Allow notifications"
                 onPress={() => {
                   if (permission.value === 'blocked') { Linking.openSettings().catch(() => setMsg({ tone: 'danger', text: 'Open Settings > Apps > Personal Assistant > Notifications.' })); return; }
-                  allowReminderNotifications().then(permission.refresh, permission.refresh);
+                  setMsg(null);
+                  void allowNotifications();
                 }}
-              />
+              />}
             </View>
           ) : null}
           {exact === false ? (
