@@ -1,8 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Easing,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,6 +19,7 @@ import { Text, TextInput } from './Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MIN_TOUCH, radius, radiusSm, space, type as typography, useTheme } from './theme';
 import { TOAST_MS, useApp } from '../state/AppProvider';
+import { isDoubleTap } from './useSaveLock';
 
 type Reveal = (target: React.ComponentRef<typeof View> | null) => void;
 const RevealContext = createContext<Reveal>(() => {});
@@ -26,6 +28,9 @@ const RevealContext = createContext<Reveal>(() => {});
 export function useRevealInScreen() {
   return useContext(RevealContext);
 }
+
+/** Height the page leaves free at the bottom while a message is shown, so no button lies under it. */
+const ToastRoomContext = createContext(0);
 
 /** Centers content to a readable width on desktop browsers; full-width on phones. */
 export function Screen({
@@ -44,6 +49,7 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 420;
+  const toastRoom = useContext(ToastRoomContext);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const reveal = useCallback<Reveal>((target) => {
     const scroll = scrollRef.current;
@@ -94,6 +100,7 @@ export function Screen({
           </View>
         </ScrollView>
         {footer}
+        <View style={{ height: toastRoom }} />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -554,44 +561,67 @@ function ToastTimeLeft({ color }: { color: string }) {
   );
 }
 
-/** Rendered once in the root layout (not per screen) so the live region is announced only once. */
-export function ToastHost() {
+function useKeyboardShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setShown(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setShown(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return shown;
+}
+
+/** Wraps the tabs in the root layout, so the live region is there once and is announced only once. */
+export function ToastHost({ children }: { children: React.ReactNode }) {
   const { c, isDark } = useTheme();
   const { toast, dismissToast } = useApp();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const [height, setHeight] = useState(0);
+  // The open keyboard covers the message, and the page above it needs all the space there is.
+  const keyboardShown = useKeyboardShown();
   // Counts messages, so the same text shown twice still starts a full bar.
   const [shown, setShown] = useState({ toast, count: 0 });
   if (shown.toast !== toast) setShown({ toast, count: shown.count + 1 });
-  if (!toast) return null;
+  const shownAt = useRef(0);
+  // Before it can be seen or pressed.
+  useLayoutEffect(() => { shownAt.current = Date.now(); }, [toast]);
+  // The second tap of a double tap on Save can land here and would undo what was just saved.
+  const unlessDoubleTap = (press: () => void) => () => { if (!isDoubleTap(shownAt.current)) press(); };
   // Sit just above the tab bar, which grows by the bottom inset on phones with on-screen navigation.
   const tabBar = (width < 420 ? 66 : 62) + insets.bottom;
   // Every saved change can be undone; a message without Undo says something went wrong.
-  const failed = !toast.undo;
+  const failed = !toast?.undo;
   const tone = failed ? c.danger : c.success;
   return (
-    <View pointerEvents="box-none" style={[s.toastArea, { bottom: tabBar + space.sm }]}>
-      <View
-        style={[s.toast, { backgroundColor: isDark ? c.chip : c.card, borderColor: isDark ? '#64748B' : '#CBD5E1' }]}
-        accessibilityLiveRegion="polite">
-        <View style={s.toastRow}>
-          <View aria-hidden importantForAccessibility="no-hide-descendants" style={[s.toastIcon, { borderColor: tone }]}>
-            <Text maxFontSizeMultiplier={1} style={{ color: tone, fontWeight: '700', fontSize: 13, lineHeight: 18 }}>{failed ? '!' : '✓'}</Text>
-          </View>
-          <Text style={{ color: c.text, flex: 1, fontSize: 15, lineHeight: 20, paddingVertical: 4 }}>{toast.message}</Text>
-          {toast.undo ? (
-            <Pressable accessibilityRole="button" onPress={toast.undo} style={({ pressed }) => [s.toastBtn, { opacity: pressed ? 0.7 : 1 }]}>
-              <View style={[s.toastUndo, { backgroundColor: c.primary }]}>
-                <Text style={{ color: c.onPrimary, fontWeight: '700', fontSize: 14, lineHeight: 20 }}>Undo</Text>
+    <>
+      <ToastRoomContext.Provider value={toast && !keyboardShown ? height + 2 * space.sm : 0}>{children}</ToastRoomContext.Provider>
+      {toast ? (
+        <View pointerEvents="box-none" style={[s.toastArea, { bottom: tabBar + space.sm }]}>
+          <View
+            onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+            style={[s.toast, { backgroundColor: isDark ? c.chip : c.card, borderColor: isDark ? '#64748B' : '#CBD5E1' }]}
+            accessibilityLiveRegion="polite">
+            <View style={s.toastRow}>
+              <View aria-hidden importantForAccessibility="no-hide-descendants" style={[s.toastIcon, { borderColor: tone }]}>
+                <Text maxFontSizeMultiplier={1} style={{ color: tone, fontWeight: '700', fontSize: 13, lineHeight: 18 }}>{failed ? '!' : '✓'}</Text>
               </View>
-            </Pressable>
-          ) : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={dismissToast} style={({ pressed }) => [s.toastBtn, { opacity: pressed ? 0.7 : 1 }]}>
-            <Text style={{ color: c.text, fontSize: 14 }}>✕</Text>
-          </Pressable>
+              <Text style={{ color: c.text, flex: 1, fontSize: 15, lineHeight: 20, paddingVertical: 4 }}>{toast.message}</Text>
+              {toast.undo ? (
+                <Pressable accessibilityRole="button" onPress={unlessDoubleTap(toast.undo)} style={({ pressed }) => [s.toastBtn, { opacity: pressed ? 0.7 : 1 }]}>
+                  <View style={[s.toastUndo, { backgroundColor: c.primary }]}>
+                    <Text style={{ color: c.onPrimary, fontWeight: '700', fontSize: 14, lineHeight: 20 }}>Undo</Text>
+                  </View>
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={unlessDoubleTap(dismissToast)} style={({ pressed }) => [s.toastBtn, { opacity: pressed ? 0.7 : 1 }]}>
+                <Text style={{ color: c.text, fontSize: 14 }}>✕</Text>
+              </Pressable>
+            </View>
+            <ToastTimeLeft key={shown.count} color={failed ? c.danger : c.primary} />
+          </View>
         </View>
-        <ToastTimeLeft key={shown.count} color={failed ? c.danger : c.primary} />
-      </View>
-    </View>
+      ) : null}
+    </>
   );
 }

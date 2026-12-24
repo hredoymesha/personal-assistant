@@ -3,6 +3,9 @@ import { useState } from 'react';
 /** How long the second tap of a double tap can come after the save it belongs to. */
 export const DOUBLE_TAP_MS = 500;
 
+/** True for a press that comes too soon after `since` to be meant for what appeared then. */
+export const isDoubleTap = (since: number) => Date.now() - since < DOUBLE_TAP_MS;
+
 /** Runs one save at a time; a tap during a save, or right after it when the form is already empty, is dropped. */
 export function createSaveLock(onChange: (saving: boolean) => void) {
   let held = false;

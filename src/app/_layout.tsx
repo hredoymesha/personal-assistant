@@ -134,28 +134,29 @@ function Shell() {
       <PreviewStrip />
       <ReminderSync />
       <AutoBackup />
-      <Tabs screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: c.primary,
-        tabBarInactiveTintColor: c.sub,
-        tabBarStyle: {
-          backgroundColor: c.card,
-          borderTopColor: c.border,
-          borderTopWidth: 1,
-          minHeight: (compact ? 66 : 62) + insets.bottom,
-          height: compact ? 66 : undefined,
-          paddingBottom: (compact ? 3 : 6) + insets.bottom,
-          paddingTop: compact ? 3 : 6,
-        },
-        tabBarLabel: ({ children, color, position }) => <TabLabel color={color} compact={compact} beside={position === 'beside-icon'}>{children}</TabLabel>,
-      }}>
-        <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('⌂') }} />
-        <Tabs.Screen name="tasks" options={{ title: 'Tasks', tabBarIcon: icon('✓') }} />
-        <Tabs.Screen name="money" options={{ title: 'Money', tabBarIcon: icon('৳') }} />
-        <Tabs.Screen name="cycle" options={{ title: 'Cycle', tabBarIcon: icon('↻') }} />
-        <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙') }} />
-      </Tabs>
-      <ToastHost />
+      <ToastHost>
+        <Tabs screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: c.primary,
+          tabBarInactiveTintColor: c.sub,
+          tabBarStyle: {
+            backgroundColor: c.card,
+            borderTopColor: c.border,
+            borderTopWidth: 1,
+            minHeight: (compact ? 66 : 62) + insets.bottom,
+            height: compact ? 66 : undefined,
+            paddingBottom: (compact ? 3 : 6) + insets.bottom,
+            paddingTop: compact ? 3 : 6,
+          },
+          tabBarLabel: ({ children, color, position }) => <TabLabel color={color} compact={compact} beside={position === 'beside-icon'}>{children}</TabLabel>,
+        }}>
+          <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('⌂') }} />
+          <Tabs.Screen name="tasks" options={{ title: 'Tasks', tabBarIcon: icon('✓') }} />
+          <Tabs.Screen name="money" options={{ title: 'Money', tabBarIcon: icon('৳') }} />
+          <Tabs.Screen name="cycle" options={{ title: 'Cycle', tabBarIcon: icon('↻') }} />
+          <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙') }} />
+        </Tabs>
+      </ToastHost>
     </View>
   );
 }
