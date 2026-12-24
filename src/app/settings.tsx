@@ -476,7 +476,7 @@ export default function Settings() {
         </Card>
       ) : null}
 
-      {app.loadError ? (
+      {app.loadError && app.unreadableCopyKept ? (
         <Card>
           <Text style={{ color: c.danger, marginBottom: 8 }}>On the last start the saved data could not be read ({app.loadError}). A copy was kept, but the next failure replaces it, so export it now if you need it.</Text>
           <Button kind="secondary" label="Export unreadable data copy" onPress={exportUnreadable} />

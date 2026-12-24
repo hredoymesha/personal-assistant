@@ -60,6 +60,17 @@ describe('big values go to blobs', () => {
     await expect(store.getItem('k')).rejects.toThrow('missing');
   });
 
+  it('lets the app start again when the saved file is gone for good', async () => {
+    const blobs = new MemoryBlobStore();
+    const repo = new Repository(createFileBackedStore(new MemoryStore(), blobs, 10));
+    const raw = await repo.save(emptyData());
+    blobs.m.clear();
+    expect(await repo.load()).toMatchObject({ status: 'error', raw: null });
+    const data = sampleData('2026-12-10');
+    await repo.save(data, raw);
+    expect((await repo.load()).data).toEqual(data);
+  });
+
   it('cleans up old orphan blobs but leaves fresh ones for a write still in progress', async () => {
     const blobs = new MemoryBlobStore();
     const store = createFileBackedStore(new MemoryStore(), blobs, 10);

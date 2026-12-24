@@ -22,7 +22,7 @@ JSON and CSV exports are plain text. Anyone who gets the file can read it. Use a
 
 ## What isn't encrypted
 
-- The working data inside the app: on a phone it's in the app's private storage, in a browser it's in localStorage, and anything large is in IndexedDB. The app doesn't add its own encryption there.
+- The working data inside the app: on a phone it's in the app's private storage, in a browser it's in IndexedDB, with small settings in localStorage. The app doesn't add its own encryption there.
 - Plain-text exports, as above.
 
 Key derivation takes a few seconds on a phone, longer on older ones.

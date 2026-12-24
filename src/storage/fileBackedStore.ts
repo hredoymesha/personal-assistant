@@ -1,6 +1,6 @@
 import type { KeyValueStore } from './store';
 
-/** Where values too big for the key-value store live: files on the phone, IndexedDB on the web. */
+/** Files for values too big for the phone's key-value store. The web uses browserStore.ts. */
 export interface BlobStore {
   read(name: string): Promise<string | null>;
   write(name: string, text: string): Promise<void>;
@@ -18,16 +18,18 @@ export class MemoryBlobStore implements BlobStore {
 
 /**
  * Android's AsyncStorage stops at 6 MB in total and can't read back a value over about 2 MB;
- * browsers give localStorage about 5 MB. Anything this big or bigger goes to a blob instead.
+ * browsers give localStorage about 5 MB. Anything this big or bigger is stored elsewhere.
  */
 export const BLOB_THRESHOLD_CHARS = 64 * 1024;
-const POINTER = '\u0001aio-file:';
+export const POINTER = '\u0001aio-file:';
+
+/** A name that holds the key and is safe as a file name. */
+export const safeKey = (key: string) => encodeURIComponent(key).replace(/%/g, '~');
 
 let counter = 0;
 function blobName(key: string): string {
   counter = (counter + 1) % 1_000_000;
-  const safe = encodeURIComponent(key).replace(/%/g, '~');
-  return `${safe}.${Date.now().toString(36)}-${counter.toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return `${safeKey(key)}.${Date.now().toString(36)}-${counter.toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 function blobAgeMs(name: string, now: number): number {
@@ -35,7 +37,12 @@ function blobAgeMs(name: string, now: number): number {
   return m ? now - parseInt(m[1], 36) : Infinity;
 }
 
-const pointedName = (value: string | null) => (value?.startsWith(POINTER) ? value.slice(POINTER.length) : null);
+export const pointedName = (value: string | null) => (value?.startsWith(POINTER) ? value.slice(POINTER.length) : null);
+
+/** The value was stored once and is gone for good, so there is nothing left to protect. */
+export class MissingValueError extends Error {
+  constructor(key: string) { super(`Stored file for ${key} is missing.`); }
+}
 
 /**
  * Each write goes to a new blob and only then is the pointer switched, so a crash leaves either
@@ -48,7 +55,7 @@ export function createFileBackedStore(kv: KeyValueStore, blobs: BlobStore, thres
       const name = pointedName(value);
       if (name === null) return value;
       const text = await blobs.read(name);
-      if (text === null) throw new Error(`Stored file for ${key} is missing.`);
+      if (text === null) throw new MissingValueError(key);
       return text;
     },
     async setItem(key, value) {

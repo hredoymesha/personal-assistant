@@ -11,14 +11,21 @@ const srv = createStaticServer(root).listen(0, async () => {
   await A.goto(origin); await B.goto(origin);
   await A.getByText('Quick command').waitFor(); await B.getByText('Quick command').waitFor();
   const add = async (p, title) => { await p.getByRole('tab', { name: /Tasks/ }).click(); await p.getByRole('button', { name: '＋ New' }).click(); await p.getByLabel('Title').fill(title); await p.getByRole('button', { name: 'Save', exact: true }).click(); await p.getByText(title).first().waitFor(); };
-  await add(A, 'Sample task from TAB A');
-  await A.waitForFunction(() => {
-    const raw = localStorage.getItem('aio.data');
-    return raw !== null && JSON.parse(raw).tasks.some(task => task.title === 'Sample task from TAB A');
+  // The document is in IndexedDB; localStorage only names the copy.
+  const savedTitles = () => A.evaluate(async () => {
+    const pointer = localStorage.getItem('aio.data');
+    if (pointer === null) return [];
+    const done = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    const db = await done(indexedDB.open('personal-assistant', 1));
+    const raw = await done(db.transaction('blobs').objectStore('blobs').get(pointer.slice(pointer.indexOf(':') + 1)));
+    db.close();
+    return JSON.parse(raw).tasks.map(t => t.title);
   });
+  await add(A, 'Sample task from TAB A');
+  for (let i = 0; i < 50 && (await savedTitles()).length === 0; i++) await A.waitForTimeout(100);
   await add(B, 'Sample task from TAB B');
   await B.getByRole('alert').getByText(/Changed in another tab/).waitFor();
-  const titles = await A.evaluate(() => JSON.parse(localStorage.getItem('aio.data')).tasks.map(t => t.title));
+  const titles = await savedTitles();
   const firstWriteSurvived = titles.length === 1 && titles[0] === 'Sample task from TAB A';
   console.log(firstWriteSurvived ? 'PASS: stale tab did not overwrite the persisted task' : 'FAIL: unexpected persisted tasks', JSON.stringify(titles));
   console.log('PASS: stale tab displayed a save-conflict warning');

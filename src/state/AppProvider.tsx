@@ -68,6 +68,7 @@ interface Toast { message: string; undo?: () => void }
 interface Ctx {
   status: 'loading' | 'ready';
   loadError: string | null;
+  unreadableCopyKept: boolean;
   saveError: string | null;
   data: AppData;
   today: string;
@@ -184,6 +185,7 @@ function shouldRetrySave(error: unknown): boolean {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'loading' | 'ready'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [unreadableCopyKept, setUnreadableCopyKept] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [data, setDataState] = useState<AppData>(emptyData());
   const [toast, setToast] = useState<Toast | null>(null);
@@ -204,6 +206,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     persistedRawRef.current = r.raw;
     setDataState(data);
     setLoadError(r.status === 'error' ? r.error : null);
+    setUnreadableCopyKept(r.status === 'error' && r.raw !== null);
     if (r.status === 'ok' && r.missingReceipts) {
       setSaveError(`${r.missingReceipts} receipt ${r.missingReceipts === 1 ? 'file was' : 'files were'} missing from this device and left out. The rest of your data is fine.`);
     }
@@ -389,7 +392,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const newExpense = (e: NewExpense): Expense => ({ ...e, walletId: e.walletId ?? null, originalText: e.originalText ?? null, id: newId('exp'), sample: false });
 
     return {
-      status, loadError, saveError, data, today, toast,
+      status, loadError, unreadableCopyKept, saveError, data, today, toast,
       dismissToast: () => setToast(null),
       addTask: async (t) => {
         const rec = newTask(t);
@@ -1129,7 +1132,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       getUnreadableCopy: () => repo.getCorrupt(),
       retryLoad: () => { setStatus('loading'); void repo.load().then(applyLoaded); },
     };
-  }, [status, loadError, saveError, data, today, toast, mutate, applyLoaded]);
+  }, [status, loadError, unreadableCopyKept, saveError, data, today, toast, mutate, applyLoaded]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

@@ -3,9 +3,8 @@ import { blobStore } from './blobStore';
 import { createFileBackedStore } from './fileBackedStore';
 
 /**
- * Native: app-sandboxed AsyncStorage, with large values in files in the app's own folder.
- * Web: localStorage for this origin, with large values in IndexedDB.
- * Neither is encrypted by this app.
+ * App-sandboxed AsyncStorage, with large values in files in the app's own folder.
+ * Not encrypted by this app.
  */
 export const asyncStorageStore = createFileBackedStore({
   getItem: (k) => AsyncStorage.getItem(k),

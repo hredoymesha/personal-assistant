@@ -40,7 +40,7 @@ export function Screen({
   footer?: React.ReactNode;
 }) {
   const { c } = useTheme();
-  const { saveError, loadError } = useApp();
+  const { saveError, loadError, unreadableCopyKept } = useApp();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 420;
@@ -86,7 +86,7 @@ export function Screen({
             {loadError ? (
               <Banner
                 tone="danger"
-                text={`Saved data could not be read (${loadError}). A copy was kept; new changes start fresh.`}
+                text={`Saved data could not be read (${loadError}).${unreadableCopyKept ? ' A copy was kept; new changes start fresh.' : ''}`}
               />
             ) : null}
             {saveError ? <Banner tone="danger" text={saveError} /> : null}

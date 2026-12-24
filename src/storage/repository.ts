@@ -1,6 +1,7 @@
 import type { AppData } from '../domain/types';
 import { emptyData, SCHEMA_VERSION } from '../domain/types';
 import { validateAppData } from '../domain/validation';
+import { MissingValueError } from './fileBackedStore';
 import { migrate } from './migrations';
 import type { KeyValueStore } from './store';
 
@@ -13,6 +14,8 @@ export const ROLLBACK_CLEANUP_KEY = 'aio.data.rollback-cleanup.v1';
 /** Each receipt's bytes are stored once under this prefix; the main document keeps only its details. */
 export const RECEIPT_KEY_PREFIX = 'aio.data.receipt.';
 export const receiptKey = (id: string) => `${RECEIPT_KEY_PREFIX}${id}`;
+/** The document, its receipts and copies of it, but not the note that a clean-up is done. */
+export const isPersonalData = (key: string) => key.startsWith(DATA_KEY) && key !== ROLLBACK_CLEANUP_KEY;
 /**
  * Imports larger than this are refused before JSON.parse (guards against freezing the app).
  * Room for MAX_RECEIPT_TOTAL_BYTES of receipts as base64 plus the rest of the data.
@@ -115,7 +118,10 @@ export class Repository {
   async load(): Promise<LoadResult> {
     let raw: string | null;
     try { raw = await this.store.getItem(DATA_KEY); }
-    catch { return { status: 'error', data: emptyData(), error: 'Could not read local storage', raw: null }; }
+    catch (error) {
+      const message = error instanceof MissingValueError ? 'the saved file is missing' : 'Could not read local storage';
+      return { status: 'error', data: emptyData(), error: message, raw: null };
+    }
     if (raw === null) return { status: 'empty', data: emptyData(), raw: null };
     const p = parseObject(raw);
     let missingReceipts = 0;
@@ -187,8 +193,13 @@ export class Repository {
   }
 
   async save(data: AppData, expectedRaw?: string | null): Promise<string> {
-    const currentRaw = await this.store.getItem(DATA_KEY);
-    if (expectedRaw !== undefined && currentRaw !== expectedRaw) {
+    let gone = false;
+    const currentRaw = await this.store.getItem(DATA_KEY).catch((error: unknown) => {
+      if (!(error instanceof MissingValueError)) throw error;
+      gone = true;
+      return null;
+    });
+    if (expectedRaw !== undefined && currentRaw !== expectedRaw && !gone) {
       throw new Error('Changed in another tab. Reload before saving again.');
     }
 
