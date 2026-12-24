@@ -13,6 +13,7 @@ import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { type as typography, useTheme } from './theme';
+import { useSaveLock } from './useSaveLock';
 import { countOf } from '../domain/plural';
 
 export default function Mess() {
@@ -48,6 +49,10 @@ export default function Mess() {
   const [allocationMode, setAllocationMode] = useState<MessAllocationMode>('meals');
   const [customShares, setCustomShares] = useState<Record<string, string>>({});
   const [expenseError, setExpenseError] = useState<string | null>(null);
+  const [savingGroup, runGroup] = useSaveLock();
+  const [savingMember, runMember] = useSaveLock();
+  const [savingMeal, runMeal] = useSaveLock();
+  const [savingExpense, runExpense] = useSaveLock();
 
   const group = app.data.messGroups.find((item) => item.id === selectedGroupId) ?? app.data.messGroups[0];
   const members = app.data.messMembers.filter((member) => member.groupId === group?.id);
@@ -76,7 +81,9 @@ export default function Mess() {
     setGroupName(''); setSelfName('Me'); setGroupError(null); setNewGroupOpen(false);
   }
 
-  async function createMember(asAnotherPerson = false) {
+  const createMember = (asAnotherPerson = false) => runMember(() => saveMember(asAnotherPerson));
+
+  async function saveMember(asAnotherPerson: boolean) {
     if (!group) return;
     if (!memberName.trim()) return setMemberError('Enter a member name or choose a synced contact.');
     const same = asAnotherPerson ? undefined : findSameNamedMember(app.data.messMembers, group.id, memberName);
@@ -172,8 +179,8 @@ export default function Mess() {
           <CurrencyPicker label="Group currency - fixed" value={groupCurrency} onChange={setGroupCurrency} />
           {groupError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{groupError}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label="Create group" style={{ flex: 1 }} onPress={() => { void createGroup(); }} />
-            <Button kind="secondary" label="Cancel" onPress={() => setNewGroupOpen(false)} />
+            <Button label="Create group" disabled={savingGroup} style={{ flex: 1 }} onPress={() => { void runGroup(createGroup); }} />
+            <Button kind="secondary" label="Cancel" disabled={savingGroup} onPress={() => setNewGroupOpen(false)} />
           </View>
         </Card>
       )}
@@ -209,9 +216,9 @@ export default function Mess() {
             {app.data.syncedContacts.length === 0 ? <Text style={{ color: c.sub, marginBottom: 8 }}>Sync contacts in Settings, or add a name manually.</Text> : null}
             {memberError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{memberError}</Text> : null}
             {sameNameAs ? (
-              <Button kind="secondary" label={`Add as ${nextFreeMemberName(app.data.messMembers, group.id, memberName)}`} onPress={() => { void createMember(true); }} style={{ marginBottom: 8 }} />
+              <Button kind="secondary" label={`Add as ${nextFreeMemberName(app.data.messMembers, group.id, memberName)}`} disabled={savingMember} onPress={() => { void createMember(true); }} style={{ marginBottom: 8 }} />
             ) : null}
-            <Button label="Add member" onPress={() => { void createMember(); }} />
+            <Button label="Add member" disabled={savingMember} onPress={() => { void createMember(); }} />
           </Card>
 
           <SectionTitle>Report date range</SectionTitle>
@@ -243,7 +250,7 @@ export default function Mess() {
             <Field label="Meals - whole or half, e.g. 2.5" value={mealCount} onChangeText={setMealCount} keyboardType="decimal-pad" />
             <DateField value={mealDate} onChange={setMealDate} today={app.today} />
             {mealError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{mealError}</Text> : null}
-            <Button label="Record meals" onPress={() => { void createMeal(); }} />
+            <Button label="Record meals" disabled={savingMeal} onPress={() => { void runMeal(createMeal); }} />
           </Card>
           {newestFirst(app.data.messMeals.filter((meal) => meal.groupId === group.id && meal.date >= startDate && meal.date <= endDate)).map((meal) => (
             <Card key={meal.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
@@ -270,8 +277,8 @@ export default function Mess() {
               )) : null}
               {expenseError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{expenseError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button label="Save expense" style={{ flex: 1 }} onPress={() => { void createExpense(); }} />
-                <Button kind="secondary" label="Cancel" onPress={() => { setExpenseOpen(false); setExpenseError(null); }} />
+                <Button label="Save expense" disabled={savingExpense} style={{ flex: 1 }} onPress={() => { void runExpense(createExpense); }} />
+                <Button kind="secondary" label="Cancel" disabled={savingExpense} onPress={() => { setExpenseOpen(false); setExpenseError(null); }} />
               </View>
             </Card>
           )}

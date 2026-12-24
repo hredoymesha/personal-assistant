@@ -12,6 +12,7 @@ import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { space, type as typography, useTheme } from './theme';
+import { useSaveLock } from './useSaveLock';
 import { countOf } from '../domain/plural';
 
 export default function Wallets() {
@@ -43,6 +44,10 @@ export default function Wallets() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [editEntry, setEditEntry] = useState<{ id: string; direction: WalletEntryDirection; amount: string; date: string; note: string } | null>(null);
   const [editEntryError, setEditEntryError] = useState<string | null>(null);
+  const [savingWallet, runWallet] = useSaveLock();
+  const [savingEntry, runEntry] = useSaveLock();
+  const [savingTransfer, runTransfer] = useSaveLock();
+  const [savingEdit, runEdit] = useSaveLock();
 
   async function saveEntryEdit(currency: string) {
     if (!editEntry) return;
@@ -180,8 +185,8 @@ export default function Wallets() {
                     <Field label="Note - optional" value={editEntry.note} onChangeText={(note) => setEditEntry((current) => current && { ...current, note })} maxLength={500} />
                     {editEntryError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{editEntryError}</Text> : null}
                     <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <Button label="Save changes" style={{ flex: 1 }} onPress={() => { void saveEntryEdit(wallet.currency); }} />
-                      <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setEditEntry(null); setEditEntryError(null); }} />
+                      <Button label="Save changes" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { void runEdit(() => saveEntryEdit(wallet.currency)); }} />
+                      <Button kind="secondary" label="Cancel" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { setEditEntry(null); setEditEntryError(null); }} />
                     </View>
                   </View>
                 ) : (
@@ -218,8 +223,8 @@ export default function Wallets() {
           <Field label={`Opening balance - ${currency}`} value={opening} onChangeText={setOpening} keyboardType="decimal-pad" />
           {createError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{createError}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label="Create wallet" style={{ flex: 1 }} onPress={() => { void createWallet(); }} />
-            <Button kind="secondary" label="Cancel" onPress={() => setNewOpen(false)} />
+            <Button label="Create wallet" disabled={savingWallet} style={{ flex: 1 }} onPress={() => { void runWallet(createWallet); }} />
+            <Button kind="secondary" label="Cancel" disabled={savingWallet} onPress={() => setNewOpen(false)} />
           </View>
         </Card>
       )}
@@ -235,8 +240,8 @@ export default function Wallets() {
               <Field label="Note - optional" value={entryNote} onChangeText={setEntryNote} maxLength={500} />
               {entryError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{entryError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button label="Save entry" style={{ flex: 1 }} onPress={() => { void saveEntry(); }} />
-                <Button kind="secondary" label="Cancel" onPress={() => setEntryOpen(false)} />
+                <Button label="Save entry" disabled={savingEntry} style={{ flex: 1 }} onPress={() => { void runEntry(saveEntry); }} />
+                <Button kind="secondary" label="Cancel" disabled={savingEntry} onPress={() => setEntryOpen(false)} />
               </View>
             </Card>
           )}
@@ -250,8 +255,8 @@ export default function Wallets() {
               <Field label="Note - optional" value={transferNote} onChangeText={setTransferNote} maxLength={500} />
               {transferError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{transferError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button label="Save transfer" disabled={!transferTargets.length} style={{ flex: 1 }} onPress={() => { void saveTransfer(); }} />
-                <Button kind="secondary" label="Cancel" onPress={() => setTransferOpen(false)} />
+                <Button label="Save transfer" disabled={!transferTargets.length || savingTransfer} style={{ flex: 1 }} onPress={() => { void runTransfer(saveTransfer); }} />
+                <Button kind="secondary" label="Cancel" disabled={savingTransfer} onPress={() => setTransferOpen(false)} />
               </View>
             </Card>
           )}

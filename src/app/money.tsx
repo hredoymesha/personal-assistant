@@ -21,6 +21,7 @@ import { DateField } from '../ui/DateField';
 import Wallets from '../ui/Wallets';
 import Mess from '../ui/Mess';
 import { DebtReminderModal } from '../ui/DebtReminderModal';
+import { DOUBLE_TAP_MS, useSaveLock } from '../ui/useSaveLock';
 
 const TABS = ['Expenses', 'Savings', 'Debts', 'Wallets', 'Mess'] as const;
 type Tab = (typeof TABS)[number];
@@ -328,6 +329,7 @@ function Savings() {
   const [cardErr, setCardErr] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<{ id: string; name: string; target: string } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, runEdit] = useSaveLock();
   const creating = useRef(false);
   const contributing = useRef(new Set<string>());
 
@@ -352,7 +354,7 @@ function Savings() {
       if (saveError) return setCardErr({ ...cardErr, [id]: saveError });
       setAdd({ ...add, [id]: '' }); setCardErr({ ...cardErr, [id]: '' });
     } finally {
-      contributing.current.delete(id);
+      setTimeout(() => contributing.current.delete(id), DOUBLE_TAP_MS);
     }
   }
 
@@ -367,7 +369,7 @@ function Savings() {
       if (saveError) return setError(saveError);
       setName(''); setTarget(''); setError(null);
     } finally {
-      creating.current = false;
+      setTimeout(() => { creating.current = false; }, DOUBLE_TAP_MS);
     }
   }
   return (
@@ -386,8 +388,8 @@ function Savings() {
               <Field label={`Target - ${g.currency}`} value={editing.target} onChangeText={(target) => setEditing({ ...editing, target })} keyboardType="decimal-pad" />
               {editError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{editError}</Text> : null}
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button label="Save changes" style={{ flex: 1 }} onPress={() => { void saveEdit(g.currency); }} />
-                <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setEditing(null); setEditError(null); }} />
+                <Button label="Save changes" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { void runEdit(() => saveEdit(g.currency)); }} />
+                <Button kind="secondary" label="Cancel" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { setEditing(null); setEditError(null); }} />
               </View>
             </View>
           ) : (
@@ -436,7 +438,7 @@ function Debts() {
       if (error) return setCardErr({ ...cardErr, [id]: error });
       setPay({ ...pay, [id]: '' }); setCardErr({ ...cardErr, [id]: '' });
     } finally {
-      recording.current.delete(id);
+      setTimeout(() => recording.current.delete(id), DOUBLE_TAP_MS);
     }
   }
 
@@ -459,7 +461,7 @@ function Debts() {
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this debt.');
     } finally {
-      savingRef.current = false;
+      setTimeout(() => { savingRef.current = false; }, DOUBLE_TAP_MS);
       setSaving(false);
     }
   }

@@ -10,6 +10,7 @@ import { Text } from './Text';
 import { Button, Card, Field, SectionTitle } from './components';
 import { notify } from './notify';
 import { radiusSm, space, type as typography, useTheme } from './theme';
+import { useSaveLock } from './useSaveLock';
 
 const QUICK_PLACES = ['Food', 'Rickshaw', 'Transport', 'Groceries', 'Snacks', 'Medicine', 'Shopping', 'Other'] as const;
 
@@ -29,7 +30,7 @@ export function DailyEntryForm({ sheetId, fields, entry, onDone }: {
   const [currency, setCurrency] = useState(entry?.currency ?? app.data.settings.currency);
   const [note, setNote] = useState(entry?.note ?? '');
   const [customValues, setCustomValues] = useState<Record<string, string>>(entry?.customValues ?? {});
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useSaveLock();
 
   async function saveEntry() {
     const parsedDate = parseExpenseSheetDate(date);
@@ -45,9 +46,7 @@ export function DailyEntryForm({ sheetId, fields, entry, onDone }: {
       note: note.trim(),
       customValues,
     };
-    setSaving(true);
     const error = entry ? await app.updateDailyExpenseEntry(entry.id, payload) : await app.addDailyExpenseEntry(payload);
-    setSaving(false);
     if (error) return notify('Could not save entry', error);
     if (entry) return onDone?.();
     setPlace('');
@@ -163,8 +162,8 @@ export function DailyEntryForm({ sheetId, fields, entry, onDone }: {
       })}
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.xs }}>
-        <Button label={entry ? 'Update entry' : 'Add entry'} onPress={() => void saveEntry()} disabled={saving} />
-        {entry ? <Button kind="secondary" label="Cancel" onPress={() => onDone?.()} /> : null}
+        <Button label={entry ? 'Update entry' : 'Add entry'} onPress={() => void run(saveEntry)} disabled={saving} />
+        {entry ? <Button kind="secondary" label="Cancel" disabled={saving} onPress={() => onDone?.()} /> : null}
       </View>
     </Card>
   );

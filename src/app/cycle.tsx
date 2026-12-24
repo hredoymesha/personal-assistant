@@ -29,6 +29,7 @@ import { remindersUseSystemNotifications } from '../services/reminders';
 import { MIN_TOUCH, type as typography, useTheme } from '../ui/theme';
 import DailyExpenseSheet from '../ui/DailyExpenseSheet';
 import { DateField } from '../ui/DateField';
+import { useSaveLock } from '../ui/useSaveLock';
 import { countOf } from '../domain/plural';
 import { repayStatusOf } from '../domain/cycleBillDebt';
 
@@ -215,7 +216,9 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   const [repayDueDate, setRepayDueDate] = useState('');
   const [paidThisMonth, setPaidThisMonth] = useState<'' | 'paid' | 'unpaid'>('');
   const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, runBill] = useSaveLock();
+  const [savingMonth, runMonth] = useSaveLock();
+  const [savingGroup, runGroup] = useSaveLock();
   const [loadingTemplate, setLoadingTemplate] = useState(false);
   const [overrideAmount, setOverrideAmount] = useState('');
   const [overrideGroupId, setOverrideGroupId] = useState('unchanged');
@@ -224,7 +227,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   // Pay modal states
   const [payAmountStr, setPayAmountStr] = useState('');
   const [payError, setPayError] = useState<string | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [paying, runPayment] = useSaveLock();
 
   const bills = useMemo(() => (data.cycleBills ?? []).filter((b) => b.userId === userId), [data.cycleBills, userId]);
   const customGroups = useMemo(
@@ -304,6 +307,21 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     setFormError(null);
   }
 
+  async function addGroup() {
+    if (!newGroupName.trim()) return;
+    const err = await addCycleGroup(newGroupName.trim(), userId);
+    if (err) return setGroupError(err);
+    setNewGroupName('');
+    setGroupError(null);
+  }
+
+  async function saveGroupName(id: string) {
+    const err = await updateCycleGroup(id, { name: editingGroupName });
+    if (err) return setGroupError(err);
+    setEditingGroupId(null);
+    setGroupError(null);
+  }
+
   async function saveOverride() {
     if (!overrideBill) return;
     const amount = parseMoney(overrideAmount, overrideBill.currency);
@@ -358,7 +376,6 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     }
 
     const matchedGroup = customGroups.find((g) => g.id === groupId);
-    setSaving(true);
     const err = editingBill
       ? await updateCycleBill(editingBill.id, {
         name: name.trim(),
@@ -391,7 +408,6 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         payerName: payer || null,
         repayDueDate: repayBy || null,
       }, { paidThisMonth: Boolean(passedDue) && paidThisMonth === 'paid' });
-    setSaving(false);
 
     if (err) {
       setFormError(err);
@@ -415,7 +431,6 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       return;
     }
 
-    setPaying(true);
     const err = await addCyclePayment({
       userId,
       billId: bill.id,
@@ -424,7 +439,6 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       currency: bill.currency,
       paidAt: new Date().toISOString(),
     });
-    setPaying(false);
 
     if (err) {
       setPayError(err);
@@ -452,8 +466,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       />
       {overrideError ? <Text style={[typography.caption, { color: c.danger, marginTop: 6 }]}>{overrideError}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
-        <Button kind="primary" label="Save this month" onPress={saveOverride} size="compact" />
-        <Button kind="secondary" label="Cancel" onPress={() => setOverrideTarget(null)} size="compact" />
+        <Button kind="primary" label="Save this month" disabled={savingMonth} onPress={() => void runMonth(saveOverride)} size="compact" />
+        <Button kind="secondary" label="Cancel" disabled={savingMonth} onPress={() => setOverrideTarget(null)} size="compact" />
         {(data.cycleBillOverrides ?? []).some((item) => item.billId === overrideBill.id && item.monthKey === monthKey) ? (
           <Button kind="secondary" label="Use recurring bill" onPress={async () => {
             const err = await deleteCycleBillOverride(overrideBill.id, monthKey);
@@ -556,8 +570,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       {formError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{formError}</Text> : null}
 
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-        <Button kind="primary" label={saving ? 'Saving...' : editingBill ? 'Save Changes' : 'Save Bill'} onPress={handleCreateBill} disabled={saving} />
-        <Button kind="secondary" label="Cancel" onPress={resetBillForm} />
+        <Button kind="primary" label={saving ? 'Saving...' : editingBill ? 'Save Changes' : 'Save Bill'} onPress={() => void runBill(handleCreateBill)} disabled={saving} />
+        <Button kind="secondary" label="Cancel" disabled={saving} onPress={resetBillForm} />
       </View>
     </Card>
   ) : null;
@@ -580,8 +594,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
           />
           {payError ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{payError}</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-            <Button kind="primary" label={paying ? 'Recording...' : 'Confirm Payment'} onPress={() => handleRecordPayment(payModalBill, rem)} disabled={paying} />
-            <Button kind="secondary" label="Cancel" onPress={() => setPayTarget(null)} />
+            <Button kind="primary" label={paying ? 'Recording...' : 'Confirm Payment'} onPress={() => void runPayment(() => handleRecordPayment(payModalBill, rem))} disabled={paying} />
+            <Button kind="secondary" label="Cancel" disabled={paying} onPress={() => setPayTarget(null)} />
           </View>
         </Card>
       </View>
@@ -685,15 +699,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
               kind="primary"
               label="Add group"
               size="compact"
-              onPress={async () => {
-                if (!newGroupName.trim()) return;
-                const err = await addCycleGroup(newGroupName.trim(), userId);
-                if (err) setGroupError(err);
-                else {
-                  setNewGroupName('');
-                  setGroupError(null);
-                }
-              }}
+              disabled={savingGroup}
+              onPress={() => void runGroup(addGroup)}
             />
           </View>
           {groupError && !editingGroupId ? <Text style={[typography.caption, { color: c.danger, marginBottom: 6 }]}>{groupError}</Text> : null}
@@ -726,14 +733,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                           kind="primary"
                           label="Save"
                           size="compact"
-                          onPress={async () => {
-                            const err = await updateCycleGroup(g.id, { name: editingGroupName });
-                            if (err) setGroupError(err);
-                            else {
-                              setEditingGroupId(null);
-                              setGroupError(null);
-                            }
-                          }}
+                          disabled={savingGroup}
+                          onPress={() => void runGroup(() => saveGroupName(g.id))}
                         />
                         <Button kind="secondary" label="Cancel" size="compact" onPress={() => { setEditingGroupId(null); setGroupError(null); }} />
                       </View>
@@ -1147,7 +1148,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
   const [amountStr, setAmountStr] = useState('');
   const [date, setDate] = useState(today);
   const [err, setErr] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useSaveLock();
 
   const incomes = (data.cycleIncomes ?? []).filter((i) => i.userId === userId && i.monthKey === monthKey);
   const totalIncome = incomes.reduce((acc, i) => acc + i.amountMinor, 0);
@@ -1166,7 +1167,6 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
       return;
     }
 
-    setSaving(true);
     const error = await addCycleIncome({
       userId,
       source: source.trim(),
@@ -1176,7 +1176,6 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
       receivedAt,
       isReceived: true,
     });
-    setSaving(false);
 
     if (error) {
       setErr(error);
@@ -1209,8 +1208,8 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
           {err ? <Text style={{ color: c.danger, fontSize: 13, marginVertical: 4 }}>{err}</Text> : null}
 
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-            <Button kind="primary" label={saving ? 'Saving...' : 'Save Income'} onPress={handleAddIncome} disabled={saving} />
-            <Button kind="secondary" label="Cancel" onPress={() => setOpen(false)} />
+            <Button kind="primary" label={saving ? 'Saving...' : 'Save Income'} onPress={() => void run(handleAddIncome)} disabled={saving} />
+            <Button kind="secondary" label="Cancel" disabled={saving} onPress={() => setOpen(false)} />
           </View>
         </Card>
       ) : null}

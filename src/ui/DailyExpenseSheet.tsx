@@ -16,6 +16,7 @@ import { CalendarPicker } from './CalendarPicker';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle } from './components';
 import { DailyEntryForm } from './DailyEntryForm';
 import { radiusSm, space, type as typography, useTheme } from './theme';
+import { useSaveLock } from './useSaveLock';
 import { countOf } from '../domain/plural';
 
 type PreviewRow = ReturnType<typeof previewDailyExpenseCsv>[number];
@@ -52,6 +53,10 @@ export default function DailyExpenseSheet() {
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldType, setNewFieldType] = useState<DailyExpenseFieldType>('text');
   const [newFieldOptions, setNewFieldOptions] = useState('');
+  const [savingSheet, runSheet] = useSaveLock();
+  const [savingName, runName] = useSaveLock();
+  const [savingField, runField] = useSaveLock();
+  const [importing, runImport] = useSaveLock();
 
   const sheet = app.data.dailyExpenseSheets.find((item) => item.id === sheetId) ?? app.data.dailyExpenseSheets[0];
   const fields = useMemo(() => app.data.dailyExpenseFields.filter((field) => sheet?.fieldIds.includes(field.id)), [app.data.dailyExpenseFields, sheet]);
@@ -81,6 +86,13 @@ export default function DailyExpenseSheet() {
   const page = pageOf(sorted, Math.max(limitFor(current, pageKey), editingAt + 1), 'entry', 'entries');
   const days = expenseDays(sorted, page.visible.length);
 
+  async function createSheet() {
+    const error = await app.addDailyExpenseSheet({ name: newSheetName.trim() || 'Daily Expenses', currency: app.data.settings.currency, fieldIds: [] });
+    if (error) return notify('Could not create sheet', error);
+    setNewSheetName('');
+    setShowNewSheet(false);
+  }
+
   if (!sheet) {
     return (
       <Card>
@@ -89,11 +101,7 @@ export default function DailyExpenseSheet() {
           A separate sheet for daily spending. Your Cycle records are not changed.
         </Text>
         <Field label="Sheet name" value={newSheetName} onChangeText={setNewSheetName} placeholder="Daily travel expenses" />
-        <Button label="Create sheet" onPress={async () => {
-          const error = await app.addDailyExpenseSheet({ name: newSheetName.trim() || 'Daily Expenses', currency: app.data.settings.currency, fieldIds: [] });
-          if (error) notify('Could not create sheet', error);
-          else setNewSheetName('');
-        }} />
+        <Button label="Create sheet" disabled={savingSheet} onPress={() => void runSheet(createSheet)} />
       </Card>
     );
   }
@@ -185,6 +193,13 @@ export default function DailyExpenseSheet() {
     setPreview(null);
   }
 
+  async function saveSheetName() {
+    if (renameName === null) return;
+    const error = await app.updateDailyExpenseSheet(sheet.id, { name: renameName.trim() });
+    if (error) return notify('Could not rename sheet', error);
+    setRenameName(null);
+  }
+
   async function addField() {
     const name = newFieldName.trim();
     if (!name) return;
@@ -208,11 +223,7 @@ export default function DailyExpenseSheet() {
         {showNewSheet ? (
           <View style={{ marginTop: space.sm }}>
             <Field label="New sheet name" value={newSheetName} onChangeText={setNewSheetName} placeholder="November travel" />
-            <Button size="compact" label="Create" onPress={async () => {
-              const error = await app.addDailyExpenseSheet({ name: newSheetName.trim() || 'Daily Expenses', currency: app.data.settings.currency, fieldIds: [] });
-              if (error) notify('Could not create sheet', error);
-              else { setNewSheetName(''); setShowNewSheet(false); }
-            }} />
+            <Button size="compact" label="Create" disabled={savingSheet} onPress={() => void runSheet(createSheet)} />
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.sm }}>
@@ -224,12 +235,8 @@ export default function DailyExpenseSheet() {
           <View style={{ marginTop: space.sm }}>
             <Field label="Sheet name" value={renameName} onChangeText={setRenameName} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Button size="compact" label="Save name" onPress={async () => {
-                const error = await app.updateDailyExpenseSheet(sheet.id, { name: renameName.trim() });
-                if (error) notify('Could not rename sheet', error);
-                else setRenameName(null);
-              }} />
-              <Button size="compact" kind="secondary" label="Cancel" onPress={() => setRenameName(null)} />
+              <Button size="compact" label="Save name" disabled={savingName} onPress={() => void runName(saveSheetName)} />
+              <Button size="compact" kind="secondary" label="Cancel" disabled={savingName} onPress={() => setRenameName(null)} />
             </View>
           </View>
         ) : (
@@ -270,7 +277,7 @@ export default function DailyExpenseSheet() {
             placeholder="Cash, bKash, Card, Nagad"
           />
         ) : null}
-        <Button size="compact" label="Add column" onPress={() => void addField()} />
+        <Button size="compact" label="Add column" disabled={savingField} onPress={() => void runField(addField)} />
 
         {fields.length > 0 ? (
           <View style={{ marginTop: space.md, gap: space.xs }}>
@@ -399,7 +406,7 @@ export default function DailyExpenseSheet() {
               Preview: {preview.filter((row) => row.entry).length} valid, {preview.filter((row) => row.error).length} invalid, {preview.filter((row) => row.duplicate).length} duplicate.
             </Text>
             <Button size="compact" kind="secondary" label={includeDuplicates ? 'Duplicates included' : 'Skip duplicates'} onPress={() => setIncludeDuplicates((value) => !value)} />
-            <Button label="Import preview" onPress={() => void importPreview()} />
+            <Button label="Import preview" disabled={importing} onPress={() => void runImport(importPreview)} />
           </View>
         ) : null}
       </Card>
