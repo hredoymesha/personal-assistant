@@ -21,6 +21,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MIN_TOUCH, radius, radiusSm, space, type as typography, useTheme } from './theme';
 import { TOAST_MS, useApp } from '../state/AppProvider';
 import { DOUBLE_TAP_MS, isDoubleTap } from './useSaveLock';
+import { landAt } from './landAt';
 import { partStart } from '../domain/paging';
 
 type Reveal = (target: React.ComponentRef<typeof View> | null, edge?: 'top' | 'bottom') => void;
@@ -53,6 +54,8 @@ export function Screen({
   const compact = width < 420;
   const toastRoom = useContext(ToastRoomContext);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const stopLanding = useRef<() => void>(undefined);
+  useEffect(() => () => stopLanding.current?.(), []);
   const reveal = useCallback<Reveal>((target, edge) => {
     const scroll = scrollRef.current;
     if (!target || !scroll) return;
@@ -62,13 +65,21 @@ export function Screen({
     }
     const inner = scroll.getInnerViewRef();
     if (!inner) return;
+    stopLanding.current?.();
+    if (edge) {
+      stopLanding.current = landAt(
+        (found) => scroll.measureInWindow((_sx, viewTop, _sw, viewHeight) => target.measureInWindow((_x, top, _w, height) => {
+          if (height) found(edge === 'top' ? top - viewTop - space.md : top + height + space.md - viewTop - viewHeight);
+        })),
+        () => scroll.measureInWindow((_sx, _viewTop, _sw, viewHeight) => target.measureLayout(inner, (_cx, contentTop, _w, height) => {
+          scroll.scrollTo({ y: Math.max(0, edge === 'top' ? contentTop - space.md : contentTop + height - viewHeight + space.md), animated: false });
+        })),
+      );
+      return;
+    }
     scroll.measureInWindow((_sx, viewTop, _sw, viewHeight) => {
       target.measureInWindow((_x, top, _w, height) => {
         target.measureLayout(inner, (_cx, contentTop) => {
-          if (edge) {
-            scroll.scrollTo({ y: Math.max(0, edge === 'top' ? contentTop - space.md : contentTop + height - viewHeight + space.md), animated: false });
-            return;
-          }
           const hidden = top + height + space.md - (viewTop + viewHeight);
           if (hidden <= 0) return;
           // A panel taller than the screen keeps its title in view.
@@ -86,6 +97,7 @@ export function Screen({
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={[s.scroll, { paddingBottom: insets.bottom + 112 }]}
+          onScrollBeginDrag={() => stopLanding.current?.()}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
           <View style={[s.col, compact && s.compactCol]}>
