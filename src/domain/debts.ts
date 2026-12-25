@@ -1,4 +1,5 @@
 import { formatMoney, normalizeDigits, sumMinor } from './money';
+import { forSearch, searchWords } from './summaries';
 import type { Debt } from './types';
 import type { Minor } from './money';
 
@@ -14,6 +15,23 @@ function compareDebtsByCreation(a: Debt, b: Debt): number {
 /** Oldest first, the order payments use. A debt restored from Trash goes back to its place. */
 export function debtsOldestFirst(debts: Debt[]): Debt[] {
   return [...debts].sort((a, b) => (a.createdAt === null) !== (b.createdAt === null) ? (a.createdAt === null ? -1 : 1) : compareDebtsByCreation(a, b));
+}
+
+/** Debts still open, then the settled ones. */
+export function openDebtsFirst(debts: Debt[]): Debt[] {
+  const sorted = debtsOldestFirst(debts);
+  const isOpen = (debt: Debt) => debt.paidMinor < debt.amountMinor;
+  return [...sorted.filter(isOpen), ...sorted.filter((debt) => !isOpen(debt))];
+}
+
+/** Every word has to be in the name. */
+export function searchDebts(debts: Debt[], query: string): Debt[] {
+  const words = searchWords(query);
+  if (!words.length) return debts;
+  return debts.filter((debt) => {
+    const name = forSearch(debt.person);
+    return words.every((word) => name.includes(word));
+  });
 }
 
 export function applyDebtPayment(debts: Debt[], selectedDebtId: string, amountMinor: Minor): DebtPaymentResult {

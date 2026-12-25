@@ -143,6 +143,22 @@ export function expenseDays(sorted: readonly DailyExpenseEntry[], count: number)
   return days;
 }
 
+/** The days of the rows on the screen. A total stands under the last entry of its day only. */
+export function dayRows(days: readonly ExpenseDay[], rows: readonly DailyExpenseEntry[]): ExpenseDay[] {
+  const whole = new Map(days.map((day) => [day.date, day]));
+  const drawn: ExpenseDay[] = [];
+  for (const entry of rows) {
+    const day = drawn[drawn.length - 1];
+    if (day?.date === entry.date) day.entries.push(entry);
+    else drawn.push({ date: entry.date, entries: [entry], totals: null });
+  }
+  for (const day of drawn) {
+    const all = whole.get(day.date);
+    if (all && all.entries[all.entries.length - 1].id === day.entries[day.entries.length - 1].id) day.totals = all.totals;
+  }
+  return drawn;
+}
+
 export function csvCell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;

@@ -23,7 +23,7 @@ import {
 import { useApp } from '../state/AppProvider';
 import { MAX_IMPORT_CHARS } from '../storage/repository';
 import { backupRoom, inspectBackup, isBinaryText, isEncryptedBackupText, isPasteTooLong, makeBackupPlaintext, NOT_A_BACKUP_MESSAGE, parsePlainBackup, PASTE_TOO_LONG_MESSAGE } from '../storage/backup';
-import { Banner, Button, Card, Chips, ConfirmButton, ExpandableSection, Field, ProgressBar, Screen, SectionTitle } from '../ui/components';
+import { Banner, Button, Card, Chips, ConfirmButton, ExpandableSection, Field, ListPart, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { CreateEncryptedBackup, UnlockBackup, VerifyBackup } from '../ui/EncryptedBackup';
 import { GoogleDriveBackupSection } from '../ui/GoogleDriveBackupModal';
@@ -35,7 +35,7 @@ import { ignoreRepeat } from '../ui/useSaveLock';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
 import { daysRemainingInTrash, messForTrash, trashTitleWith, walletsForTrash } from '../domain/trash';
 import { trashRows } from '../domain/trashList';
-import { PAGE_SIZE, pageOf } from '../domain/paging';
+import { PAGE_SIZE, pageOf, partStart } from '../domain/paging';
 import { countOf } from '../domain/plural';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 
@@ -608,36 +608,39 @@ export default function Settings() {
                 style={{ flex: 1 }}
               />
             </View>
-            {trashPage.visible.map(({ item, entryCount }) => {
-              const trashErrorText = trashError?.itemId === item.id ? trashError.text : null;
-              return (
-                <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 10, gap: 6 }}>
-                  <Text style={[typography.cardTitle, { color: c.text }]}>{trashTitle(item)}</Text>
-                  <Text style={[typography.caption, { color: c.sub }]}>
-                    {TRASH_TYPE_LABELS[item.itemType]} · {entryCount ? `${countOf(entryCount, 'entry', 'entries')} · ` : ''}{countOf(daysRemainingInTrash(item.deletedAt), 'day')} remaining
-                  </Text>
-                  {trashErrorText ? <View style={{ marginBottom: 10 }}><Banner tone="danger" text={trashErrorText} /></View> : null}
-                  <View style={{ flexDirection: 'column', gap: 8 }}>
-                    <Button
-                      kind="secondary"
-                      size="compact"
-                      label="Restore"
-                      accessibilityLabel={`Restore ${trashTitle(item)}`}
-                      onPress={ignoreRepeat(() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); })}
-                      style={{ flex: 1 }}
-                    />
-                    <ConfirmButton
-                      size="compact"
-                      label="Delete permanently"
-                      accessibilityLabel={`Delete ${trashTitle(item)} forever`}
-                      confirmLabel="Tap again to delete forever"
-                      onConfirm={() => { void app.deleteTrashItem(item.id); }}
-                      style={{ flex: 1 }}
-                    />
+            <ListPart opened={trashPage.visible.length} onPrevious={setTrashLimit}>
+              {trashPage.visible.map(({ item, entryCount }, index) => {
+                if (index < partStart(trashPage.visible.length)) return null;
+                const trashErrorText = trashError?.itemId === item.id ? trashError.text : null;
+                return (
+                  <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 10, gap: 6 }}>
+                    <Text style={[typography.cardTitle, { color: c.text }]}>{trashTitle(item)}</Text>
+                    <Text style={[typography.caption, { color: c.sub }]}>
+                      {TRASH_TYPE_LABELS[item.itemType]} · {entryCount ? `${countOf(entryCount, 'entry', 'entries')} · ` : ''}{countOf(daysRemainingInTrash(item.deletedAt), 'day')} remaining
+                    </Text>
+                    {trashErrorText ? <View style={{ marginBottom: 10 }}><Banner tone="danger" text={trashErrorText} /></View> : null}
+                    <View style={{ flexDirection: 'column', gap: 8 }}>
+                      <Button
+                        kind="secondary"
+                        size="compact"
+                        label="Restore"
+                        accessibilityLabel={`Restore ${trashTitle(item)}`}
+                        onPress={ignoreRepeat(() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); })}
+                        style={{ flex: 1 }}
+                      />
+                      <ConfirmButton
+                        size="compact"
+                        label="Delete permanently"
+                        accessibilityLabel={`Delete ${trashTitle(item)} forever`}
+                        confirmLabel="Tap again to delete forever"
+                        onConfirm={() => { void app.deleteTrashItem(item.id); }}
+                        style={{ flex: 1 }}
+                      />
+                    </View>
                   </View>
-                </View>
-              );
-            })}
+                );
+              })}
+            </ListPart>
             {trashPage.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{trashPage.caption}</Text> : null}
             {trashPage.hidden ? <Button kind="secondary" label={`Show ${trashPage.nextCount} more`} accessibilityLabel={`Show ${countOf(trashPage.nextCount, 'more item')}`} onPress={() => setTrashLimit(trashPage.visible.length + PAGE_SIZE)} /> : null}
           </>

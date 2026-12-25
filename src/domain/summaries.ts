@@ -77,7 +77,7 @@ export function expenseYears(sorted: Expense[]): ExpenseYear[] {
 
 // Kept per record, so typing in the search box does not build the text of every expense again.
 const searchTexts = new WeakMap<Expense, string>();
-const forSearch = (text: string) => normalizeDigits(text.normalize('NFC')).replace(/(\d),(?=\d)/g, '$1').toLowerCase();
+export const forSearch = (text: string) => normalizeDigits(text.normalize('NFC')).replace(/(\d),(?=\d)/g, '$1').toLowerCase();
 
 function searchText(e: Expense): string {
   let text = searchTexts.get(e);
@@ -88,9 +88,11 @@ function searchText(e: Expense): string {
   return text;
 }
 
+export const searchWords = (query: string) => forSearch(query).split(/\s+/).filter(Boolean);
+
 /** Every word has to be in the category, note, date or amount. */
 export function searchExpenses(expenses: Expense[], query: string): Expense[] {
-  const words = forSearch(query).split(/\s+/).filter(Boolean);
+  const words = searchWords(query);
   return words.length ? expenses.filter((e) => words.every((word) => searchText(e).includes(word))) : expenses;
 }
 

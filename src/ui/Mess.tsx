@@ -4,11 +4,12 @@ import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
 import { allocateByMeals, allocateEqually, findSameNamedMember, mealCountLabel, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
 import { amountHint, formatMoney, parseMoney } from '../domain/money';
+import { firstPage, limitFor, pageOf, rowsOf, showMore } from '../domain/paging';
 import { newestFirst } from '../domain/summaries';
 import type { MessAllocation, MessAllocationMode } from '../domain/types';
 import { walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
-import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle } from './components';
+import { Button, Card, Chips, ConfirmButton, EmptyState, Field, ListPart, SectionTitle } from './components';
 import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
@@ -71,6 +72,15 @@ export default function Mess() {
     if (!group || !isValidDateStr(startDate) || !isValidDateStr(endDate) || startDate > endDate) return null;
     return summarizeMessGroup(app.data, group.id, startDate, endDate);
   }, [app.data, endDate, group, startDate]);
+
+  const groupId = report ? group?.id : undefined;
+  const meals = useMemo(() => newestFirst(app.data.messMeals.filter((meal) => meal.groupId === groupId && meal.date >= startDate && meal.date <= endDate)), [app.data.messMeals, groupId, startDate, endDate]);
+  const expenses = useMemo(() => newestFirst(app.data.messExpenses.filter((expense) => expense.groupId === groupId && expense.date >= startDate && expense.date <= endDate)), [app.data.messExpenses, groupId, startDate, endDate]);
+  const pageKey = [groupId, startDate, endDate].join('|');
+  const [paging, setPaging] = useState(() => ({ meals: firstPage(pageKey), expenses: firstPage(pageKey) }));
+  if (paging.meals.key !== pageKey) setPaging({ meals: firstPage(pageKey), expenses: firstPage(pageKey) });
+  const mealPage = pageOf(meals, limitFor(paging.meals, pageKey), 'meal record');
+  const expensePage = pageOf(expenses, limitFor(paging.expenses, pageKey), 'expense');
 
   async function createGroup() {
     if (!groupName.trim()) return setGroupError('Enter a mess group name.');
@@ -252,12 +262,16 @@ export default function Mess() {
             {mealError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{mealError}</Text> : null}
             <Button label="Record meals" disabled={savingMeal} onPress={() => { void runMeal(createMeal); }} />
           </Card>
-          {newestFirst(app.data.messMeals.filter((meal) => meal.groupId === group.id && meal.date >= startDate && meal.date <= endDate)).map((meal) => (
-            <Card key={meal.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
-              <Text style={[typography.secondary, { color: c.text, flex: compact ? undefined : 1 }]}>{members.find((member) => member.id === meal.memberId)?.name ?? 'Member'} · {mealCountLabel(meal.halfMealUnits)} · {meal.date}</Text>
-              <ConfirmButton label="Delete" accessibilityLabel={`Delete meals of ${members.find((member) => member.id === meal.memberId)?.name ?? 'member'} on ${meal.date}`} onConfirm={() => app.deleteMessMeal(meal.id)} />
-            </Card>
-          ))}
+          <ListPart opened={mealPage.visible.length} onPrevious={(limit) => setPaging({ ...paging, meals: { key: pageKey, limit } })}>
+            {rowsOf(meals, mealPage.visible.length).map((meal) => (
+              <Card key={meal.id} style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
+                <Text style={[typography.secondary, { color: c.text, flex: compact ? undefined : 1 }]}>{members.find((member) => member.id === meal.memberId)?.name ?? 'Member'} · {mealCountLabel(meal.halfMealUnits)} · {meal.date}</Text>
+                <ConfirmButton label="Delete" accessibilityLabel={`Delete meals of ${members.find((member) => member.id === meal.memberId)?.name ?? 'member'} on ${meal.date}`} onConfirm={() => app.deleteMessMeal(meal.id)} />
+              </Card>
+            ))}
+          </ListPart>
+          {mealPage.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{mealPage.caption}</Text> : null}
+          {mealPage.hidden ? <Button kind="secondary" label={`Show ${mealPage.nextCount} more`} accessibilityLabel={`Show ${countOf(mealPage.nextCount, 'more meal record')}`} onPress={() => setPaging({ ...paging, meals: showMore(paging.meals, pageKey) })} /> : null}
 
           <SectionTitle>Shared expenses</SectionTitle>
           {!expenseOpen ? <Button label="＋ Add mess expense" onPress={() => { setExpenseDate(app.today); setPayerMemberId(self?.id ?? members[0]?.id ?? ''); setExpenseWalletId(groupWallets[0]?.id ?? ''); setExpenseOpen(true); }} /> : (
@@ -282,22 +296,26 @@ export default function Mess() {
               </View>
             </Card>
           )}
-          {newestFirst(app.data.messExpenses.filter((expense) => expense.groupId === group.id && expense.date >= startDate && expense.date <= endDate)).map((expense) => (
-            <Card key={expense.id}>
-              <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
-                <View style={{ flex: compact ? undefined : 1 }}>
-                  <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(expense.amountMinor, group.currency)} · {expense.category}</Text>
-                  <Text style={[typography.secondary, { color: c.sub }]}>{expense.date} · paid by {members.find((member) => member.id === expense.payerMemberId)?.name ?? 'Member'}{expense.note ? ` · ${expense.note}` : ''}</Text>
-                  <Text style={[typography.caption, { color: c.sub }]}>Split: {expense.allocationMode}{expense.mealRangeStart ? ` - ${expense.mealRangeStart} to ${expense.mealRangeEnd}` : ''}; shares are fixed.</Text>
-                  {expense.allocations.map((allocation) => (
-                    <Text key={allocation.memberId} style={[typography.caption, { color: c.sub }]}>{members.find((member) => member.id === allocation.memberId)?.name ?? 'Member'}: {formatMoney(allocation.amountMinor, group.currency)}</Text>
-                  ))}
+          <ListPart opened={expensePage.visible.length} onPrevious={(limit) => setPaging({ ...paging, expenses: { key: pageKey, limit } })}>
+            {rowsOf(expenses, expensePage.visible.length).map((expense) => (
+              <Card key={expense.id}>
+                <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
+                  <View style={{ flex: compact ? undefined : 1 }}>
+                    <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(expense.amountMinor, group.currency)} · {expense.category}</Text>
+                    <Text style={[typography.secondary, { color: c.sub }]}>{expense.date} · paid by {members.find((member) => member.id === expense.payerMemberId)?.name ?? 'Member'}{expense.note ? ` · ${expense.note}` : ''}</Text>
+                    <Text style={[typography.caption, { color: c.sub }]}>Split: {expense.allocationMode}{expense.mealRangeStart ? ` - ${expense.mealRangeStart} to ${expense.mealRangeEnd}` : ''}; shares are fixed.</Text>
+                    {expense.allocations.map((allocation) => (
+                      <Text key={allocation.memberId} style={[typography.caption, { color: c.sub }]}>{members.find((member) => member.id === allocation.memberId)?.name ?? 'Member'}: {formatMoney(allocation.amountMinor, group.currency)}</Text>
+                    ))}
+                  </View>
+                  <ConfirmButton label="Delete" accessibilityLabel={`Delete mess expense ${formatMoney(expense.amountMinor, group.currency)}, ${expense.category}, ${expense.date}`} onConfirm={() => app.deleteMessExpense(expense.id)} />
                 </View>
-                <ConfirmButton label="Delete" accessibilityLabel={`Delete mess expense ${formatMoney(expense.amountMinor, group.currency)}, ${expense.category}, ${expense.date}`} onConfirm={() => app.deleteMessExpense(expense.id)} />
-              </View>
-              <ReceiptAttachments recordType="mess_expense" recordId={expense.id} />
-            </Card>
-          ))}
+                <ReceiptAttachments recordType="mess_expense" recordId={expense.id} />
+              </Card>
+            ))}
+          </ListPart>
+          {expensePage.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{expensePage.caption}</Text> : null}
+          {expensePage.hidden ? <Button kind="secondary" label={`Show ${expensePage.nextCount} more`} accessibilityLabel={`Show ${countOf(expensePage.nextCount, 'more expense')}`} onPress={() => setPaging({ ...paging, expenses: showMore(paging.expenses, pageKey) })} /> : null}
         </>
       ) : null}
     </>

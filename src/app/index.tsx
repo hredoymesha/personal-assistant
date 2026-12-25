@@ -16,6 +16,7 @@ import { InAppReminders } from '../ui/Reminders';
 import { MIN_TOUCH, space, type as typography, useTheme } from '../ui/theme';
 
 const OVERDUE_SHOWN = 5;
+const GOALS_SHOWN = 5;
 
 function MetricBar({ label, value, max, color, valueLabel }: {
   label: string;
@@ -245,13 +246,14 @@ export default function Home() {
           )) : <Text style={[typography.secondary, { color: c.sub }]}>No open debts.</Text>}
         </FoldRow>
         <FoldRow title="Savings" value={data.goals.length ? countOf(data.goals.length, 'goal') : 'None'}>
-          {data.goals.length ? data.goals.map((g) => (
+          {data.goals.length ? data.goals.slice(0, GOALS_SHOWN).map((g) => (
             <View key={g.id} style={{ gap: 6, paddingBottom: 6 }}>
               <Text style={[typography.secondary, { color: c.text, fontWeight: '600' }]}>{g.name}</Text>
               <ProgressBar pct={goalProgress(g)} label={`${g.name} ${goalProgress(g)} percent`} />
               <Text style={[typography.secondary, { color: c.sub }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
             </View>
           )) : <Text style={[typography.secondary, { color: c.sub }]}>No savings goals yet. Add one in Money.</Text>}
+          {data.goals.length > GOALS_SHOWN ? <OpenLink label={`${data.goals.length - GOALS_SHOWN} more in Money`} onPress={() => router.push('/money')} /> : null}
         </FoldRow>
         <FoldRow last title="Task activity" value={`${taskSummary.open} open · ${taskSummary.done} done${taskSummary.overdue ? ` · ${taskSummary.overdue} overdue` : ''}`}>
           <MetricBar label="Open" value={taskSummary.open} max={Math.max(taskSummary.open, taskSummary.done, 1)} color={c.primary} valueLabel={`${taskSummary.open}`} />

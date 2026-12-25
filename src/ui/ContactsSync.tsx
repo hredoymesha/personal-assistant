@@ -26,7 +26,8 @@ import { countOf } from '../domain/plural';
 import { decodeVcardBytes, parseVcards } from '../domain/vcard';
 import { pickBinaryFile } from '../services/files';
 import { useApp } from '../state/AppProvider';
-import { Banner, Button, Card, ConfirmButton, ExpandableSection, Field } from './components';
+import { partStart } from '../domain/paging';
+import { Banner, Button, Card, ConfirmButton, ExpandableSection, Field, ListPart } from './components';
 import { type as typography, useTheme } from './theme';
 
 const BATCH_SIZE = 200;
@@ -96,6 +97,7 @@ export default function ContactsSync() {
         .includes(candidateQuery),
     );
   }, [stagedPlan, candidateQuery]);
+  const openedCount = Math.min(visibleCount, filteredCandidates.length);
 
   function review(plan: StagingPlan, contactsRead: SyncedContact[], isFile: boolean) {
     setRawFetched(contactsRead);
@@ -407,82 +409,84 @@ export default function ContactsSync() {
 
           {/* Drawn in pages of 25; drawing hundreds at once was slow on phones. */}
           <View style={{ marginTop: 8 }}>
-            {filteredCandidates.slice(0, visibleCount).map((cand) => {
-              const isSelected = selectedIds.has(cand.contact.id);
-              return (
-                <Pressable
-                  key={cand.contact.id}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: isSelected }}
-                  onPress={() => toggleCandidate(cand.contact.id)}
-                  style={{
-                    paddingVertical: 8,
-                    borderTopWidth: 1,
-                    borderTopColor: c.border,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 10,
-                  }}
-                >
-                  <Text style={{ color: isSelected ? c.primary : c.sub, fontSize: 18, fontWeight: '700' }}>
-                    {isSelected ? '☑' : '☐'}
-                  </Text>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <Text style={{ color: c.text, fontWeight: '600', fontSize: 15, flexShrink: 1 }}>
-                        {cand.contact.fullName || 'No name'}
-                      </Text>
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: '700',
-                          paddingHorizontal: 5,
-                          paddingVertical: 1,
-                          borderRadius: 4,
-                          backgroundColor:
-                            cand.status === 'new'
-                              ? c.success + '22'
-                              : cand.status === 'update'
-                              ? c.warn + '22'
-                              : cand.status === 'conflict'
-                              ? c.danger + '22'
-                              : c.sub + '22',
-                          color:
-                            cand.status === 'new'
-                              ? c.success
-                              : cand.status === 'update'
-                              ? c.warn
-                              : cand.status === 'conflict'
-                              ? c.danger
-                              : c.sub,
-                        }}
-                      >
-                        {cand.status.toUpperCase()}
-                      </Text>
+            <ListPart opened={openedCount} onPrevious={setVisibleCount}>
+              {filteredCandidates.slice(partStart(openedCount), openedCount).map((cand) => {
+                const isSelected = selectedIds.has(cand.contact.id);
+                return (
+                  <Pressable
+                    key={cand.contact.id}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
+                    onPress={() => toggleCandidate(cand.contact.id)}
+                    style={{
+                      paddingVertical: 8,
+                      borderTopWidth: 1,
+                      borderTopColor: c.border,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <Text style={{ color: isSelected ? c.primary : c.sub, fontSize: 18, fontWeight: '700' }}>
+                      {isSelected ? '☑' : '☐'}
+                    </Text>
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Text style={{ color: c.text, fontWeight: '600', fontSize: 15, flexShrink: 1 }}>
+                          {cand.contact.fullName || 'No name'}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '700',
+                            paddingHorizontal: 5,
+                            paddingVertical: 1,
+                            borderRadius: 4,
+                            backgroundColor:
+                              cand.status === 'new'
+                                ? c.success + '22'
+                                : cand.status === 'update'
+                                ? c.warn + '22'
+                                : cand.status === 'conflict'
+                                ? c.danger + '22'
+                                : c.sub + '22',
+                            color:
+                              cand.status === 'new'
+                                ? c.success
+                                : cand.status === 'update'
+                                ? c.warn
+                                : cand.status === 'conflict'
+                                ? c.danger
+                                : c.sub,
+                          }}
+                        >
+                          {cand.status.toUpperCase()}
+                        </Text>
+                      </View>
+                      {cand.conflictReason ? (
+                        <Text style={{ color: c.danger, fontSize: 12 }}>
+                          {cand.conflictReason}
+                        </Text>
+                      ) : null}
+                      {cand.changes?.length ? (
+                        <Text style={{ color: c.warn, fontSize: 12 }}>
+                          Changes: {cand.changes.join(', ')}
+                        </Text>
+                      ) : null}
+                      {uniquePhones(cand.contact.phones).map((phone, i) => (
+                        <Text key={i} style={{ color: c.sub, fontSize: 13 }}>
+                          {phone}
+                        </Text>
+                      ))}
                     </View>
-                    {cand.conflictReason ? (
-                      <Text style={{ color: c.danger, fontSize: 12 }}>
-                        {cand.conflictReason}
-                      </Text>
-                    ) : null}
-                    {cand.changes?.length ? (
-                      <Text style={{ color: c.warn, fontSize: 12 }}>
-                        Changes: {cand.changes.join(', ')}
-                      </Text>
-                    ) : null}
-                    {uniquePhones(cand.contact.phones).map((phone, i) => (
-                      <Text key={i} style={{ color: c.sub, fontSize: 13 }}>
-                        {phone}
-                      </Text>
-                    ))}
-                  </View>
-                </Pressable>
-              );
-            })}
+                  </Pressable>
+                );
+              })}
+            </ListPart>
             {filteredCandidates.length > visibleCount ? (
               <View style={{ marginTop: 8, gap: 6 }}>
                 <Text style={[typography.caption, { color: c.sub }]}>
-                  Showing {visibleCount} of {filteredCandidates.length}.
+                  Showing {partStart(openedCount) ? `${partStart(openedCount) + 1} to ` : ''}{openedCount} of {filteredCandidates.length}.
                 </Text>
                 <Button
                   kind="secondary"

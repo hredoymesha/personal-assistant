@@ -4,14 +4,14 @@ import { Text } from '../ui/Text';
 import { addMonths, isValidDateStr, monthTitle } from '../domain/dates';
 import { amountHint, decimalsFor, formatMoney, parseMoney, toDecimalString, totalsByCurrency } from '../domain/money';
 import { categoryTotals, expenseYears, goalProgress, goalsOldestFirst, monthTotals, netDebt, newestFirst, searchExpenses, trackedExpensesForTotals, type ExpenseGroup } from '../domain/summaries';
-import { debtsOldestFirst } from '../domain/debts';
+import { openDebtsFirst, searchDebts } from '../domain/debts';
 import type { Debt, DebtDirection, Expense } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { findDuplicateExpense } from '../domain/duplicates';
 import { countOf } from '../domain/plural';
-import { PAGE_SIZE, pageOf } from '../domain/paging';
-import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, ProgressBar, Screen, SectionTitle } from '../ui/components';
+import { firstPage, limitFor, PAGE_SIZE, pageOf, rowsOf, showMore, withKey } from '../domain/paging';
+import { Button, Card, Chips, ConfirmButton, EmptyState, Field, ListPart, Loading, ProgressBar, Screen, SectionTitle } from '../ui/components';
 import { CurrencyPicker } from '../ui/CurrencyPicker';
 import { MIN_TOUCH, radius, space, type as typography, useTheme } from '../ui/theme';
 import { ReceiptAttachments } from '../ui/ReceiptAttachments';
@@ -21,7 +21,7 @@ import { DateField } from '../ui/DateField';
 import Wallets from '../ui/Wallets';
 import Mess from '../ui/Mess';
 import { DebtReminderModal } from '../ui/DebtReminderModal';
-import { DOUBLE_TAP_MS, useSaveLock } from '../ui/useSaveLock';
+import { DOUBLE_TAP_MS, ignoreRepeat, useSaveLock } from '../ui/useSaveLock';
 
 const TABS = ['Expenses', 'Savings', 'Debts', 'Wallets', 'Mess'] as const;
 type Tab = (typeof TABS)[number];
@@ -171,34 +171,35 @@ function ExpenseCards({ items, editingId, setEditingId, onSaved }: { items: Expe
   const { width } = useWindowDimensions();
   const compact = width < 420;
   const [limit, setLimit] = useState(PAGE_SIZE);
-  // An expense added above must not push the one being edited off the page.
-  const page = pageOf(items, Math.max(limit, items.findIndex((e) => e.id === editingId) + 1), 'expense');
+  const page = pageOf(items, limit, 'expense');
   return (
     <>
-      {page.visible.map((e) => (
-        <Card key={e.id}>
-          {editingId === e.id ? (
-            <ExpenseForm
-              editingId={e.id}
-              initial={{ amount: toDecimalString(e.amountMinor, e.currency), currency: e.currency, walletId: e.walletId, category: e.category, note: e.note, date: e.date }}
-              onSaved={onSaved}
-              onDone={() => setEditingId(null)}
-            />
-          ) : (
-            <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
-              <View style={{ flex: compact ? undefined : 1, width: compact ? '100%' : undefined }}>
-                <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(e.amountMinor, e.currency)} · {e.category}</Text>
-                <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{e.note ? ` · ${e.note}` : ''}</Text>
+      <ListPart opened={page.visible.length} onPrevious={setLimit}>
+        {rowsOf(items, page.visible.length, [editingId]).map((e) => (
+          <Card key={e.id}>
+            {editingId === e.id ? (
+              <ExpenseForm
+                editingId={e.id}
+                initial={{ amount: toDecimalString(e.amountMinor, e.currency), currency: e.currency, walletId: e.walletId, category: e.category, note: e.note, date: e.date }}
+                onSaved={onSaved}
+                onDone={() => setEditingId(null)}
+              />
+            ) : (
+              <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
+                <View style={{ flex: compact ? undefined : 1, width: compact ? '100%' : undefined }}>
+                  <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(e.amountMinor, e.currency)} · {e.category}</Text>
+                  <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{e.note ? ` · ${e.note}` : ''}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button kind="secondary" label="Edit" accessibilityLabel={`Edit expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={() => setEditingId(e.id)} style={compact ? { flex: 1 } : undefined} />
+                  <ConfirmButton label="Delete" accessibilityLabel={`Delete expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onConfirm={() => deleteExpense(e.id)} />
+                </View>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button kind="secondary" label="Edit" accessibilityLabel={`Edit expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={() => setEditingId(e.id)} style={compact ? { flex: 1 } : undefined} />
-                <ConfirmButton label="Delete" accessibilityLabel={`Delete expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onConfirm={() => deleteExpense(e.id)} />
-              </View>
-            </View>
-          )}
-          <ReceiptAttachments recordType="expense" recordId={e.id} />
-        </Card>
-      ))}
+            )}
+            <ReceiptAttachments recordType="expense" recordId={e.id} />
+          </Card>
+        ))}
+      </ListPart>
       {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
       {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more expense')}`} onPress={() => setLimit(page.visible.length + PAGE_SIZE)} /> : null}
     </>
@@ -331,6 +332,13 @@ function Savings() {
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, runEdit] = useSaveLock();
   const creating = useRef(false);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [lastBefore, setLastBefore] = useState<string | null>(null);
+  const goals = useMemo(() => goalsOldestFirst(data.goals), [data.goals]);
+  const page = pageOf(goals, limit, 'goal');
+  const last = data.goals[data.goals.length - 1]?.id ?? '';
+  // The one just added stays in view, however long the list is.
+  const added = lastBefore !== null && last !== lastBefore ? last : null;
   const contributing = useRef(new Set<string>());
 
   async function saveEdit(currency: string) {
@@ -367,6 +375,7 @@ function Savings() {
     try {
       const saveError = await addGoal({ name: name.trim(), targetMinor: t, currency: cur });
       if (saveError) return setError(saveError);
+      setLastBefore(last);
       setName(''); setTarget(''); setError(null);
     } finally {
       setTimeout(() => { creating.current = false; }, DOUBLE_TAP_MS);
@@ -380,33 +389,39 @@ function Savings() {
         {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
         <Button label="Add goal" onPress={() => { void create(); }} />
       </Card>
-      {data.goals.length === 0 ? <EmptyState title="No savings goals" hint="Create one above." /> : goalsOldestFirst(data.goals).map((g) => (
-        <Card key={g.id}>
-          {editing?.id === g.id ? (
-            <View style={{ marginBottom: 8 }}>
-              <Field label="Goal name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} maxLength={100} />
-              <Field label={`Target - ${g.currency}`} value={editing.target} onChangeText={(target) => setEditing({ ...editing, target })} keyboardType="decimal-pad" />
-              {editError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{editError}</Text> : null}
+      {data.goals.length === 0 ? <EmptyState title="No savings goals" hint="Create one above." /> : (
+        <ListPart opened={page.visible.length} onPrevious={setLimit}>
+          {rowsOf(goals, page.visible.length, [editing?.id ?? null, added]).map((g) => (
+            <Card key={g.id}>
+              {editing?.id === g.id ? (
+                <View style={{ marginBottom: 8 }}>
+                  <Field label="Goal name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} maxLength={100} />
+                  <Field label={`Target - ${g.currency}`} value={editing.target} onChangeText={(target) => setEditing({ ...editing, target })} keyboardType="decimal-pad" />
+                  {editError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{editError}</Text> : null}
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Button label="Save changes" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { void runEdit(() => saveEdit(g.currency)); }} />
+                    <Button kind="secondary" label="Cancel" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { setEditing(null); setEditError(null); }} />
+                  </View>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                  <Text style={[typography.cardTitle, { color: c.text, flex: 1 }]}>{g.name}</Text>
+                  <Button size="compact" kind="secondary" label="Edit" accessibilityLabel={`Edit goal ${g.name}`} onPress={() => { setEditing({ id: g.id, name: g.name, target: toDecimalString(g.targetMinor, g.currency) }); setEditError(null); }} />
+                </View>
+              )}
+              <ProgressBar pct={goalProgress(g)} label={`${g.name} ${goalProgress(g)} percent`} />
+              <Text style={[typography.body, { color: c.sub, marginVertical: 6 }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
+              <Field label={`Add savings - ${g.currency}`} value={add[g.id] ?? ''} onChangeText={(v) => setAdd({ ...add, [g.id]: v })} keyboardType="decimal-pad" error={cardErr[g.id]} />
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button label="Save changes" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { void runEdit(() => saveEdit(g.currency)); }} />
-                <Button kind="secondary" label="Cancel" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { setEditing(null); setEditError(null); }} />
+                <Button label="Add" accessibilityLabel={`Add savings to ${g.name}`} style={{ flex: 1 }} onPress={() => { void contribute(g.id, g.currency, g.savedMinor); }} />
+                <ConfirmButton label="Delete goal" accessibilityLabel={`Delete goal ${g.name}`} confirmLabel="Tap again to delete" onConfirm={() => deleteGoal(g.id)} />
               </View>
-            </View>
-          ) : (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-              <Text style={[typography.cardTitle, { color: c.text, flex: 1 }]}>{g.name}</Text>
-              <Button size="compact" kind="secondary" label="Edit" accessibilityLabel={`Edit goal ${g.name}`} onPress={() => { setEditing({ id: g.id, name: g.name, target: toDecimalString(g.targetMinor, g.currency) }); setEditError(null); }} />
-            </View>
-          )}
-          <ProgressBar pct={goalProgress(g)} label={`${g.name} ${goalProgress(g)} percent`} />
-          <Text style={[typography.body, { color: c.sub, marginVertical: 6 }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
-          <Field label={`Add savings - ${g.currency}`} value={add[g.id] ?? ''} onChangeText={(v) => setAdd({ ...add, [g.id]: v })} keyboardType="decimal-pad" error={cardErr[g.id]} />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label="Add" accessibilityLabel={`Add savings to ${g.name}`} style={{ flex: 1 }} onPress={() => { void contribute(g.id, g.currency, g.savedMinor); }} />
-            <ConfirmButton label="Delete goal" accessibilityLabel={`Delete goal ${g.name}`} confirmLabel="Tap again to delete" onConfirm={() => deleteGoal(g.id)} />
-          </View>
-        </Card>
-      ))}
+            </Card>
+          ))}
+        </ListPart>
+      )}
+      {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
+      {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more goal')}`} onPress={() => setLimit(page.visible.length + PAGE_SIZE)} /> : null}
     </>
   );
 }
@@ -425,6 +440,19 @@ function Debts() {
   const [reminderDebt, setReminderDebt] = useState<Debt | null>(null);
   const savingRef = useRef(false);
   const recording = useRef(new Set<string>());
+  const [query, setQuery] = useState('');
+  const [paging, setPaging] = useState(() => firstPage(''));
+  const [lastBefore, setLastBefore] = useState<string | null>(null);
+  const debts = useMemo(() => openDebtsFirst(data.debts), [data.debts]);
+  const searchable = debts.length > PAGE_SIZE;
+  const needle = searchable ? query.trim().toLowerCase() : '';
+  const found = useMemo(() => searchDebts(debts, needle), [debts, needle]);
+  const current = withKey(paging, needle);
+  if (current !== paging) setPaging(current);
+  const page = pageOf(found, limitFor(current, needle), 'debt');
+  const last = data.debts[data.debts.length - 1]?.id ?? '';
+  // The one just added stays in view, however long the list is.
+  const added = lastBefore !== null && last !== lastBefore ? last : null;
   // Every currency with a debt is shown; the app currency always, since new debts use it.
   const totals = [...new Set([cur, ...data.debts.map((d) => d.currency)])].map((currency) => ({ currency, ...netDebt(data, currency) }));
 
@@ -455,6 +483,8 @@ function Debts() {
         setError(saveError);
         return;
       }
+      setLastBefore(last);
+      setQuery('');
       setPerson('');
       setAmount('');
       setError(null);
@@ -492,28 +522,38 @@ function Debts() {
         {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
         <Button label={saving ? 'Adding…' : 'Add'} disabled={saving} onPress={create} />
       </Card>
-      {data.debts.length === 0 ? <EmptyState title="No debts or loans" hint="Add one above." /> : debtsOldestFirst(data.debts).map((d) => {
-        const openMinor = Math.max(0, d.amountMinor - d.paidMinor);
-        return (
-          <Card key={d.id}>
-            <Text style={[typography.cardTitle, { color: c.text }]}>{d.direction === 'i_owe' ? 'I owe' : 'Owed to me'} · {d.person}</Text>
-            <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>{formatMoney(d.paidMinor, d.currency)} paid of {formatMoney(d.amountMinor, d.currency)}</Text>
-            {openMinor > 0 ? (
-              <Field label={`Record payment - ${d.currency}`} value={pay[d.id] ?? ''} onChangeText={(v) => setPay({ ...pay, [d.id]: v })} keyboardType="decimal-pad" error={cardErr[d.id]} />
-            ) : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {openMinor > 0 ? (
-                <>
-                  <Button label="Record" accessibilityLabel={`Record payment for ${d.person}`} style={{ flexGrow: 1, minWidth: 112 }} onPress={() => { void record(d.id, d.currency); }} />
-                  <Button label="Reminder" accessibilityLabel={`Send a reminder to ${d.person}`} kind="secondary" onPress={() => setReminderDebt(d)} />
-                </>
-              ) : null}
-              <ConfirmButton label="Delete" accessibilityLabel={`Delete debt with ${d.person}`} onConfirm={() => deleteDebt(d.id)} />
-            </View>
-            <ReceiptAttachments recordType="debt" recordId={d.id} />
-          </Card>
-        );
-      })}
+      {data.debts.length === 0 ? <EmptyState title="No debts or loans" hint="Add one above." /> : (
+        <>
+          {searchable ? <Field label="Search debts" value={query} onChangeText={setQuery} placeholder="Search…" /> : null}
+          {found.length === 0 ? <EmptyState title="No matching debts" hint="Try a different search." /> : null}
+          <ListPart opened={page.visible.length} onPrevious={(limit) => setPaging({ key: needle, limit })}>
+            {rowsOf(found, page.visible.length, [added]).map((d) => {
+              const openMinor = Math.max(0, d.amountMinor - d.paidMinor);
+              return (
+                <Card key={d.id}>
+                  <Text style={[typography.cardTitle, { color: c.text }]}>{d.direction === 'i_owe' ? 'I owe' : 'Owed to me'} · {d.person}</Text>
+                  <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>{formatMoney(d.paidMinor, d.currency)} paid of {formatMoney(d.amountMinor, d.currency)}</Text>
+                  {openMinor > 0 ? (
+                    <Field label={`Record payment - ${d.currency}`} value={pay[d.id] ?? ''} onChangeText={(v) => setPay({ ...pay, [d.id]: v })} keyboardType="decimal-pad" error={cardErr[d.id]} />
+                  ) : null}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {openMinor > 0 ? (
+                      <>
+                        <Button label="Record" accessibilityLabel={`Record payment for ${d.person}`} style={{ flexGrow: 1, minWidth: 112 }} onPress={(e) => ignoreRepeat(() => { void record(d.id, d.currency); })(e)} />
+                        <Button label="Reminder" accessibilityLabel={`Send a reminder to ${d.person}`} kind="secondary" onPress={() => setReminderDebt(d)} />
+                      </>
+                    ) : null}
+                    <ConfirmButton label="Delete" accessibilityLabel={`Delete debt with ${d.person}`} onConfirm={() => deleteDebt(d.id)} />
+                  </View>
+                  <ReceiptAttachments recordType="debt" recordId={d.id} />
+                </Card>
+              );
+            })}
+          </ListPart>
+          {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
+          {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more debt')}`} onPress={() => setPaging(showMore(current, needle))} /> : null}
+        </>
+      )}
       {reminderDebt ? (
         <DebtReminderModal
           debt={reminderDebt}

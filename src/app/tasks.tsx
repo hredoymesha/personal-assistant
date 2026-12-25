@@ -4,13 +4,13 @@ import { Text } from '../ui/Text';
 import { addDays, dayOf, isValidDateStr, parseTimeInput, withDay } from '../domain/dates';
 import { normalizeDigits } from '../domain/money';
 import { countOf } from '../domain/plural';
-import { firstPage, limitFor, pageOf, showMore, withKey } from '../domain/paging';
+import { firstPage, limitFor, pageOf, rowsOf, showMore, withKey } from '../domain/paging';
 import { RECURRENCES, RECURRENCE_LABELS, repeatDayOptions, repeatDayUnsure } from '../domain/recurrence';
 import { activeTasks, isOverdueTask } from '../domain/summaries';
 import type { Priority, Recurrence, Task } from '../domain/types';
 import { TASK_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
-import { Button, Card, Chips, EmptyState, Field, Loading, Screen } from '../ui/components';
+import { Button, Card, Chips, EmptyState, Field, ListPart, Loading, Screen } from '../ui/components';
 import { MIN_TOUCH, space, type as typography, useTheme } from '../ui/theme';
 import { ignoreRepeat } from '../ui/useSaveLock';
 
@@ -156,32 +156,36 @@ export default function Tasks() {
             onChangeText={(text) => { setQ(text); setPaging((p) => withKey(p, text.trim().toLowerCase())); }} />
           {list.length === 0 ? (
             <EmptyState title={q ? 'No matching tasks' : 'No tasks yet'} hint={q ? 'Try a different search.' : 'Tap ＋ New to add your first task.'} />
-          ) : page.visible.map((t) => (
-            <Card key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} aria-checked={t.done} accessibilityLabel={`Complete ${t.title}`}
-                onPress={ignoreRepeat(() => toggleTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={[typography.body, { fontSize: 26, lineHeight: 32, color: t.done ? c.success : c.sub }]}>{t.done ? '☑' : '☐'}</Text>
-              </Pressable>
-              <View style={{ flex: 1 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${t.title}`} onPress={() => open(t)} style={{ minHeight: MIN_TOUCH, justifyContent: 'center' }}>
-                  <Text style={[typography.cardTitle, { color: c.text, textDecorationLine: t.done ? 'line-through' : 'none' }]}>{t.title}</Text>
-                  <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>
-                    {PRIORITY_LABELS[t.priority]} · {t.category}{repeatText(t)}
-                  </Text>
-                  {/* On its own line, so a narrow screen never splits the date in two. */}
-                  {t.dueDate ? (
-                    <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>Due {t.dueDate}{t.dueTime ? ` at ${t.dueTime}` : ''}</Text>
-                  ) : null}
-                </Pressable>
-                {t.dueDate && !t.done && repeatDayUnsure(t) ? (
-                  <RepeatDayQuestion dueDate={t.dueDate} onAnswer={(day) => updateTask(t.id, { dueDate: withDay(t.dueDate!, day), repeatDay: day })} />
-                ) : null}
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={ignoreRepeat(() => deleteTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={[typography.body, { fontSize: 20, lineHeight: 24, color: c.danger }]}>🗑</Text>
-              </Pressable>
-            </Card>
-          ))}
+          ) : (
+            <ListPart opened={page.visible.length} onPrevious={(limit) => setPaging({ key: needle, limit })}>
+              {rowsOf(list, page.visible.length).map((t) => (
+                <Card key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} aria-checked={t.done} accessibilityLabel={`Complete ${t.title}`}
+                    onPress={ignoreRepeat(() => toggleTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={[typography.body, { fontSize: 26, lineHeight: 32, color: t.done ? c.success : c.sub }]}>{t.done ? '☑' : '☐'}</Text>
+                  </Pressable>
+                  <View style={{ flex: 1 }}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${t.title}`} onPress={() => open(t)} style={{ minHeight: MIN_TOUCH, justifyContent: 'center' }}>
+                      <Text style={[typography.cardTitle, { color: c.text, textDecorationLine: t.done ? 'line-through' : 'none' }]}>{t.title}</Text>
+                      <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>
+                        {PRIORITY_LABELS[t.priority]} · {t.category}{repeatText(t)}
+                      </Text>
+                      {/* On its own line, so a narrow screen never splits the date in two. */}
+                      {t.dueDate ? (
+                        <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>Due {t.dueDate}{t.dueTime ? ` at ${t.dueTime}` : ''}</Text>
+                      ) : null}
+                    </Pressable>
+                    {t.dueDate && !t.done && repeatDayUnsure(t) ? (
+                      <RepeatDayQuestion dueDate={t.dueDate} onAnswer={(day) => updateTask(t.id, { dueDate: withDay(t.dueDate!, day), repeatDay: day })} />
+                    ) : null}
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={ignoreRepeat(() => deleteTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={[typography.body, { fontSize: 20, lineHeight: 24, color: c.danger }]}>🗑</Text>
+                  </Pressable>
+                </Card>
+              ))}
+            </ListPart>
+          )}
           {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
           {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more task')}`} onPress={() => setPaging(showMore(paging, needle))} /> : null}
         </>

@@ -20,12 +20,13 @@ import { Text, TextInput } from './Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MIN_TOUCH, radius, radiusSm, space, type as typography, useTheme } from './theme';
 import { TOAST_MS, useApp } from '../state/AppProvider';
-import { isDoubleTap } from './useSaveLock';
+import { DOUBLE_TAP_MS, isDoubleTap } from './useSaveLock';
+import { partStart } from '../domain/paging';
 
-type Reveal = (target: React.ComponentRef<typeof View> | null) => void;
+type Reveal = (target: React.ComponentRef<typeof View> | null, edge?: 'top' | 'bottom') => void;
 const RevealContext = createContext<Reveal>(() => {});
 
-/** Scrolls the screen just enough to show a panel that opened below the visible area. */
+/** Scrolls the screen just enough to show a panel that opened below the visible area, or straight to one end of it. */
 export function useRevealInScreen() {
   return useContext(RevealContext);
 }
@@ -52,11 +53,11 @@ export function Screen({
   const compact = width < 420;
   const toastRoom = useContext(ToastRoomContext);
   const scrollRef = useRef<ScrollViewInstance>(null);
-  const reveal = useCallback<Reveal>((target) => {
+  const reveal = useCallback<Reveal>((target, edge) => {
     const scroll = scrollRef.current;
     if (!target || !scroll) return;
     if (Platform.OS === 'web') {
-      (target as unknown as HTMLElement).scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      (target as unknown as HTMLElement).scrollIntoView?.(edge ? { block: edge === 'top' ? 'start' : 'end' } : { block: 'nearest', behavior: 'smooth' });
       return;
     }
     const inner = scroll.getInnerViewRef();
@@ -64,6 +65,10 @@ export function Screen({
     scroll.measureInWindow((_sx, viewTop, _sw, viewHeight) => {
       target.measureInWindow((_x, top, _w, height) => {
         target.measureLayout(inner, (_cx, contentTop) => {
+          if (edge) {
+            scroll.scrollTo({ y: Math.max(0, edge === 'top' ? contentTop - space.md : contentTop + height - viewHeight + space.md), animated: false });
+            return;
+          }
           const hidden = top + height + space.md - (viewTop + viewHeight);
           if (hidden <= 0) return;
           // A panel taller than the screen keeps its title in view.
@@ -104,6 +109,39 @@ export function Screen({
         <View style={{ height: toastRoom }} />
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * The rows of a list opened with Show more. A long list goes on in parts, so the rows before
+ * the present one can be let go; Show previous brings them back.
+ */
+export function ListPart({ opened, onPrevious, style, children }: { opened: number; onPrevious: (opened: number) => void; style?: ViewStyle; children: React.ReactNode }) {
+  const reveal = useRevealInScreen();
+  const list = useRef<React.ComponentRef<typeof View>>(null);
+  const start = partStart(opened);
+  const shown = useRef(start);
+  const wentBack = useRef(false);
+  useEffect(() => {
+    // Rows of another part stand here now: go to where reading continues.
+    if (start > shown.current) reveal(list.current, 'top');
+    else if (wentBack.current) reveal(list.current, 'bottom');
+    shown.current = start;
+    wentBack.current = false;
+  }, [start, reveal]);
+  // New rows come up where the button was, so the second tap of a double tap would land on one of them.
+  const [settled, setSettled] = useState(opened);
+  const justOpened = opened > settled || start !== partStart(settled);
+  useEffect(() => {
+    if (opened === settled) return;
+    const timer = setTimeout(() => setSettled(opened), justOpened ? DOUBLE_TAP_MS : 0);
+    return () => clearTimeout(timer);
+  }, [opened, settled, justOpened]);
+  return (
+    <View ref={list} collapsable={false} style={[style, justOpened && s.noTaps]}>
+      {start ? <Button kind="secondary" label="Show previous" onPress={() => { wentBack.current = true; onPrevious(start); }} style={{ marginBottom: 12 }} /> : null}
+      {children}
+    </View>
   );
 }
 
@@ -450,6 +488,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radiusSm,
   },
+  noTaps: { pointerEvents: 'none' },
   card: { borderWidth: 1, borderRadius: radius, padding: space.xl, marginBottom: space.lg },
   compactCard: { padding: 16 },
   btn: {
