@@ -1,10 +1,29 @@
 import { useState } from 'react';
+import type { GestureResponderEvent } from 'react-native';
 
 /** How long the second tap of a double tap can come after the save it belongs to. */
 export const DOUBLE_TAP_MS = 500;
 
 /** True for a press that comes too soon after `since` to be meant for what appeared then. */
 export const isDoubleTap = (since: number) => Date.now() - since < DOUBLE_TAP_MS;
+
+/** Two taps closer together than this are on the same spot. */
+const SAME_SPOT = 48;
+let lastTap: { x: number; y: number } | null = null;
+
+/**
+ * For a button that acts on the first tap and then gives its place to another one, like Delete in a list.
+ * The second tap of a double tap would act on that one too.
+ */
+export const ignoreRepeat = (press: () => void) => (e: GestureResponderEvent) => {
+  // A key press in a browser comes without a touch event.
+  const { pageX: x, pageY: y } = e.nativeEvent ?? { pageX: NaN, pageY: NaN };
+  if (lastTap && Math.abs(x - lastTap.x) < SAME_SPOT && Math.abs(y - lastTap.y) < SAME_SPOT) return;
+  const tap = lastTap = { x, y };
+  // With much data the next row comes up late, so the time starts once that is done.
+  setTimeout(() => setTimeout(() => { if (lastTap === tap) lastTap = null; }, DOUBLE_TAP_MS), 0);
+  press();
+};
 
 /** Runs one save at a time; a tap during a save, or right after it when the form is already empty, is dropped. */
 export function createSaveLock(onChange: (saving: boolean) => void) {

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  type GestureResponderEvent,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -230,7 +231,7 @@ export function Button({
   expanded,
 }: {
   label: string;
-  onPress: () => void;
+  onPress: (e: GestureResponderEvent) => void;
   kind?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
   style?: ViewStyle;

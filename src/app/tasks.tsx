@@ -12,6 +12,7 @@ import { TASK_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { Button, Card, Chips, EmptyState, Field, Loading, Screen } from '../ui/components';
 import { MIN_TOUCH, space, type as typography, useTheme } from '../ui/theme';
+import { ignoreRepeat } from '../ui/useSaveLock';
 
 const PRIORITIES: readonly Priority[] = ['low', 'medium', 'high'];
 const PRIORITY_LABELS: Record<Priority, string> = { low: 'Low', medium: 'Medium', high: 'High' };
@@ -158,7 +159,7 @@ export default function Tasks() {
           ) : page.visible.map((t) => (
             <Card key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} aria-checked={t.done} accessibilityLabel={`Complete ${t.title}`}
-                onPress={() => toggleTask(t.id)} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+                onPress={ignoreRepeat(() => toggleTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[typography.body, { fontSize: 26, lineHeight: 32, color: t.done ? c.success : c.sub }]}>{t.done ? '☑' : '☐'}</Text>
               </Pressable>
               <View style={{ flex: 1 }}>
@@ -176,7 +177,7 @@ export default function Tasks() {
                   <RepeatDayQuestion dueDate={t.dueDate} onAnswer={(day) => updateTask(t.id, { dueDate: withDay(t.dueDate!, day), repeatDay: day })} />
                 ) : null}
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={() => deleteTask(t.id)} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={ignoreRepeat(() => deleteTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[typography.body, { fontSize: 20, lineHeight: 24, color: c.danger }]}>🗑</Text>
               </Pressable>
             </Card>

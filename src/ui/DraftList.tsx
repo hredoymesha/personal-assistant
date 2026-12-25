@@ -14,6 +14,7 @@ import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, Chips } from './components';
 import { AmountButtons, DraftEditor, KIND_LABEL, TimeButtons, changeDraft, needsEditor, settledByButton, withAmount } from './DraftParts';
 import { useTheme } from './theme';
+import { ignoreRepeat } from './useSaveLock';
 
 interface Item { id: number; draft: CommandDraft; editing: boolean }
 const OPEN_QUESTION: Partial<Record<DraftField, string>> = { date: DATE_QUESTION, currency: CURRENCY_QUESTION };
@@ -127,7 +128,7 @@ export function DraftList({ drafts, onDone, onCancel }: { drafts: CommandDraft[]
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
               <Button kind="secondary" size="compact" label={editing ? 'Done editing' : 'Edit'} accessibilityLabel={`${editing ? 'Done editing' : 'Edit'} ${name}`}
                 onPress={() => setItems((list) => list.map((x) => (x.id === id ? { ...x, editing: !editing } : x)))} />
-              <Button kind="danger" size="compact" label="Remove" accessibilityLabel={`Remove ${name}`} onPress={() => remove(id)} />
+              <Button kind="danger" size="compact" label="Remove" accessibilityLabel={`Remove ${name}`} onPress={ignoreRepeat(() => remove(id))} />
             </View>
           </View>
         );

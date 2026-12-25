@@ -31,6 +31,7 @@ import ContactsSync from '../ui/ContactsSync';
 import { EmergencyNumberSettings } from '../ui/EmergencySOS';
 import { ReminderSettingsCard } from '../ui/Reminders';
 import { type as typography, useTheme } from '../ui/theme';
+import { ignoreRepeat } from '../ui/useSaveLock';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
 import { daysRemainingInTrash, messForTrash, trashTitleWith, walletsForTrash } from '../domain/trash';
 import { countOf } from '../domain/plural';
@@ -609,7 +610,7 @@ export default function Settings() {
                     size="compact"
                     label="Restore"
                     accessibilityLabel={`Restore ${trashTitle(item)}`}
-                    onPress={() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); }}
+                    onPress={ignoreRepeat(() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); })}
                     style={{ flex: 1 }}
                   />
                   <ConfirmButton
@@ -734,7 +735,7 @@ function CustomCurrencyList() {
             size="compact"
             kind="secondary"
             label={`Remove ${code}`}
-            onPress={() => { void app.removeCustomCurrency(code).then(setError); }}
+            onPress={ignoreRepeat(() => { void app.removeCustomCurrency(code).then(setError); })}
           />
         ))}
       </View>

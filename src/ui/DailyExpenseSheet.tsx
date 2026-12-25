@@ -16,7 +16,7 @@ import { CalendarPicker } from './CalendarPicker';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle } from './components';
 import { DailyEntryForm } from './DailyEntryForm';
 import { radiusSm, space, type as typography, useTheme } from './theme';
-import { useSaveLock } from './useSaveLock';
+import { ignoreRepeat, useSaveLock } from './useSaveLock';
 import { countOf } from '../domain/plural';
 
 type PreviewRow = ReturnType<typeof previewDailyExpenseCsv>[number];
@@ -292,7 +292,7 @@ export default function DailyExpenseSheet() {
                   kind="danger"
                   label="Remove"
                   accessibilityLabel={`Remove column ${f.name}`}
-                  onPress={() => void app.deleteDailyExpenseField(f.id)}
+                  onPress={ignoreRepeat(() => void app.deleteDailyExpenseField(f.id))}
                   style={compact ? { width: '100%' } : undefined}
                 />
               </View>
@@ -440,7 +440,7 @@ export default function DailyExpenseSheet() {
                   </View>
                   <View style={{ gap: 4 }}>
                     <Button size="compact" label="Edit" accessibilityLabel={`Edit entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => setEditingId(entry.id)} />
-                    <Button size="compact" kind="danger" label="Delete" accessibilityLabel={`Delete entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={() => void app.deleteDailyExpenseEntry(entry.id)} />
+                    <Button size="compact" kind="danger" label="Delete" accessibilityLabel={`Delete entry ${formatMoney(entry.amountMinor, entry.currency)}, ${entry.date}`} onPress={ignoreRepeat(() => void app.deleteDailyExpenseEntry(entry.id))} />
                   </View>
                 </View>
                 <ReceiptAttachments recordType="daily_expense" recordId={entry.id} />

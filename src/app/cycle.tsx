@@ -29,7 +29,7 @@ import { remindersUseSystemNotifications } from '../services/reminders';
 import { MIN_TOUCH, type as typography, useTheme } from '../ui/theme';
 import DailyExpenseSheet from '../ui/DailyExpenseSheet';
 import { DateField } from '../ui/DateField';
-import { useSaveLock } from '../ui/useSaveLock';
+import { ignoreRepeat, useSaveLock } from '../ui/useSaveLock';
 import { countOf } from '../domain/plural';
 import { repayStatusOf } from '../domain/cycleBillDebt';
 
@@ -972,7 +972,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   label="Undo skip"
                                   accessibilityLabel={`Undo skip for ${bill.name}`}
                                   size="compact"
-                                  onPress={() => unskipCycleBillMonth(bill.id, monthKey)}
+                                  onPress={ignoreRepeat(() => unskipCycleBillMonth(bill.id, monthKey))}
                                 />
                               ) : null}
                               {canEdit && paused ? (
@@ -981,7 +981,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                   label="Resume"
                                   accessibilityLabel={`Resume ${bill.name}`}
                                   size="compact"
-                                  onPress={() => resumeCycleBill(bill.id, monthKey)}
+                                  onPress={ignoreRepeat(() => resumeCycleBill(bill.id, monthKey))}
                                 />
                               ) : null}
                               {canEdit ? (
