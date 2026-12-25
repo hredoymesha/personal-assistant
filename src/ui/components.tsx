@@ -99,7 +99,8 @@ export function Screen({
           contentContainerStyle={[s.scroll, { paddingBottom: insets.bottom + 112 }]}
           onScrollBeginDrag={() => stopLanding.current?.()}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+          // A browser counts every movement of the page as a drag, also its own when Tab reaches a field further down.
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'web' ? 'none' : 'on-drag'}>
           <View style={[s.col, compact && s.compactCol]}>
             <View style={s.header}>
               <Text accessibilityRole="header" style={[s.h1, s.h1Shrink, { color: c.text }]}>
