@@ -34,6 +34,8 @@ import { type as typography, useTheme } from '../ui/theme';
 import { ignoreRepeat } from '../ui/useSaveLock';
 import { inspectWebStorage, requestWebStoragePersistence, type WebStorageStatus } from '../services/webStorage';
 import { daysRemainingInTrash, messForTrash, trashTitleWith, walletsForTrash } from '../domain/trash';
+import { trashRows } from '../domain/trashList';
+import { PAGE_SIZE, pageOf } from '../domain/paging';
 import { countOf } from '../domain/plural';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 
@@ -93,8 +95,9 @@ export default function Settings() {
   // Shown where the restore and undo cards are, since the section above may be closed
   const [restoreMsg, setRestoreMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [trashError, setTrashError] = useState<{ itemId: string; text: string } | null>(null);
-  // Only while that item is still in Trash; once it is deleted for good the reason no longer applies.
-  const trashErrorText = trashError && data.trash.some((item) => item.id === trashError.itemId) ? trashError.text : null;
+  const [trashLimit, setTrashLimit] = useState(PAGE_SIZE);
+  const trashList = useMemo(() => trashRows(data.trash), [data.trash]);
+  const trashPage = pageOf(trashList, trashLimit, 'item');
   const trashTitle = trashTitleWith(walletsForTrash(data.wallets, data.trash), messForTrash(data.messGroups, data.messMembers, data.trash));
   const [storageMsg, setStorageMsg] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null);
   const [paste, setPaste] = useState('');
@@ -332,7 +335,7 @@ export default function Settings() {
           <Text style={{ color: c.danger, marginVertical: 8 }}>This REPLACES all data currently on this device - you can undo right after.</Text>
           {data.trash.length ? (
             <Text style={{ color: c.sub, marginBottom: 8 }}>
-              Backups do not include Trash, so the {data.trash.length} {data.trash.length === 1 ? 'item' : 'items'} in Trash on this device will be gone after restoring.
+              Backups do not include Trash, so the {countOf(trashList.length, 'item')} in Trash on this device will be gone after restoring.
             </Text>
           ) : null}
           {!confirmReplace ? (
@@ -596,43 +599,47 @@ export default function Settings() {
             <Text style={[typography.body, { color: c.sub, marginBottom: 10 }]}>
               Deleted records stay here for up to 30 days. Backups and exports do not include Trash.
             </Text>
-            {/* Shown here, not in the backup section, so the reason sits next to the Restore button. */}
-            {trashErrorText ? <View style={{ marginBottom: 10 }}><Banner tone="danger" text={trashErrorText} /></View> : null}
-            {data.trash.map((item) => (
-              <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 10, gap: 6 }}>
-                <Text style={[typography.cardTitle, { color: c.text }]}>{trashTitle(item)}</Text>
-                <Text style={[typography.caption, { color: c.sub }]}>
-                  {TRASH_TYPE_LABELS[item.itemType]} · {daysRemainingInTrash(item.deletedAt)} days remaining
-                </Text>
-                <View style={{ flexDirection: 'column', gap: 8 }}>
-                  <Button
-                    kind="secondary"
-                    size="compact"
-                    label="Restore"
-                    accessibilityLabel={`Restore ${trashTitle(item)}`}
-                    onPress={ignoreRepeat(() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); })}
-                    style={{ flex: 1 }}
-                  />
-                  <ConfirmButton
-                    size="compact"
-                    label="Delete permanently"
-                    accessibilityLabel={`Delete ${trashTitle(item)} forever`}
-                    confirmLabel="Tap again to delete forever"
-                    onConfirm={() => { void app.deleteTrashItem(item.id); }}
-                    style={{ flex: 1 }}
-                  />
-                </View>
-              </View>
-            ))}
-            <View style={{ flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            <View style={{ flexDirection: 'column', gap: 8, marginBottom: 10 }}>
               <Button kind="secondary" label="Remove expired" onPress={() => { void app.purgeTrash(); }} style={{ flex: 1 }} />
               <ConfirmButton
-                label={`Empty Trash (${data.trash.length})`}
-                confirmLabel={`Tap again to delete all ${data.trash.length} forever`}
+                label={`Empty Trash (${trashList.length})`}
+                confirmLabel={`Tap again to delete all ${trashList.length} forever`}
                 onConfirm={() => { void app.emptyTrash(); }}
                 style={{ flex: 1 }}
               />
             </View>
+            {trashPage.visible.map(({ item, entryCount }) => {
+              const trashErrorText = trashError?.itemId === item.id ? trashError.text : null;
+              return (
+                <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 10, gap: 6 }}>
+                  <Text style={[typography.cardTitle, { color: c.text }]}>{trashTitle(item)}</Text>
+                  <Text style={[typography.caption, { color: c.sub }]}>
+                    {TRASH_TYPE_LABELS[item.itemType]} · {entryCount ? `${countOf(entryCount, 'entry', 'entries')} · ` : ''}{countOf(daysRemainingInTrash(item.deletedAt), 'day')} remaining
+                  </Text>
+                  {trashErrorText ? <View style={{ marginBottom: 10 }}><Banner tone="danger" text={trashErrorText} /></View> : null}
+                  <View style={{ flexDirection: 'column', gap: 8 }}>
+                    <Button
+                      kind="secondary"
+                      size="compact"
+                      label="Restore"
+                      accessibilityLabel={`Restore ${trashTitle(item)}`}
+                      onPress={ignoreRepeat(() => { void app.restoreTrash(item.id).then((error) => setTrashError(error ? { itemId: item.id, text: error } : null)); })}
+                      style={{ flex: 1 }}
+                    />
+                    <ConfirmButton
+                      size="compact"
+                      label="Delete permanently"
+                      accessibilityLabel={`Delete ${trashTitle(item)} forever`}
+                      confirmLabel="Tap again to delete forever"
+                      onConfirm={() => { void app.deleteTrashItem(item.id); }}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+            {trashPage.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{trashPage.caption}</Text> : null}
+            {trashPage.hidden ? <Button kind="secondary" label={`Show ${trashPage.nextCount} more`} accessibilityLabel={`Show ${countOf(trashPage.nextCount, 'more item')}`} onPress={() => setTrashLimit(trashPage.visible.length + PAGE_SIZE)} /> : null}
           </>
         )}
       </Card>

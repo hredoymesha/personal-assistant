@@ -13,7 +13,7 @@ export function nextFreeSheetName(sheets: DailyExpenseSheet[], name: string): st
   }
 }
 
-function deletedWithSheet(sheetItem: TrashRecord, item: TrashRecord): boolean {
+export function deletedWithSheet(sheetItem: TrashRecord, item: TrashRecord): boolean {
   if (item.itemType !== 'daily_expense') return false;
   const entry = item.data as Partial<DailyExpenseEntry> | null;
   return entry?.sheetId === sheetItem.originalId && deletedTogether(sheetItem, item);

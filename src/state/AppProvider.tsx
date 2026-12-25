@@ -7,6 +7,7 @@ import { currenciesInUse } from '../domain/currencyUse';
 import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } from '../domain/money';
 import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
+import { withoutTrashItem } from '../domain/trashList';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import { keepMonthAmounts } from '../domain/cycleBillAmount';
 import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
@@ -199,8 +200,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(t);
   }, []);
 
-  const applyLoaded = useCallback((r: Awaited<ReturnType<Repository['load']>>) => {
-    // Receipts left behind by older versions are dropped here and saved away with the next change.
+  const applyLoaded = useCallback((loaded: Awaited<ReturnType<Repository['load']>>) => {
+    const r = loaded.status === 'ok' ? { ...loaded, data: { ...loaded.data, trash: purgeExpiredTrash(loaded.data.trash) } } : loaded;
+    // Receipts left behind by older versions are dropped here and, like expired Trash, saved away with the next change.
     const data = r.status === 'ok' ? withoutOrphanReceipts(r.data) : r.data;
     dataRef.current = data;
     persistedRawRef.current = r.raw;
@@ -1117,7 +1119,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }), 'Expired Trash removed', true),
       deleteTrashItem: async (id) => mutate((d) => ({
         ...d,
-        trash: d.trash.filter((item) => item.id !== id),
+        trash: withoutTrashItem(d.trash, id),
       }), 'Trash item permanently deleted', true),
       emptyTrash: async () => mutate((d) => ({ ...d, trash: [] }), 'Trash emptied permanently', true),
       deleteEverything: async () => {
