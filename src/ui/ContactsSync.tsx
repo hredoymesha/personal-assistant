@@ -18,6 +18,7 @@ import {
   mergeSelectedContacts,
   planContactImport,
   planFileImport,
+  sortedByName,
   summarizeCachedContactsView,
   type StagingPlan,
 } from '../domain/contacts';
@@ -61,7 +62,7 @@ export default function ContactsSync() {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const contacts = useMemo(
-    () => [...app.data.syncedContacts].sort((a, b) => a.fullName.localeCompare(b.fullName)),
+    () => sortedByName(app.data.syncedContacts),
     [app.data.syncedContacts],
   );
 

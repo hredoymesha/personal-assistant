@@ -1,4 +1,4 @@
-import { isValidDateStr } from './dates';
+import { compareStr, isValidDateStr } from './dates';
 import { decimalsFor, isKnownCurrency, parseMoney, unknownCurrencyMessage, sumMinor, toDecimalString, totalsByCurrency } from './money';
 import type { DateStr } from './dates';
 import type { DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, ReceiptAttachment } from './types';
@@ -123,7 +123,7 @@ export const filterDailyExpenseEntries = (entries: DailyExpenseEntry[], filter: 
 export type ExpenseDay = { date: string; entries: DailyExpenseEntry[]; totals: [string, number][] | null };
 
 export function newestDayFirst(entries: readonly DailyExpenseEntry[]): DailyExpenseEntry[] {
-  return [...entries].sort((a, b) => b.date.localeCompare(a.date));
+  return [...entries].sort((a, b) => compareStr(b.date, a.date));
 }
 
 /** Days of the first `count` entries. A day cut off by the page has no total, because it would not match the rows shown. */
@@ -166,7 +166,8 @@ export function csvCell(value: string): string {
 
 /** Oldest first, the one order every export uses. */
 export function sortEntriesForExport(entries: DailyExpenseEntry[]): DailyExpenseEntry[] {
-  return [...entries].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const { compare } = new Intl.Collator();
+  return [...entries].sort((a, b) => compareStr(a.date, b.date) || compare(a.id, b.id));
 }
 
 export type DailyExpenseReportRow =

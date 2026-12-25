@@ -343,11 +343,13 @@ export function mergeSelectedContacts(
     }
   }
 
-  const merged = Array.from(map.values()).sort((a, b) =>
-    a.fullName.localeCompare(b.fullName),
-  );
+  return { merged: sortedByName([...map.values()]), addedCount, updatedCount, skippedConflictCount };
+}
 
-  return { merged, addedCount, updatedCount, skippedConflictCount };
+/** One collator for the whole list: localeCompare sets one up for every pair, seconds on the phone with thousands of names. */
+export function sortedByName(contacts: readonly SyncedContact[]): SyncedContact[] {
+  const { compare } = new Intl.Collator();
+  return [...contacts].sort((a, b) => compare(a.fullName, b.fullName));
 }
 
 export function filterContacts(
