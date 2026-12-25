@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Tabs } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Tabs, useIsFocused } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Animated, Image, Linking, Platform, Pressable, StyleSheet, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppProvider, useApp } from '../state/AppProvider';
+import { AppProvider, RestWhileHidden, useApp } from '../state/AppProvider';
 import { ToastHost } from '../ui/components';
 import { type as typography, useTheme } from '../ui/theme';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
@@ -122,12 +122,40 @@ function PreviewStrip() {
   );
 }
 
+function TabScreen({ children }: { children: React.ReactNode }) {
+  return <RestWhileHidden hidden={!useIsFocused()}>{children}</RestWhileHidden>;
+}
+
 function Shell() {
   const { c, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 420;
   useRestartOnNewTimeZone();
+  // Kept as it is while only the data changes; a new one would draw every opened tab again.
+  const tabs = useMemo(() => (
+    <Tabs screenLayout={({ children }) => <TabScreen>{children}</TabScreen>} screenOptions={{
+      headerShown: false,
+      tabBarActiveTintColor: c.primary,
+      tabBarInactiveTintColor: c.sub,
+      tabBarStyle: {
+        backgroundColor: c.card,
+        borderTopColor: c.border,
+        borderTopWidth: 1,
+        minHeight: (compact ? 66 : 62) + insets.bottom,
+        height: compact ? 66 : undefined,
+        paddingBottom: (compact ? 3 : 6) + insets.bottom,
+        paddingTop: compact ? 3 : 6,
+      },
+      tabBarLabel: ({ children, color, position }) => <TabLabel color={color} compact={compact} beside={position === 'beside-icon'}>{children}</TabLabel>,
+    }}>
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('⌂') }} />
+      <Tabs.Screen name="tasks" options={{ title: 'Tasks', tabBarIcon: icon('✓') }} />
+      <Tabs.Screen name="money" options={{ title: 'Money', tabBarIcon: icon('৳') }} />
+      <Tabs.Screen name="cycle" options={{ title: 'Cycle', tabBarIcon: icon('↻') }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙') }} />
+    </Tabs>
+  ), [c, compact, insets.bottom]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -135,27 +163,7 @@ function Shell() {
       <ReminderSync />
       <AutoBackup />
       <ToastHost>
-        <Tabs screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: c.primary,
-          tabBarInactiveTintColor: c.sub,
-          tabBarStyle: {
-            backgroundColor: c.card,
-            borderTopColor: c.border,
-            borderTopWidth: 1,
-            minHeight: (compact ? 66 : 62) + insets.bottom,
-            height: compact ? 66 : undefined,
-            paddingBottom: (compact ? 3 : 6) + insets.bottom,
-            paddingTop: compact ? 3 : 6,
-          },
-          tabBarLabel: ({ children, color, position }) => <TabLabel color={color} compact={compact} beside={position === 'beside-icon'}>{children}</TabLabel>,
-        }}>
-          <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('⌂') }} />
-          <Tabs.Screen name="tasks" options={{ title: 'Tasks', tabBarIcon: icon('✓') }} />
-          <Tabs.Screen name="money" options={{ title: 'Money', tabBarIcon: icon('৳') }} />
-          <Tabs.Screen name="cycle" options={{ title: 'Cycle', tabBarIcon: icon('↻') }} />
-          <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙') }} />
-        </Tabs>
+        {tabs}
       </ToastHost>
     </View>
   );

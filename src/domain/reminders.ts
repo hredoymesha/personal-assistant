@@ -1,5 +1,5 @@
 import { computeGroupedMonthSheet } from './cycle';
-import { addDays, addMonths, isValidDateStr, toDateStr, toLocalStamp, type DateStr } from './dates';
+import { addDays, addMonths, compareStr, isValidDateStr, toDateStr, toLocalStamp, type DateStr } from './dates';
 import { formatMoney } from './money';
 import { repeatOnOrAfter } from './recurrence';
 import { activeTasks } from './summaries';
@@ -55,7 +55,7 @@ function toReminder(item: DueItem, settings: ReminderSettings): Reminder {
 }
 
 function byTime(a: Reminder, b: Reminder): number {
-  return `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || a.key.localeCompare(b.key);
+  return compareStr(`${a.date} ${a.time}`, `${b.date} ${b.time}`) || compareStr(a.key, b.key);
 }
 
 /** Open tasks and unpaid Cycle bills due from `today` on. A late repeating task counts from its next date. */
@@ -113,7 +113,7 @@ export function remindersToSchedule(data: AppData, now: Date, early: EarlyTimes 
   const first = items.map(plan).filter(ahead).sort(byTime).slice(0, MAX_SCHEDULED);
   const repeats = items
     .filter((item) => item.task && item.task.recurrence !== 'none')
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .sort((a, b) => compareStr(a.dueDate, b.dueDate))
     .slice(0, MAX_SCHEDULED)
     .flatMap(({ task, dueDate }) => laterDates(task as Task, dueDate).map((day) => plan(taskDue(task as Task, day))))
     .filter(ahead)

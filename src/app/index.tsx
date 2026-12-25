@@ -95,7 +95,10 @@ export default function Home() {
     [data, today],
   );
   const recent = useMemo(() => recentExpenses(monthExpenses), [monthExpenses]);
-  const includesMess = useMemo(() => monthExpenses.some((e) => data.messExpenses.some((m) => m.id === e.id)), [monthExpenses, data.messExpenses]);
+  const includesMess = useMemo(() => {
+    const messIds = new Set(data.messExpenses.map((m) => m.id));
+    return monthExpenses.some((e) => messIds.has(e.id));
+  }, [monthExpenses, data.messExpenses]);
   const month = useMemo(() => Object.entries(monthTotals(monthExpenses, today)), [monthExpenses, today]);
   const isEmpty = useMemo(
     () => !data.tasks.length && !data.expenses.length && !data.goals.length && !data.debts.length,

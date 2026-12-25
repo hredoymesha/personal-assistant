@@ -1,4 +1,4 @@
-import { addDays, monthTitle } from './dates';
+import { addDays, compareStr, monthTitle } from './dates';
 import {
   normalizeDigits,
   percent,
@@ -19,7 +19,7 @@ export function isOverdueTask(task: Task, today: string): boolean {
   return !task.done && !task.sample && !task.deletedAt && task.dueDate !== null && task.dueDate < today;
 }
 
-const byDueTime = (a: Task, b: Task) => (a.dueDate! + (a.dueTime ?? '')).localeCompare(b.dueDate! + (b.dueTime ?? ''));
+const byDueTime = (a: Task, b: Task) => compareStr(a.dueDate! + (a.dueTime ?? ''), b.dueDate! + (b.dueTime ?? ''));
 
 export function tasksDueOn(tasks: Task[], today: string): Task[] {
   return activeTasks(tasks).filter((t) => !t.done && t.dueDate !== null && t.dueDate <= today).sort(byDueTime);
@@ -37,12 +37,12 @@ const addedAt = (id: string) => /_([0-9a-z]{8})[0-9a-z]+$/.exec(id)?.[1] ?? '';
 
 /** Latest date first; on the same day the one added last comes first, also after an Undo or a Trash restore. */
 export function newestFirst<T extends { date: string; id: string }>(items: T[]): T[] {
-  return [...items].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.id).localeCompare(addedAt(a.id)));
+  return [...items].reverse().sort((a, b) => compareStr(b.date, a.date) || compareStr(addedAt(b.id), addedAt(a.id)));
 }
 
 /** Wallet activity in the same order as Expenses, so something just added is never cut off by the limit. */
 export function latestActivity<T extends { date: string; recordId: string }>(items: T[], limit: number): T[] {
-  return [...items].reverse().sort((a, b) => b.date.localeCompare(a.date) || addedAt(b.recordId).localeCompare(addedAt(a.recordId))).slice(0, limit);
+  return [...items].reverse().sort((a, b) => compareStr(b.date, a.date) || compareStr(addedAt(b.recordId), addedAt(a.recordId))).slice(0, limit);
 }
 
 // A transfer shows in both of its wallets but is one record.
@@ -50,7 +50,7 @@ export const countRecords = (items: { recordId: string }[]): number => new Set(i
 
 /** Oldest first, so a goal restored from Trash goes back to its place. */
 export function goalsOldestFirst(goals: Goal[]): Goal[] {
-  return [...goals].sort((a, b) => addedAt(a.id).localeCompare(addedAt(b.id)));
+  return [...goals].sort((a, b) => compareStr(addedAt(a.id), addedAt(b.id)));
 }
 
 export function recentExpenses(expenses: Expense[], n = 5): Expense[] {

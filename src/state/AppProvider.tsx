@@ -166,6 +166,17 @@ export const useApp = () => {
   return c;
 };
 
+/**
+ * A hidden tab keeps what it last showed and catches up when it is opened; redrawing every opened tab
+ * at each save took seconds with much data. New settings (also after a restore or an erase) reach all tabs at once.
+ */
+export function RestWhileHidden({ hidden, children }: { hidden: boolean; children: React.ReactNode }) {
+  const app = useApp();
+  const [shown, setShown] = useState(app);
+  if (shown !== app && (!hidden || shown.data.settings !== app.data.settings)) setShown(app);
+  return <AppCtx.Provider value={shown}>{children}</AppCtx.Provider>;
+}
+
 const repo = new Repository(asyncStorageStore);
 const storageCoordinator = new StorageCoordinator();
 

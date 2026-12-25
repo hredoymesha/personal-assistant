@@ -3,6 +3,9 @@ export type DateStr = string;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** Order of stored dates and times; localeCompare took seconds on the phone with thousands of records. */
+export const compareStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 export function toDateStr(d: Date): DateStr {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

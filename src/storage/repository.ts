@@ -110,7 +110,22 @@ export function utf8Length(text: string): number {
   return bytes;
 }
 
+/** Whether the text takes more than `maxBytes` as UTF-8. Counts down from the most it could take and stops once it fits. */
+export function isLongerThan(text: string, maxBytes: number): boolean {
+  let most = text.length * 3;
+  for (let i = 0; most > maxBytes && i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x80) most -= 2;
+    else if (c < 0x800) most -= 1;
+    else if (c >= 0xd800 && c <= 0xdbff) { most -= 2; i++; }
+  }
+  return most > maxBytes;
+}
+
 export class Repository {
+  /** Text known to be readable and in today's format, with the ids of the receipts it points at. */
+  private known: { raw: string; receiptIds: Set<string> } | null = null;
+
   /** `maxBytes` is the largest document (receipt bytes aside) this store can hand back. */
   constructor(private store: KeyValueStore, private maxBytes = MAX_IMPORT_CHARS) {}
 
@@ -124,9 +139,11 @@ export class Repository {
     }
     if (raw === null) return { status: 'empty', data: emptyData(), raw: null };
     const p = parseObject(raw);
+    const receiptIds = p.ok && p.data.schemaVersion === SCHEMA_VERSION ? externalReceiptIds(p.data) : null;
     let missingReceipts = 0;
     if (p.ok) missingReceipts = await this.fillReceiptBytes(p.data);
     const r = p.ok ? migrateAndValidate(p.data) : p;
+    if (r.ok && receiptIds) this.known = { raw, receiptIds };
     if (r.ok) return missingReceipts ? { status: 'ok', data: r.data, raw, missingReceipts } : { status: 'ok', data: r.data, raw };
     try { await this.store.setItem(CORRUPT_KEY, raw); } catch { /* best effort */ }
     return { status: 'error', data: emptyData(), error: r.error, raw };
@@ -204,7 +221,10 @@ export class Repository {
     }
 
     let stored = new Set<string>();
-    if (currentRaw !== null) {
+    // Reading and checking the whole document again takes seconds on a phone.
+    if (this.known !== null && currentRaw === this.known.raw) {
+      stored = this.known.receiptIds;
+    } else if (currentRaw !== null) {
       const p = parseObject(currentRaw);
       if (p.ok) stored = externalReceiptIds(p.data);
       // Checking that the saved document is readable doesn't need the receipt bytes themselves.
@@ -238,8 +258,7 @@ export class Repository {
 
     const nextRaw = JSON.stringify(withoutReceiptBytes(data));
     // A change that doesn't grow the data is always let through, so removing things frees room.
-    const grows = currentRaw === null || utf8Length(nextRaw) > utf8Length(currentRaw);
-    if (grows && (nextRaw.length > MAX_IMPORT_CHARS || utf8Length(nextRaw) > this.maxBytes)) {
+    if ((nextRaw.length > MAX_IMPORT_CHARS || isLongerThan(nextRaw, this.maxBytes)) && (currentRaw === null || utf8Length(nextRaw) > utf8Length(currentRaw))) {
       throw new Error(TOO_LARGE_MESSAGE);
     }
     // New bytes first, then the document that points at them, then drop what nothing uses.
@@ -249,6 +268,7 @@ export class Repository {
       if (!stored.has(receipt.id)) await this.store.setItem(receiptKey(receipt.id), receipt.dataBase64);
     }
     await this.store.setItem(DATA_KEY, nextRaw);
+    this.known = data.schemaVersion === SCHEMA_VERSION ? { raw: nextRaw, receiptIds: keep } : null;
     for (const id of stored) {
       if (!keep.has(id)) await this.store.removeItem(receiptKey(id)).catch(() => {});
     }

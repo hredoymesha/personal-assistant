@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../ui/Text';
-import { addDays, dayOf, isValidDateStr, parseTimeInput, withDay } from '../domain/dates';
+import { addDays, compareStr, dayOf, isValidDateStr, parseTimeInput, withDay } from '../domain/dates';
 import { normalizeDigits } from '../domain/money';
 import { countOf } from '../domain/plural';
 import { firstPage, limitFor, pageOf, rowsOf, showMore, withKey } from '../domain/paging';
@@ -56,7 +56,7 @@ export default function Tasks() {
 
   const list = useMemo(() => activeTasks(data.tasks)
     .filter((t) => !needle || (t.title + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(needle))
-    .sort((a, b) => Number(a.done) - Number(b.done) || (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')), [data.tasks, needle]);
+    .sort((a, b) => Number(a.done) - Number(b.done) || compareStr(a.dueDate ?? '9999', b.dueDate ?? '9999')), [data.tasks, needle]);
   const page = pageOf(list, limitFor(paging, needle), 'task');
 
   function open(t?: Task) {
