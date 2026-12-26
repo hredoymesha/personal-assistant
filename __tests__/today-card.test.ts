@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { isOverdueTask, tasksDueOn, upcomingTasks } from '../src/domain/summaries';
 import type { Task } from '../src/domain/types';
 
@@ -30,5 +32,22 @@ describe('Tasks due on a day', () => {
     const due = tasksDueOn(tasks, today);
     expect(ids(due.filter((t) => !isOverdueTask(t, today)))).toEqual(['old sample', 'today']);
     expect(ids(due.filter((t) => isOverdueTask(t, today)))).toEqual(['late']);
+  });
+});
+
+describe('Home with many tasks', () => {
+  const home = readFileSync(join(process.cwd(), 'src/app/index.tsx'), 'utf8').replace(/\r\n/g, '\n');
+
+  it('shows five of each list and counts the rest', () => {
+    for (const list of ['dueToday', 'overdue', 'upcoming']) {
+      expect(home).toContain(`${list}.slice(0, TASKS_SHOWN).map(`);
+      expect(home).toContain(`<MoreTasks total={${list}.length} />`);
+      expect(home).not.toContain(`${list}.map(`);
+    }
+    expect(home).toContain('total > TASKS_SHOWN ?');
+  });
+
+  it('does not stretch one card to the height of the other', () => {
+    expect(home).toContain("wide ? { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }");
   });
 });
