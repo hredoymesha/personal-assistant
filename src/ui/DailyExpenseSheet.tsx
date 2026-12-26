@@ -263,7 +263,7 @@ export default function DailyExpenseSheet() {
       <Card>
         <SectionTitle>Custom columns</SectionTitle>
         <Text style={[typography.secondary, { color: c.sub, marginBottom: space.sm }]}>
-          Add custom columns such as payment method or transport type to this sheet.
+          Add your own columns to this sheet.
         </Text>
         <Field label="Column name" value={newFieldName} onChangeText={setNewFieldName} placeholder="e.g. Payment Method, Vehicle" />
         <Chips label="Column type" options={FIELD_TYPES} value={newFieldType} onChange={setNewFieldType} />
@@ -410,7 +410,7 @@ export default function DailyExpenseSheet() {
       </Card>
 
       {days.length === 0 ? (
-        <EmptyState title="No daily entries found" hint="Try adjusting your date range or search query, or add an entry above." />
+        <EmptyState title="No daily entries found" hint="Change the dates or search, or add an entry above." />
       ) : (
         <ListPart opened={page.visible.length} onPrevious={(limit) => setPaging({ key: pageKey, limit })} style={{ gap: space.md }}>
           {days.map((day) => (
@@ -426,7 +426,7 @@ export default function DailyExpenseSheet() {
                       <Text style={[typography.secondary, { color: c.sub }]}>{formatMoney(entry.amountMinor, entry.currency)}</Text>
                       {entry.note ? (
                         <Text style={[typography.caption, { color: c.sub, fontStyle: 'italic', marginTop: 2 }]}>
-                          Note: {entry.note}
+                          {entry.note}
                         </Text>
                       ) : null}
                       {fields.map((field) =>

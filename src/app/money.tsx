@@ -35,7 +35,7 @@ export default function Money() {
     <Screen title="Money">
       <Chips label="Section" options={TABS} value={tab} onChange={setTab} />
       {tab === 'Expenses' ? <Expenses /> : tab === 'Savings' ? <Savings /> : tab === 'Debts' ? <Debts /> : tab === 'Wallets' ? <Wallets /> : <Mess />}
-      <Text style={[typography.caption, { color: c.sub, marginTop: 16 }]}>Totals are exact. Different currencies are never added together.</Text>
+      <Text style={[typography.caption, { color: c.sub, marginTop: 16 }]}>Different currencies are never added together.</Text>
     </Screen>
   );
 }
@@ -153,7 +153,7 @@ function ExpenseExportCard() {
       <SectionTitle>Export expenses</SectionTitle>
       <Chips label="Which expenses" options={['this', 'last', 'all'] as const} labels={{ this: thisMonth, last: lastMonth, all: 'All' }} value={period} onChange={setPeriod} />
       <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-        Expenses by date, with totals by category. Excel and PDF include receipt photos.
+        Excel and PDF include receipt photos.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button size="compact" label="Export CSV" style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('csv')} disabled={busy} />
@@ -266,7 +266,7 @@ function Expenses() {
         <Text style={[typography.secondary, { color: c.sub }]}>This month - {monthItems.length} {monthItems.length === 1 ? 'expense' : 'expenses'}</Text>
         {month.length ? month.map(([k, v]) => <Text key={k} style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(v, k)}</Text>) : <Text style={[typography.body, { color: c.text, fontSize: 24, lineHeight: 32, fontWeight: '800' }]}>{formatMoney(0, cur)}</Text>}
         {breakdown.map((b) => <Text key={b.category} style={[typography.body, { color: c.sub }]}>{b.category}: {formatMoney(b.total, cur)}</Text>)}
-        {includesMess ? <Text style={[typography.caption, { color: c.sub, marginTop: 6 }]}>Includes mess expenses paid from your wallets; details are in the Mess section.</Text> : null}
+        {includesMess ? <Text style={[typography.caption, { color: c.sub, marginTop: 6 }]}>Includes mess expenses paid from your wallets.</Text> : null}
       </Card>
       {open ? (
         <Card>

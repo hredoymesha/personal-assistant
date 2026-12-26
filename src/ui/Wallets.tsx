@@ -249,14 +249,14 @@ export default function Wallets() {
   return (
     <>
       <SectionTitle>Wallets</SectionTitle>
-      <Text style={[typography.secondary, { color: c.sub, marginBottom: space.md }]}>Cash, bank, card and mobile wallets. Transfers use one currency; balances can go below zero.</Text>
+      <Text style={[typography.secondary, { color: c.sub, marginBottom: space.md }]}>Transfers use one currency; balances can go below zero.</Text>
       <Card style={{ gap: 12, padding: compact ? 16 : 20 }}>
         <View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12 }}>
             <Text style={[typography.cardTitle, { color: c.text }]}>Your wallet overview</Text>
             <Text style={[typography.caption, { color: c.primary, fontWeight: '700' }]}>{countOf(countRecords(movements), 'movement')}</Text>
           </View>
-          <Text style={[typography.caption, { color: c.sub, marginTop: 3 }]}>Balances are calculated from opening amounts and saved movements.</Text>
+          <Text style={[typography.caption, { color: c.sub, marginTop: 3 }]}>Opening amounts plus saved movements.</Text>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <StatTile label="Wallets" value={`${app.data.wallets.length}`} detail="Tracked accounts" tone="primary" />

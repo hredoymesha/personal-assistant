@@ -136,7 +136,7 @@ function MonthExportCard({ monthKey }: { monthKey: string }) {
     <Card>
       <SectionTitle>{`Export ${monthKey}`}</SectionTitle>
       <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-        Bills, payments and income for this month. Excel and PDF include receipt photos.
+        Excel and PDF include receipt photos.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button size="compact" label="Export CSV" style={{ flexGrow: 1, minWidth: 120 }} onPress={() => void run('csv')} disabled={busy} />
@@ -454,7 +454,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         Change this bill for {monthKey}
       </Text>
       <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
-        This changes only the selected month. Other months keep the recurring bill settings.
+        Changes only this month. Other months stay as they are.
       </Text>
       <Field label={`Amount - ${overrideBill.currency}`} value={overrideAmount} onChangeText={setOverrideAmount} keyboardType="numeric" placeholder="0.00" />
       <Chips
@@ -826,7 +826,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         bills.length ? (
           <EmptyState title={`No bills in ${monthKey}`} hint="A bill shows from the month you add it." />
         ) : (
-          <EmptyState title="No bills found" hint="Add recurring bills to track your monthly commitments and carry-ins." />
+          <EmptyState title="No bills found" hint="Add recurring bills to track them here." />
         )
       ) : (
         <View style={{ gap: 12 }}>
@@ -940,7 +940,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
                             {bill.isPaused && bill.pausedFrom && status !== 'completed' ? (
                               <Text style={[typography.caption, { color: c.sub }]}>
-                                Paused from {bill.pausedFrom}. New months cost nothing until you resume.
+                                Paused from {bill.pausedFrom}. No cost until you resume.
                               </Text>
                             ) : null}
 
@@ -1341,7 +1341,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
         <Text style={[typography.caption, { color: c.sub, marginTop: 4 }]}>
           {summary.safeToSpendMinor >= 0
             ? "Income minus all of this month's bills, paid or not, including ones you owe someone for."
-            : 'Recorded income is lower than the total due this month.'}
+            : "Income is lower than this month's total due."}
         </Text>
       </Card>
 
@@ -1412,7 +1412,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
             : 'Lock a finished month so nothing changes by mistake.'}
         </Text>
         <Text style={[typography.caption, { color: c.sub, marginBottom: 8 }]}>
-          Only someone using this device can lock or reopen a month.
+          Anyone using this device can lock or reopen it.
         </Text>
         <Field
           label={summary.isClosed ? 'Reason for reopening - optional' : 'Lock note - optional'}

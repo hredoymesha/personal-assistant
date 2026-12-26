@@ -177,7 +177,7 @@ export default function Mess() {
   return (
     <>
       <SectionTitle>Mess accounting</SectionTitle>
-      <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Shared costs for a group. Nothing is paid or settled by itself. Each share is fixed when an expense is saved.</Text>
+      <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Nothing is paid or settled by itself. Each share is fixed when an expense is saved.</Text>
       {app.data.messGroups.length ? (
         <Chips label="Mess group" options={app.data.messGroups.map((item) => item.id)} labels={Object.fromEntries(app.data.messGroups.map((item) => [item.id, `${item.name} - ${item.currency}`]))} value={group.id} onChange={(id) => { setSelectedGroupId(id); setPayerMemberId(''); setMemberId(''); setExpenseWalletId(''); }} />
       ) : <EmptyState title="No mess groups" hint="Create a group to track meals and shared costs." />}
@@ -237,7 +237,7 @@ export default function Mess() {
             <DateField label="Through - YYYY-MM-DD" value={endDate} onChange={setEndDate} today={app.today} />
             {!report ? <Text accessibilityRole="alert" style={{ color: c.danger }}>Enter a valid range where the start date is not after the end date.</Text> : (
               <>
-                <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Ranges can overlap; saved expenses keep their shares.</Text>
+                <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Ranges can overlap.</Text>
                 {report.map((balance) => {
                   const member = members.find((item) => item.id === balance.memberId)!;
                   return (
@@ -285,7 +285,7 @@ export default function Mess() {
                 groupWallets.length ? <Chips label="Paid from - required for your payment" options={groupWallets.map((wallet) => wallet.id)} labels={Object.fromEntries(groupWallets.map((wallet) => [wallet.id, wallet.name]))} value={expenseWallet.id} onChange={setExpenseWalletId} /> : <Text style={{ color: c.danger, marginBottom: 8 }}>Create a {group.currency} wallet before recording an expense paid by you.</Text>
               ) : null}
               <Chips label="Split method - shares freeze when saved" options={['meals', 'equal', 'custom'] as const} labels={{ meals: 'By meals', equal: 'Equal', custom: 'Custom amounts' }} value={allocationMode} onChange={setAllocationMode} />
-              {allocationMode === 'meals' ? <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Uses meal counts from {startDate} through {endDate} and stores the resulting shares.</Text> : null}
+              {allocationMode === 'meals' ? <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Uses meal counts from {startDate} to {endDate}.</Text> : null}
               {allocationMode === 'custom' ? members.map((member) => (
                 <Field key={member.id} label={`${member.name}'s exact share - ${group.currency}, enter 0 if none`} value={customShares[member.id] ?? ''} onChangeText={(value) => setCustomShares({ ...customShares, [member.id]: value })} keyboardType="decimal-pad" />
               )) : null}
@@ -302,8 +302,9 @@ export default function Mess() {
                 <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
                   <View style={{ flex: compact ? undefined : 1 }}>
                     <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(expense.amountMinor, group.currency)} · {expense.category}</Text>
-                    <Text style={[typography.secondary, { color: c.sub }]}>{expense.date} · paid by {members.find((member) => member.id === expense.payerMemberId)?.name ?? 'Member'}{expense.note ? ` · ${expense.note}` : ''}</Text>
-                    <Text style={[typography.caption, { color: c.sub }]}>Split: {expense.allocationMode}{expense.mealRangeStart ? ` - ${expense.mealRangeStart} to ${expense.mealRangeEnd}` : ''}; shares are fixed.</Text>
+                    <Text style={[typography.secondary, { color: c.sub }]}>{expense.date} · paid by {members.find((member) => member.id === expense.payerMemberId)?.name ?? 'Member'}</Text>
+                    {expense.note ? <Text style={[typography.secondary, { color: c.sub }]}>{expense.note}</Text> : null}
+                    <Text style={[typography.caption, { color: c.sub }]}>Split: {expense.allocationMode}{expense.mealRangeStart ? ` - ${expense.mealRangeStart} to ${expense.mealRangeEnd}` : ''}</Text>
                     {expense.allocations.map((allocation) => (
                       <Text key={allocation.memberId} style={[typography.caption, { color: c.sub }]}>{members.find((member) => member.id === allocation.memberId)?.name ?? 'Member'}: {formatMoney(allocation.amountMinor, group.currency)}</Text>
                     ))}
