@@ -248,6 +248,14 @@ export function ReminderSettingsCard() {
   const parsedTime = parseTimeInput(time);
   const timeError = time === current.time || parsedTime ? null : 'Use a time like 9:00 am or 18:30.';
 
+  // A restore changes the saved time under the field. The field follows, or the autosave below
+  // would take its old time for a typed one. The user's own "9:00 am" stays as written.
+  const [savedTime, setSavedTime] = useState(current.time);
+  if (savedTime !== current.time) {
+    setSavedTime(current.time);
+    if (parsedTime !== current.time) setTime(current.time);
+  }
+
   // Closing the Android keyboard with Back does not blur the field, so a valid time is also saved
   // shortly after typing stops, and when the screen closes before that.
   const saveRef = useRef(save);
