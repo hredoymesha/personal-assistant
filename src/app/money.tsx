@@ -191,7 +191,7 @@ function ExpenseCards({ items, editingId, setEditingId, onSaved }: { items: Expe
                   <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{e.note ? ` · ${e.note}` : ''}</Text>
                 </View>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Button kind="secondary" label="Edit" accessibilityLabel={`Edit expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={() => setEditingId(e.id)} style={compact ? { flex: 1 } : undefined} />
+                  <Button kind="secondary" label="Edit" accessibilityLabel={`Edit expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={() => setEditingId(e.id)} style={compact ? { flexGrow: 1 } : undefined} />
                   <ConfirmButton label="Delete" accessibilityLabel={`Delete expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onConfirm={() => deleteExpense(e.id)} />
                 </View>
               </View>
@@ -413,7 +413,7 @@ function Savings() {
               <Text style={[typography.body, { color: c.sub, marginVertical: 6 }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
               <Field label={`Add savings - ${g.currency}`} value={add[g.id] ?? ''} onChangeText={(v) => setAdd({ ...add, [g.id]: v })} keyboardType="decimal-pad" error={cardErr[g.id]} />
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button label="Add" accessibilityLabel={`Add savings to ${g.name}`} style={{ flex: 1 }} onPress={() => { void contribute(g.id, g.currency, g.savedMinor); }} />
+                <Button label="Add" accessibilityLabel={`Add savings to ${g.name}`} style={{ flexGrow: 1 }} onPress={() => { void contribute(g.id, g.currency, g.savedMinor); }} />
                 <ConfirmButton label="Delete goal" accessibilityLabel={`Delete goal ${g.name}`} confirmLabel="Tap again to delete" onConfirm={() => deleteGoal(g.id)} />
               </View>
             </Card>

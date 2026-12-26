@@ -320,7 +320,7 @@ export function Button({
         },
         style,
       ]}>
-      <Text style={[typography.button, size === 'compact' && s.compactActionText, { color: fg }]}>{label}</Text>
+      <Text style={[typography.button, s.btnText, size === 'compact' && s.compactActionText, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -405,6 +405,7 @@ export function Chips<T extends string>({
               <Text
                 style={[
                   typography.body,
+                  s.btnText,
                   { color: sel ? c.onPrimary : c.text, fontWeight: sel ? '600' : '500', fontSize: 13 },
                 ]}>
                 {labels?.[o] ?? o}
@@ -510,12 +511,15 @@ const s = StyleSheet.create({
   btn: {
     minHeight: 40,
     minWidth: 40,
+    maxWidth: '100%',
     paddingHorizontal: space.xl,
+    paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  btnText: { alignSelf: 'stretch', textAlign: 'center' },
   compactBtn: { paddingHorizontal: 16 },
   compactActionBtn: { minHeight: 40, paddingHorizontal: 12 },
   compactActionText: { fontSize: 14, lineHeight: 20 },
@@ -595,7 +599,8 @@ export function ConfirmButton({
         } else setArmed(true);
       }}
       size={size}
-      style={{ minWidth: 96, ...style }}
+      // The longer second name gives way, not the button beside it.
+      style={{ minWidth: 96, flexShrink: 1, ...style }}
     />
   );
 }
