@@ -118,6 +118,11 @@ export function formatMoney(minor: Minor, currency = DEFAULT_CURRENCY): string {
   return `${sign}${symbol}${grouped}${decimals ? '.' + frac : ''}`;
 }
 
+/** "Paid ৳500.00" with no-break spaces, so a line never ends between the word and its amount. */
+export function labelAmount(label: string, amount: string): string {
+  return `${label} ${amount}`.replace(/ /g, '\u00a0');
+}
+
 /** Plain decimal string for CSV/export, e.g. 125050 -> "1250.50". */
 export function toDecimalString(minor: Minor, currency = DEFAULT_CURRENCY): string {
   const decimals = decimalsFor(currency);

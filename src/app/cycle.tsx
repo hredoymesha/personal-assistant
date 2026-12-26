@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from '../ui/Text';
 import { isValidDateStr, localStampOf } from '../domain/dates';
-import { formatMoney, normalizeDigits, parseMoney } from '../domain/money';
+import { formatMoney, labelAmount, normalizeDigits, parseMoney } from '../domain/money';
 import { useApp } from '../state/AppProvider';
 import {
   CycleBill,
@@ -852,15 +852,15 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH, opacity: pressed ? 0.7 : 1 })}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 6, flexWrap: 'wrap' }}>
-                      <Text style={[typography.cardTitle, { color: c.text }]}>{group.groupName}</Text>
+                      <Text style={[typography.cardTitle, { color: c.text, flexShrink: 1, minWidth: 0 }]}>{group.groupName}</Text>
                       <Text style={[typography.caption, { color: c.sub, lineHeight: 19 }]}>{countOf(group.billStates.length, 'bill')}</Text>
                     </View>
                     <Text style={[typography.caption, { color: c.sub }]}>
-                      Due {displayMoney(group.totalDueMinor, groupCurrency)} · Paid {displayMoney(group.totalPaidMinor, groupCurrency)} · Remaining {displayMoney(group.totalRemainingMinor, groupCurrency)}
+                      {labelAmount('Due', displayMoney(group.totalDueMinor, groupCurrency))} · {labelAmount('Paid', displayMoney(group.totalPaidMinor, groupCurrency))} · {labelAmount('Left', displayMoney(group.totalRemainingMinor, groupCurrency))}
                     </Text>
                     {group.totalPaidExternalMinor > 0 ? (
                       <Text style={[typography.caption, { color: c.sub }]}>
-                        You {displayMoney(group.totalPaidSelfMinor, groupCurrency)} · Others {displayMoney(group.totalPaidExternalMinor, groupCurrency)}
+                        {labelAmount('You', displayMoney(group.totalPaidSelfMinor, groupCurrency))} · {labelAmount('Others', displayMoney(group.totalPaidExternalMinor, groupCurrency))}
                       </Text>
                     ) : null}
                   </View>
@@ -913,7 +913,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
                             {totalPaidMinor > 0 && remainingMinor > 0 ? (
                               <Text style={[typography.caption, { color: c.sub }]}>
-                                Paid {formatMoney(totalPaidMinor, bill.currency)} · Remaining {formatMoney(remainingMinor, bill.currency)}
+                                {labelAmount('Paid', formatMoney(totalPaidMinor, bill.currency))} · {labelAmount('Left', formatMoney(remainingMinor, bill.currency))}
                               </Text>
                             ) : null}
 
@@ -1006,7 +1006,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                             {showMore ? (
                               <View style={{ backgroundColor: c.bg, borderColor: c.border, borderWidth: 1, borderRadius: 10, padding: 12, gap: 8 }}>
                                 <Text style={[typography.caption, { color: c.sub }]}>
-                                  Expected {formatMoney(st.expectedAmountMinor, bill.currency)} · Paid {formatMoney(totalPaidMinor, bill.currency)} · Remaining {formatMoney(remainingMinor, bill.currency)}
+                                  {labelAmount('Expected', formatMoney(st.expectedAmountMinor, bill.currency))} · {labelAmount('Paid', formatMoney(totalPaidMinor, bill.currency))} · {labelAmount('Left', formatMoney(remainingMinor, bill.currency))}
                                 </Text>
                                 <Text style={[typography.caption, { color: c.sub }]}>Repeats on day {bill.dueDay}</Text>
                                 {canEdit ? (
