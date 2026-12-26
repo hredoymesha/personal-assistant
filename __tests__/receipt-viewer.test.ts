@@ -52,4 +52,12 @@ describe('Opening a receipt', () => {
     expect(viewer).toContain('onRequestClose={onClose}');
     expect(viewer).toContain('<StatusBar style="light" />');
   });
+
+  it('shows the whole file name, and no explanation under every record', () => {
+    const source = readFileSync(join(process.cwd(), 'src/ui/ReceiptAttachments.tsx'), 'utf8');
+    const nameLine = source.split('\n').find((line) => line.includes('Receipt: {receipt.fileName}'));
+    expect(nameLine).toContain('KB</Text>');
+    expect(nameLine).not.toContain('numberOfLines');
+    expect(source).not.toContain('Big photos are made smaller');
+  });
 });

@@ -97,7 +97,7 @@ export function ReceiptAttachments({ recordType, recordId, part }: ReceiptRecord
   const [viewing, setViewing] = useState<ReceiptAttachment | null>(null);
   const { width, fontScale } = useWindowDimensions();
   // On small screens or with large text the file name was cut to a few letters, so it gets its own line.
-  const stacked = width / fontScale < 380;
+  const stacked = width / fontScale < 480;
   const receipts = data.receiptAttachments.filter((receipt) => receipt.recordType === recordType && receipt.recordId === recordId);
 
   function open(receipt: ReceiptAttachment) {
@@ -112,7 +112,7 @@ export function ReceiptAttachments({ recordType, recordId, part }: ReceiptRecord
     <View style={{ marginTop: 10, gap: 6 }}>
       {part === 'attach' ? null : receipts.map((receipt) => (
         <View key={receipt.id} style={stacked ? { gap: 6 } : { flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Text numberOfLines={1} style={[typography.secondary, { color: c.sub }, !stacked && { flex: 1 }]}>Receipt: {receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)} KB</Text>
+          <Text style={[typography.secondary, { color: c.sub }, !stacked && { flex: 1, minWidth: 0 }]}>Receipt: {receipt.fileName} - {Math.ceil(receipt.sizeBytes / 1024)}&nbsp;KB</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
             <Button kind="secondary" label={isPhotoReceipt(receipt) ? 'View' : 'Share'} accessibilityLabel={`${isPhotoReceipt(receipt) ? 'View' : 'Share'} receipt ${receipt.fileName}`} size="compact" onPress={() => open(receipt)} />
             <ConfirmButton label="Remove" accessibilityLabel={`Remove receipt ${receipt.fileName}`} confirmLabel="Tap again to remove" size="compact" onConfirm={() => void deleteReceipt(receipt.id)} />
@@ -122,7 +122,6 @@ export function ReceiptAttachments({ recordType, recordId, part }: ReceiptRecord
       {part === 'files' ? null : <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <AttachButtons recordType={recordType} recordId={recordId} />
       </View>}
-      {part === 'files' ? null : <Text style={[typography.caption, { color: c.sub }]}>Photo or PDF, kept on this device. Big photos are made smaller.</Text>}
       {viewing ? <ReceiptViewer receipt={viewing} onClose={() => setViewing(null)} /> : null}
     </View>
   );
