@@ -359,7 +359,7 @@ export default function Settings() {
                   disabled={replacePhrase.trim() !== 'REPLACE'}
                   style={{ flex: 1 }}
                   onPress={async () => {
-                    const res = await executeRestoreWithRollback(pendingJson, data, (d) => app.replaceAll(d));
+                    const res = await executeRestoreWithRollback(pendingJson, data, app.replaceAll);
                     if (!res.ok) {
                       return setRestoreMsg({ tone: 'danger', text: `Not restored: ${res.error}. Nothing was changed.` });
                     }
@@ -411,7 +411,7 @@ export default function Settings() {
                 label={isRedo ? 'Redo - return to my latest data' : 'Undo restore - revert to previous data'}
                 style={{ flex: 1 }}
                 onPress={async () => {
-                  const res = await executeUndoWithCapture(undoSnapshot.id, data, (d) => app.replaceAll(d));
+                  const res = await executeUndoWithCapture(undoSnapshot.id, data, app.replaceAll);
                   if (!res.ok) {
                     return setRestoreMsg({ tone: 'danger', text: res.error });
                   }
@@ -466,7 +466,7 @@ export default function Settings() {
                     }),
                   ],
                 };
-                const res = await executeRestoreWithRollback(target, data, (d) => app.replaceAll(d));
+                const res = await executeRestoreWithRollback(target, data, app.replaceAll);
                 if (!res.ok) {
                   return setRestoreMsg({ tone: 'danger', text: `Not imported: ${res.error}. Nothing was changed.` });
                 }

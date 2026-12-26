@@ -23,6 +23,8 @@ export const isPersonalData = (key: string) => key.startsWith(DATA_KEY) && key !
 export const MAX_IMPORT_CHARS = 30_000_000;
 /** All receipts together; keeps a backup with photos small enough to encrypt and restore on a phone. */
 export const MAX_RECEIPT_TOTAL_BYTES = 20 * 1024 * 1024;
+/** Receipts read together when the app opens; one by one, a thousand take six seconds longer on a phone. */
+const READS_AT_ONCE = 250;
 /** Maximum object/array nesting depth allowed in import payloads. */
 export const MAX_JSON_DEPTH = 16;
 
@@ -155,12 +157,20 @@ export class Repository {
     if (ids.size === 0) return 0;
     const kept: Record<string, unknown>[] = [];
     let missing = 0;
-    for (const receipt of storedReceipts(doc)) {
-      if (!ids.has(receipt.id as string)) { kept.push(receipt); continue; }
-      let bytes: string | null = null;
-      try { bytes = await this.store.getItem(receiptKey(receipt.id as string)); } catch { /* counted below */ }
-      if (bytes) kept.push({ ...receipt, dataBase64: bytes });
-      else missing++;
+    const receipts = storedReceipts(doc);
+    for (let i = 0; i < receipts.length; i += READS_AT_ONCE) {
+      const some = receipts.slice(i, i + READS_AT_ONCE);
+      const read = await Promise.all(some.map(async (r) => {
+        if (!ids.has(r.id as string)) return null;
+        const key = receiptKey(r.id as string);
+        // Twice, because the next save deletes the bytes of a receipt that is left out here.
+        return this.store.getItem(key).catch(() => this.store.getItem(key)).catch(() => null);
+      }));
+      some.forEach((receipt, k) => {
+        if (!ids.has(receipt.id as string)) kept.push(receipt);
+        else if (read[k]) kept.push({ ...receipt, dataBase64: read[k] });
+        else missing++;
+      });
     }
     doc.receiptAttachments = kept;
     return missing;

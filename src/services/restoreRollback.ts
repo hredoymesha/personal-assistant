@@ -492,7 +492,7 @@ export async function cleanOrphanedRestoreStaging(
 export async function executeRestoreWithRollback(
   incomingData: AppData,
   currentData: AppData,
-  applyFn: (data: AppData) => Promise<string | null> | string | null,
+  applyFn: (data: AppData, putBack?: boolean) => Promise<string | null> | string | null,
   store: KeyValueStore = asyncStorageStore,
   vault: Vault = secureVault,
 ): Promise<{ ok: true } | { ok: false; error: string; rolledBack: boolean }> {
@@ -535,7 +535,7 @@ export async function executeRestoreWithRollback(
     if (err) {
       let rollbackSucceeded = true;
       try {
-        const rbErr = await applyFn(currentData);
+        const rbErr = await applyFn(currentData, true);
         if (rbErr) rollbackSucceeded = false;
       } catch {
         rollbackSucceeded = false;
@@ -553,7 +553,7 @@ export async function executeRestoreWithRollback(
   } catch (err) {
     let rollbackSucceeded = true;
     try {
-      const rbErr = await applyFn(currentData);
+      const rbErr = await applyFn(currentData, true);
       if (rbErr) rollbackSucceeded = false;
     } catch {
       rollbackSucceeded = false;
@@ -572,7 +572,7 @@ export async function executeRestoreWithRollback(
 export async function executeUndoWithCapture(
   targetSnapshotId: string | undefined,
   currentData: AppData,
-  applyFn: (data: AppData) => Promise<string | null> | string | null,
+  applyFn: (data: AppData, putBack?: boolean) => Promise<string | null> | string | null,
   store: KeyValueStore = asyncStorageStore,
   vault: Vault = secureVault,
   random: RandomSource = systemRandom,
@@ -599,13 +599,13 @@ export async function executeUndoWithCapture(
   try {
     const err = await applyFn(target.data);
     if (err) {
-      await applyFn(currentData);
+      await applyFn(currentData, true);
       return { ok: false, error: `Undo apply failed: ${err}. Reverted to prior data.` };
     }
     return { ok: true, restoredSnapshot: target };
   } catch (err) {
     try {
-      await applyFn(currentData);
+      await applyFn(currentData, true);
     } catch {
       // best-effort
     }

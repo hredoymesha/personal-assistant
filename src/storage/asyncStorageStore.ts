@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { blobStore } from './blobStore';
-import { createFileBackedStore } from './fileBackedStore';
+import { BLOB_THRESHOLD_CHARS, createFileBackedStore } from './fileBackedStore';
+import { RECEIPT_KEY_PREFIX } from './repository';
 
 /**
- * App-sandboxed AsyncStorage, with large values in files in the app's own folder.
+ * App-sandboxed AsyncStorage, with large values and every receipt in files in the app's own folder:
+ * a hundred small receipts would fill AsyncStorage.
  * Not encrypted by this app.
  */
 export const asyncStorageStore = createFileBackedStore({
@@ -11,4 +13,4 @@ export const asyncStorageStore = createFileBackedStore({
   setItem: (k, v) => AsyncStorage.setItem(k, v),
   removeItem: (k) => AsyncStorage.removeItem(k),
   getAllKeys: () => AsyncStorage.getAllKeys(),
-}, blobStore);
+}, blobStore, BLOB_THRESHOLD_CHARS, (key) => key.startsWith(RECEIPT_KEY_PREFIX));

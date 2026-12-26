@@ -144,7 +144,8 @@ interface Ctx {
   addCustomCurrency: (input: string) => Promise<{ ok: true; code: string } | { ok: false; error: string }>;
   removeCustomCurrency: (code: string) => Promise<string | null>;
   /** Re-validates the whole dataset; returns an error message (and changes nothing) if it is invalid. */
-  replaceAll: (d: AppData) => Promise<string | null>;
+  /** `putBack`: the old data after a restore that failed, so without "Data imported". */
+  replaceAll: (d: AppData, putBack?: boolean) => Promise<string | null>;
   loadSample: () => void;
   removeSample: () => void;
   deleteEverything: () => Promise<void>;
@@ -229,7 +230,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let alive = true;
     cleanOrphanedTempFiles();
     void cleanOrphanedRestoreStaging();
-    void asyncStorageStore.cleanupOrphanBlobs().catch(() => 0);
     void repo.load().then(async (r) => {
       if (!alive) return;
       applyLoaded(r);
@@ -240,6 +240,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } catch (error: unknown) {
           if (alive) setSaveError(error instanceof Error ? error.message : 'Legacy rollback-copy cleanup failed.');
         }
+        // Last, so it doesn't slow the start, and only with data that opened: a leftover may be needed otherwise.
+        await asyncStorageStore.cleanupOrphanBlobs().catch(() => 0);
       }
     });
     return () => { alive = false; };
@@ -264,7 +266,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return write;
   }, []);
 
-  const mutate = useCallback(async (fn: (d: AppData) => AppData, toastMsg?: string, rollbackOnFailure = false): Promise<string | null> => {
+  const mutate = useCallback(async (fn: (d: AppData) => AppData, toastMsg?: string, rollbackOnFailure = false, toastAfterSave = false): Promise<string | null> => {
     const before = dataRef.current;
     // Receipts go with the record they belong to once it is gone for good (not kept in Trash).
     const g = guardedUpdate(before, (d) => withoutOrphanReceipts(fn(d)));
@@ -275,19 +277,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const after = g.data;
     const saving = commit(after);
-    if (!toastMsg) setToast(null); // an older Undo must not outlive a newer edit
-    else {
+    const offerUndo = (message: string) => {
       const entry = createUndo(before, after);
       setToast({
-        message: toastMsg,
+        message,
         undo: () => {
           const restored = applyUndo(entry, dataRef.current);
           if (restored) { void commit(restored); setToast(null); }
           else setToast({ message: 'Cannot undo: your data changed since.' });
         },
       });
-    }
+    };
+    if (toastMsg && !toastAfterSave) offerUndo(toastMsg);
+    else setToast(null); // an older Undo must not outlive a newer edit
     const error = await saving;
+    if (!error && toastMsg && toastAfterSave && dataRef.current === after) offerUndo(toastMsg);
     if (error && rollbackOnFailure && dataRef.current === after) {
       dataRef.current = before;
       setDataState(before);
@@ -1065,10 +1069,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (currenciesInUse(dataRef.current).has(code)) return `${code} is still used by saved records or items in Trash.`;
         return mutate((d) => ({ ...d, settings: { ...d.settings, customCurrencies: (d.settings.customCurrencies ?? []).filter((x) => x !== code) } }), undefined, true);
       },
-      replaceAll: async (n) => {
+      replaceAll: async (n, putBack = false) => {
         const v = validateAppData(n);
         if (!v.ok) return v.error;
-        return mutate(() => v.value, 'Data imported', true);
+        return mutate(() => v.value, putBack ? undefined : 'Data imported', true, true);
       },
       loadSample: () => mutate((d) => withSampleData(d, sampleData(today, d.settings.currency)), 'Sample data added'),
       removeSample: () => mutate((d) => withoutSampleData(d), 'Sample data removed'),

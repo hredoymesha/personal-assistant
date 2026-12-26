@@ -46,9 +46,9 @@ export class MissingValueError extends Error {
 
 /**
  * Each write goes to a new blob and only then is the pointer switched, so a crash leaves either
- * the old value or the new one, never half of one.
+ * the old value or the new one, never half of one. Keys in `alwaysBlob` go to a blob at any size.
  */
-export function createFileBackedStore(kv: KeyValueStore, blobs: BlobStore, threshold = BLOB_THRESHOLD_CHARS): KeyValueStore & { cleanupOrphanBlobs(now?: number): Promise<number> } {
+export function createFileBackedStore(kv: KeyValueStore, blobs: BlobStore, threshold = BLOB_THRESHOLD_CHARS, alwaysBlob: (key: string) => boolean = () => false): KeyValueStore & { cleanupOrphanBlobs(now?: number): Promise<number> } {
   return {
     async getItem(key) {
       const value = await kv.getItem(key);
@@ -60,7 +60,7 @@ export function createFileBackedStore(kv: KeyValueStore, blobs: BlobStore, thres
     },
     async setItem(key, value) {
       const old = pointedName(await kv.getItem(key));
-      if (value.length >= threshold) {
+      if (value.length >= threshold || alwaysBlob(key)) {
         const name = blobName(key);
         await blobs.write(name, value);
         await kv.setItem(key, POINTER + name);
