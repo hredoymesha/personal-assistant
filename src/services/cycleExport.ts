@@ -1,5 +1,5 @@
 import { computeGroupedMonthSheet, type BillStatus, type CycleBill } from '../domain/cycle';
-import { toDateStr, type DateStr } from '../domain/dates';
+import { compareStr, toDateStr, type DateStr } from '../domain/dates';
 import { csvCell as csvText, type ReceiptRow } from '../domain/expenseSheet';
 import { sumMinor, toDecimalString, totalsByCurrency } from '../domain/money';
 import type { AppData } from '../domain/types';
@@ -47,15 +47,16 @@ export interface CycleMonthReport { tables: ReportTable[]; receipts: ReceiptRow[
 /** Bills, payments and income for one month, as shown on the Cycle tab. */
 export function cycleMonthReport(data: AppData, monthKey: string, today: DateStr): CycleMonthReport {
   const sheet = computeGroupedMonthSheet(monthKey, USER_ID, data.cycleBills ?? [], data.cycleGroups ?? [], data.cyclePayments ?? [], data.cycleMonths ?? [], today, data.cycleBillOverrides ?? []);
+  const { compare } = new Intl.Collator();
   const states = sheet.groups.flatMap((group) => group.billStates.map((state) => ({ group: group.groupName, state })))
-    .sort((a, b) => a.state.computedDueDate.localeCompare(b.state.computedDueDate) || a.state.bill.name.localeCompare(b.state.bill.name));
+    .sort((a, b) => compareStr(a.state.computedDueDate, b.state.computedDueDate) || compare(a.state.bill.name, b.state.bill.name));
   const billNames = new Map((data.cycleBills ?? []).map((bill) => [bill.id, bill.name]));
   const payments = (data.cyclePayments ?? [])
     .filter((payment) => payment.userId === USER_ID && payment.monthKey === monthKey)
-    .sort((a, b) => a.paidAt.localeCompare(b.paidAt));
+    .sort((a, b) => compareStr(a.paidAt, b.paidAt));
   const incomes = (data.cycleIncomes ?? [])
     .filter((income) => income.userId === USER_ID && income.monthKey === monthKey)
-    .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.createdAt.localeCompare(b.createdAt));
+    .sort((a, b) => compareStr(a.receivedAt, b.receivedAt) || compareStr(a.createdAt, b.createdAt));
 
   const bills: ReportTable = {
     title: `Bills ${monthKey}`,
@@ -114,7 +115,7 @@ export function cycleMonthReport(data: AppData, monthKey: string, today: DateStr
       const owner = receiptDates.get(`${receipt.recordType}:${receipt.recordId}`);
       return owner ? [{ ...owner, receipt }] : [];
     })
-    .sort((a, b) => a.date.localeCompare(b.date) || a.receipt.createdAt.localeCompare(b.receipt.createdAt));
+    .sort((a, b) => compareStr(a.date, b.date) || compareStr(a.receipt.createdAt, b.receipt.createdAt));
 
   return { tables: [bills, paymentTable, incomeTable], receipts };
 }

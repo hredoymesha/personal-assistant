@@ -186,10 +186,12 @@ function totalRows<T>(entries: DailyExpenseEntry[], make: (currency: string, amo
 export function dailyExpenseReportRows(entries: DailyExpenseEntry[]): DailyExpenseReportRow[] {
   const sorted = sortEntriesForExport(entries);
   const rows: DailyExpenseReportRow[] = [];
+  let dayStart = 0;
   sorted.forEach((entry, index) => {
     rows.push({ kind: 'entry', entry });
     if (sorted[index + 1]?.date !== entry.date) {
-      const day = sorted.filter((item) => item.date === entry.date);
+      const day = sorted.slice(dayStart, index + 1);
+      dayStart = index + 1;
       // A total under a single entry only repeats its amount.
       if (day.length > 1) rows.push(...totalRows(day, (currency, amountMinor) => ({ kind: 'day_total' as const, date: entry.date, currency, amountMinor })));
     }
@@ -214,7 +216,7 @@ export function dailyReceiptRows(receipts: ReceiptAttachment[], entries: DailyEx
       const entry = byId.get(receipt.recordId);
       return { date: entry?.date ?? '' as const, place: entry?.category ?? '', amount: entry && { minor: entry.amountMinor, currency: entry.currency }, receipt };
     })
-    .sort((a, b) => a.date.localeCompare(b.date) || a.receipt.createdAt.localeCompare(b.receipt.createdAt));
+    .sort((a, b) => compareStr(a.date, b.date) || compareStr(a.receipt.createdAt, b.receipt.createdAt));
 }
 
 export const RECEIPT_FILES_COLUMN = 'Receipt files';

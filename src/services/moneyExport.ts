@@ -1,4 +1,4 @@
-import type { DateStr } from '../domain/dates';
+import { compareStr, type DateStr } from '../domain/dates';
 import type { ReceiptRow } from '../domain/expenseSheet';
 import { sumMinor } from '../domain/money';
 import type { AppData, Expense } from '../domain/types';
@@ -30,7 +30,8 @@ function totalRows(items: Expense[], width: number, amountIndex: number, label =
 
 /** The expenses on the Money tab for a period, by date, with totals per currency and per category. */
 export function expensesReport(data: AppData, period: ExpensePeriod): { tables: ReportTable[]; receipts: ReceiptRow[] } {
-  const items = data.expenses.filter((e) => inPeriod(e, period)).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const { compare } = new Intl.Collator();
+  const items = data.expenses.filter((e) => inPeriod(e, period)).sort((a, b) => compareStr(a.date, b.date) || compare(a.id, b.id));
   const wallets = new Map(data.wallets.map((w) => [w.id, w.name]));
   const label = periodLabel(period);
 
@@ -50,7 +51,12 @@ export function expensesReport(data: AppData, period: ExpensePeriod): { tables: 
   };
 
   const groups = new Map<string, Expense[]>();
-  for (const e of items) groups.set(`${e.category}\u0000${e.currency}`, [...(groups.get(`${e.category}\u0000${e.currency}`) ?? []), e]);
+  for (const e of items) {
+    const key = `${e.category}\u0000${e.currency}`;
+    const group = groups.get(key);
+    if (group) group.push(e);
+    else groups.set(key, [e]);
+  }
   const byCategory: ReportTable = {
     title: 'By category',
     sheetName: 'By category',
@@ -70,7 +76,7 @@ export function expensesReport(data: AppData, period: ExpensePeriod): { tables: 
       const e = receipt.recordType === 'expense' ? owners.get(receipt.recordId) : undefined;
       return e ? [{ date: e.date, place: e.note.trim() || e.category, amount: { minor: e.amountMinor, currency: e.currency }, receipt }] : [];
     })
-    .sort((a, b) => a.date.localeCompare(b.date) || a.receipt.createdAt.localeCompare(b.receipt.createdAt));
+    .sort((a, b) => compareStr(a.date, b.date) || compareStr(a.receipt.createdAt, b.receipt.createdAt));
 
   return { tables: [expenses, byCategory], receipts };
 }

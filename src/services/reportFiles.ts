@@ -335,12 +335,32 @@ const BOTTOM = 60;
 const SIZE = 9;
 
 type ShapedGlyph = { id: number; codePoints: number[] };
+type ShapedText = { glyphs: ShapedGlyph[] };
 interface WholeFontEmbedder {
-  font: { layout(text: string, features?: unknown): { glyphs: ShapedGlyph[] } };
+  font: { layout(text: string, features?: unknown): ShapedText };
   fontFeatures?: unknown;
   glyphCache: { access(): ShapedGlyph[] };
   encodeText(text: string): unknown;
   embedUnicodeCmap(context: unknown): unknown;
+}
+
+const SHAPED_TEXTS_KEPT = 500;
+
+// A text is shaped once to measure it and twice more to draw it, and dates, categories and
+// currencies come back on every row. Kept in small numbers: a long report would fill the memory.
+function keepShapedTexts(font: PDFFont): void {
+  const { embedder } = font as unknown as { embedder: WholeFontEmbedder };
+  const layout = embedder.font.layout.bind(embedder.font);
+  const shaped = new Map<string, ShapedText>();
+  embedder.font.layout = (text, features) => {
+    let result = shaped.get(text);
+    if (!result) {
+      result = layout(text, features);
+      if (shaped.size >= SHAPED_TEXTS_KEPT) shaped.clear();
+      shaped.set(text, result);
+    }
+    return result;
+  };
 }
 
 // A whole embedded font only gets widths and a copy-paste map for glyphs that one character maps to.
@@ -390,7 +410,7 @@ class Typesetter {
     const covered = new Set(regular.getCharacterSet());
     const needsFallback = texts.some((text) => Array.from(text).some((ch) => !covered.has(ch.codePointAt(0)!)));
     const fallback = needsFallback ? await pdf.embedFont(fonts.fallback, { subset: false }) : null;
-    for (const font of [regular, bold, fallback]) if (font) includeShapedGlyphs(font);
+    for (const font of [regular, bold, fallback]) if (font) { keepShapedTexts(font); includeShapedGlyphs(font); }
     return new Typesetter(regular, bold, fallback, covered, new Set(fallback?.getCharacterSet() ?? []));
   }
 
@@ -414,9 +434,16 @@ class Typesetter {
 
   fit(text: string, size: number, maxWidth: number, bold = false): string {
     if (this.width(text, size, bold) <= maxWidth) return text;
-    let fitted = Array.from(text);
-    while (fitted.length > 0 && this.width(`${fitted.join('')}...`, size, bold) > maxWidth) fitted = fitted.slice(0, -1);
-    return `${fitted.join('')}...`;
+    const letters = Array.from(text);
+    const cut = (count: number) => `${letters.slice(0, count).join('')}...`;
+    let fits = 0;
+    let tooLong = letters.length;
+    while (tooLong - fits > 1) {
+      const middle = Math.floor((fits + tooLong) / 2);
+      if (this.width(cut(middle), size, bold) <= maxWidth) fits = middle;
+      else tooLong = middle;
+    }
+    return cut(fits);
   }
 
   draw(page: PDFPage, text: string, x: number, y: number, size: number, options: { bold?: boolean; color?: PdfColor } = {}) {
@@ -426,6 +453,38 @@ class Typesetter {
       at += run.font.widthOfTextAtSize(run.text, size);
     }
   }
+}
+
+const WORK_MS = 100;
+const LONGEST_REST_MS = 1000;
+
+// Browsers hold timers back in a tab nobody looks at, down to one a minute; messages still arrive.
+const byMessage = typeof MessageChannel !== 'undefined';
+
+function nextTurn(): Promise<void> {
+  if (!byMessage) return new Promise((resolve) => setTimeout(resolve, 0));
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => { port1.close(); resolve(); };
+    port2.postMessage(null);
+  });
+}
+
+/** Lets the app answer taps while a long report is written. */
+function breather(): () => Promise<void> {
+  let since = Date.now();
+  return async () => {
+    const rest = Date.now();
+    if (rest - since < WORK_MS) return;
+    // In a browser React draws a screen in many short turns, so one turn is not enough for it: a turn
+    // that took time means there may be more to draw.
+    let turn: number;
+    do {
+      turn = Date.now();
+      await nextTurn();
+    } while (byMessage && Date.now() - turn > 1 && Date.now() - rest < LONGEST_REST_MS);
+    since = Date.now();
+  };
 }
 
 export interface ReportPdfOptions {
@@ -456,6 +515,7 @@ export async function renderReportPdf(
   ]);
   const grey = rgb(0.35, 0.35, 0.35);
   const shade: Record<string, PdfColor> = { header: rgb(0.9, 0.92, 0.98), total: rgb(0.95, 0.95, 0.95), grand_total: rgb(0.86, 0.9, 1) };
+  const breathe = breather();
   const pages: PDFPage[] = [];
   let page = pdf.addPage(PAGE);
   pages.push(page);
@@ -496,6 +556,7 @@ export async function renderReportPdf(
     for (const item of table.rows) {
       if (y < BOTTOM) { newPage(); header(); }
       row(item.cells, Boolean(item.kind), item.kind ? shade[item.kind] : undefined);
+      await breathe();
     }
     y -= 14;
   }
@@ -505,6 +566,7 @@ export async function renderReportPdf(
     text('Receipts', MARGIN, 16, TABLE_WIDTH, true);
     y -= 28;
     for (const item of receipts) {
+      await breathe();
       const { receipt } = item;
       let image: Awaited<ReturnType<typeof pdf.embedJpg>> | null = null;
       let turn: Turn = 0;
