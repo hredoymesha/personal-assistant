@@ -40,6 +40,13 @@ describe('Wallets page', () => {
     expect(row).toContain("countOf(receipts, 'receipt')");
   });
 
+  it('puts the note of a line on the second row, and says both to a screen reader', () => {
+    expect(row).toContain('{movement.title}</Text>');
+    expect(row).toContain('{movement.note ? `${details} · ${movement.note}` : details}</Text>');
+    expect(row).toContain('accessibilityLabel={`${movement.text}, ${details}, ${amount}`}');
+    expect(page).toContain('text: movement.note ? `${movement.title} · ${movement.note}` : movement.title');
+  });
+
   it('gives lines from Expenses and Mess no button', () => {
     expect(row).toContain('if (!deleteId) return <View style={row}>{line}</View>;');
   });

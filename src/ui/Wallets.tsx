@@ -16,7 +16,7 @@ import { MIN_TOUCH, space, type as typography, useTheme } from './theme';
 import { useSaveLock } from './useSaveLock';
 import { countOf } from '../domain/plural';
 
-type WalletMovement = { id: string; recordId: string; walletId: string; date: string; text: string; amount: number; deleteKind?: 'entry' | 'transfer'; deleteId?: string };
+type WalletMovement = { id: string; recordId: string; walletId: string; date: string; title: string; note: string; text: string; amount: number; deleteKind?: 'entry' | 'transfer'; deleteId?: string };
 
 const FIRST_ROWS = 10;
 
@@ -24,21 +24,21 @@ function walletMovements(data: AppData): WalletMovement[] {
   return [
     ...data.walletEntries.map((entry) => ({
       id: entry.id, recordId: entry.id, walletId: entry.walletId, date: entry.date,
-      text: `${entry.direction === 'in' ? 'Added' : 'Manual withdrawal'}${entry.note ? ` · ${entry.note}` : ''}`,
+      title: entry.direction === 'in' ? 'Added' : 'Manual withdrawal', note: entry.note,
       amount: entry.direction === 'in' ? entry.amountMinor : -entry.amountMinor,
       deleteKind: 'entry' as const, deleteId: entry.id,
     })),
     ...data.walletTransfers.flatMap((transfer) => [
-      { id: `${transfer.id}-out`, recordId: transfer.id, walletId: transfer.fromWalletId, date: transfer.date, text: `Transfer to ${data.wallets.find((w) => w.id === transfer.toWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: -transfer.amountMinor, deleteKind: 'transfer' as const, deleteId: transfer.id },
-      { id: `${transfer.id}-in`, recordId: transfer.id, walletId: transfer.toWalletId, date: transfer.date, text: `Transfer from ${data.wallets.find((w) => w.id === transfer.fromWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: transfer.amountMinor },
+      { id: `${transfer.id}-out`, recordId: transfer.id, walletId: transfer.fromWalletId, date: transfer.date, title: `Transfer to ${data.wallets.find((w) => w.id === transfer.toWalletId)?.name ?? 'wallet'}`, note: transfer.note, amount: -transfer.amountMinor, deleteKind: 'transfer' as const, deleteId: transfer.id },
+      { id: `${transfer.id}-in`, recordId: transfer.id, walletId: transfer.toWalletId, date: transfer.date, title: `Transfer from ${data.wallets.find((w) => w.id === transfer.fromWalletId)?.name ?? 'wallet'}`, note: transfer.note, amount: transfer.amountMinor },
     ]),
     ...data.expenses.filter((expense) => expense.walletId).map((expense) => ({
-      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Expense · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
+      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, title: `Expense · ${expense.category}`, note: expense.note, amount: -expense.amountMinor,
     })),
     ...data.messExpenses.filter((expense) => expense.walletId).map((expense) => ({
-      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Mess · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
+      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, title: `Mess · ${expense.category}`, note: expense.note, amount: -expense.amountMinor,
     })),
-  ];
+  ].map((movement) => ({ ...movement, text: movement.note ? `${movement.title} · ${movement.note}` : movement.title }));
 }
 
 /** One line of a wallet's activity. What was added here opens on a tap, with its buttons and receipts. */
@@ -58,8 +58,8 @@ const MovementRow = memo(function MovementRow({ movement, currency, onEdit }: { 
     <>
       <View style={{ flex: 1, flexDirection: stacked ? 'column' : 'row', alignItems: stacked ? 'stretch' : 'center', columnGap: 12 }}>
         <View style={stacked ? undefined : { flex: 1 }}>
-          <Text style={[typography.secondary, { color: c.text }]}>{movement.text}</Text>
-          <Text style={[typography.caption, { color: c.sub }]}>{details}</Text>
+          <Text style={[typography.secondary, { color: c.text }]}>{movement.title}</Text>
+          <Text style={[typography.caption, { color: c.sub }]}>{movement.note ? `${details} · ${movement.note}` : details}</Text>
         </View>
         <Text style={[typography.secondary, { color: movement.amount < 0 ? c.danger : c.success, fontWeight: '700', textAlign: 'right' }]}>{amount}</Text>
       </View>
