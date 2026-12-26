@@ -62,11 +62,38 @@ export function ReceiptButton({ recordType, recordId, name }: ReceiptRecord & { 
   );
 }
 
+/** The attach buttons alone, for a row that has other buttons too. */
+export function AttachButtons({ recordType, recordId }: ReceiptRecord) {
+  const { data } = useApp();
+  const { busy, attach } = useAttachReceipt({ recordType, recordId });
+  const attached = data.receiptAttachments.some((receipt) => receipt.recordType === recordType && receipt.recordId === recordId);
+  return (
+    <>
+      {Platform.OS === 'web' ? null : (
+        <Button
+          kind="secondary"
+          label={busy === 'camera' ? 'Taking photo…' : 'Take photo'}
+          accessibilityLabel="Take a receipt photo with the camera"
+          size="compact"
+          disabled={busy !== null}
+          onPress={() => void attach('camera')}
+        />
+      )}
+      <Button
+        kind="secondary"
+        label={busy === 'file' ? 'Reading receipt…' : attached ? 'Attach another receipt' : 'Attach receipt'}
+        size="compact"
+        disabled={busy !== null}
+        onPress={() => void attach('file')}
+      />
+    </>
+  );
+}
+
 /** `part` shows only the saved files or only the attach buttons, for screens that keep them apart. */
 export function ReceiptAttachments({ recordType, recordId, part }: ReceiptRecord & { part?: 'files' | 'attach' }) {
   const { c } = useTheme();
   const { data, deleteReceipt } = useApp();
-  const { busy, attach } = useAttachReceipt({ recordType, recordId });
   const [viewing, setViewing] = useState<ReceiptAttachment | null>(null);
   const { width, fontScale } = useWindowDimensions();
   // On small screens or with large text the file name was cut to a few letters, so it gets its own line.
@@ -93,23 +120,7 @@ export function ReceiptAttachments({ recordType, recordId, part }: ReceiptRecord
         </View>
       ))}
       {part === 'files' ? null : <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-        {Platform.OS === 'web' ? null : (
-          <Button
-            kind="secondary"
-            label={busy === 'camera' ? 'Taking photo…' : 'Take photo'}
-            accessibilityLabel="Take a receipt photo with the camera"
-            size="compact"
-            disabled={busy !== null}
-            onPress={() => void attach('camera')}
-          />
-        )}
-        <Button
-          kind="secondary"
-          label={busy === 'file' ? 'Reading receipt…' : receipts.length ? 'Attach another receipt' : 'Attach receipt'}
-          size="compact"
-          disabled={busy !== null}
-          onPress={() => void attach('file')}
-        />
+        <AttachButtons recordType={recordType} recordId={recordId} />
       </View>}
       {part === 'files' ? null : <Text style={[typography.caption, { color: c.sub }]}>Photo or PDF, kept on this device. Big photos are made smaller.</Text>}
       {viewing ? <ReceiptViewer receipt={viewing} onClose={() => setViewing(null)} /> : null}

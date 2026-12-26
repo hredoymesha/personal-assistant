@@ -261,9 +261,12 @@ export function StatTile({
   tone?: 'default' | 'primary' | 'success' | 'danger';
 }) {
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // Wide enough for its number, or a long amount broke in the middle with large text.
+  const flexBasis = Math.max(132, value.length * 12 + 2 * space.md) * fontScale;
   const valueColor = tone === 'primary' ? c.primary : tone === 'success' ? c.success : tone === 'danger' ? c.danger : c.text;
   return (
-    <View style={[s.statTile, { backgroundColor: c.bg, borderColor: c.border }]}>
+    <View style={[s.statTile, { flexBasis, backgroundColor: c.bg, borderColor: c.border }]}>
       <Text style={[typography.caption, { color: c.sub }]}>{label}</Text>
       <Text style={[typography.cardTitle, { color: valueColor, fontSize: 20, lineHeight: 28 }]}>{value}</Text>
       {detail ? <Text style={[typography.caption, { color: c.sub }]}>{detail}</Text> : null}
@@ -494,7 +497,7 @@ const s = StyleSheet.create({
   foldValue: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 1, gap: 10 },
   statTile: {
     flexGrow: 1,
-    flexBasis: 132,
+    flexShrink: 1,
     minWidth: 132,
     gap: 3,
     padding: space.md,
