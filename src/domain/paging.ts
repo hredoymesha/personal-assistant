@@ -24,6 +24,11 @@ export function showMore(paging: Paging, key: string): Paging {
   return { key, limit: limitFor(paging, key) + PAGE_SIZE };
 }
 
+/** Full pages, also for a list that starts with a few rows, so its parts begin where they should. */
+export function nextLimit(opened: number): number {
+  return (Math.floor(opened / PAGE_SIZE) + 1) * PAGE_SIZE;
+}
+
 export type Page<T> = { visible: T[]; total: number; hidden: number; nextCount: number; caption: string | null };
 
 export function pageOf<T>(items: readonly T[], limit: number, one: string, many?: string): Page<T> {
@@ -35,7 +40,7 @@ export function pageOf<T>(items: readonly T[], limit: number, one: string, many?
     : start ? `Showing ${start + 1} to ${visible.length} of ${countOf(total, one, many)}`
     : hidden === 0 ? `Showing all ${countOf(total, one, many)}`
     : `Showing ${visible.length} of ${countOf(total, one, many)}`;
-  return { visible, total, hidden, nextCount: Math.min(PAGE_SIZE, hidden), caption };
+  return { visible, total, hidden, nextCount: Math.min(nextLimit(visible.length) - visible.length, hidden), caption };
 }
 
 /** Where the part on the screen starts when this many rows are opened. */

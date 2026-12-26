@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
 import { amountHint, formatMoney, parseMoney, toDecimalString } from '../domain/money';
+import { nextLimit, pageOf, rowsOf } from '../domain/paging';
 import { countRecords, latestActivity } from '../domain/summaries';
-import type { WalletEntryDirection } from '../domain/types';
+import type { AppData, WalletEntry, WalletEntryDirection } from '../domain/types';
 import { walletBalance, walletIsReferenced, walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
-import { Button, Card, Chips, ConfirmButton, EmptyState, Field, SectionTitle, StatTile } from './components';
+import { Button, Card, Chips, ConfirmButton, EmptyState, Field, ListPart, SectionTitle, StatTile } from './components';
 import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { AttachButtons, ReceiptAttachments } from './ReceiptAttachments';
@@ -17,8 +18,31 @@ import { countOf } from '../domain/plural';
 
 type WalletMovement = { id: string; recordId: string; walletId: string; date: string; text: string; amount: number; deleteKind?: 'entry' | 'transfer'; deleteId?: string };
 
+const FIRST_ROWS = 10;
+
+function walletMovements(data: AppData): WalletMovement[] {
+  return [
+    ...data.walletEntries.map((entry) => ({
+      id: entry.id, recordId: entry.id, walletId: entry.walletId, date: entry.date,
+      text: `${entry.direction === 'in' ? 'Added' : 'Manual withdrawal'}${entry.note ? ` · ${entry.note}` : ''}`,
+      amount: entry.direction === 'in' ? entry.amountMinor : -entry.amountMinor,
+      deleteKind: 'entry' as const, deleteId: entry.id,
+    })),
+    ...data.walletTransfers.flatMap((transfer) => [
+      { id: `${transfer.id}-out`, recordId: transfer.id, walletId: transfer.fromWalletId, date: transfer.date, text: `Transfer to ${data.wallets.find((w) => w.id === transfer.toWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: -transfer.amountMinor, deleteKind: 'transfer' as const, deleteId: transfer.id },
+      { id: `${transfer.id}-in`, recordId: transfer.id, walletId: transfer.toWalletId, date: transfer.date, text: `Transfer from ${data.wallets.find((w) => w.id === transfer.fromWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: transfer.amountMinor },
+    ]),
+    ...data.expenses.filter((expense) => expense.walletId).map((expense) => ({
+      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Expense · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
+    })),
+    ...data.messExpenses.filter((expense) => expense.walletId).map((expense) => ({
+      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Mess · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
+    })),
+  ];
+}
+
 /** One line of a wallet's activity. What was added here opens on a tap, with its buttons and receipts. */
-function MovementRow({ movement, currency, onEdit }: { movement: WalletMovement; currency: string; onEdit: (id: string) => void }) {
+const MovementRow = memo(function MovementRow({ movement, currency, onEdit }: { movement: WalletMovement; currency: string; onEdit: (id: string) => void }) {
   const app = useApp();
   const { c } = useTheme();
   const { width, fontScale } = useWindowDimensions();
@@ -70,7 +94,65 @@ function MovementRow({ movement, currency, onEdit }: { movement: WalletMovement;
       ) : null}
     </View>
   );
+});
+
+function EntryEdit({ entry, currency, onDone }: { entry: WalletEntry; currency: string; onDone: () => void }) {
+  const app = useApp();
+  const { c } = useTheme();
+  const [direction, setDirection] = useState(entry.direction);
+  const [amount, setAmount] = useState(() => toDecimalString(entry.amountMinor, currency));
+  const [date, setDate] = useState(entry.date);
+  const [note, setNote] = useState(entry.note);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, runEdit] = useSaveLock();
+
+  async function saveEntryEdit() {
+    const amountMinor = parseMoney(amount, currency);
+    if (amountMinor === null || amountMinor === 0) return setError(amountHint(currency));
+    if (!isValidDateStr(date)) return setError('Enter a real date in YYYY-MM-DD format.');
+    const failed = await app.updateWalletEntry(entry.id, { direction, amountMinor, date, note: note.trim() });
+    if (failed) return setError(failed);
+    onDone();
+  }
+
+  return (
+    <View style={{ paddingVertical: 8 }}>
+      <Chips label="Direction" options={['in', 'out'] as const} labels={{ in: 'Add funds', out: 'Withdrawal' }} value={direction} onChange={setDirection} />
+      <Field label={`Amount - ${currency}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+      <DateField value={date} onChange={setDate} today={app.today} />
+      <Field label="Note - optional" value={note} onChangeText={setNote} maxLength={500} />
+      {error ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{error}</Text> : null}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button label="Save changes" disabled={saving} style={{ flex: 1 }} onPress={() => { void runEdit(saveEntryEdit); }} />
+        <Button kind="secondary" label="Cancel" disabled={saving} style={{ flex: 1 }} onPress={onDone} />
+      </View>
+    </View>
+  );
 }
+
+/** Kept apart from the forms above it, so typing there does not draw a long list again. */
+const WalletActivity = memo(function WalletActivity({ movements, currency }: { movements: WalletMovement[]; currency: string }) {
+  const { data } = useApp();
+  const { c } = useTheme();
+  const [limit, setLimit] = useState(FIRST_ROWS);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const page = pageOf(movements, limit, 'movement');
+  const editing = editingId ? data.walletEntries.find((entry) => entry.id === editingId) : undefined;
+  return (
+    <View style={{ marginTop: 4 }}>
+      <Text style={[typography.secondary, { color: c.sub, fontWeight: '600', marginBottom: 6 }]}>Recent wallet activity</Text>
+      <ListPart opened={page.visible.length} onPrevious={setLimit}>
+        {rowsOf(movements, page.visible.length, [editingId]).map((movement) => editing && editing.id === movement.id ? (
+          <EntryEdit key={movement.id} entry={editing} currency={currency} onDone={() => setEditingId(null)} />
+        ) : (
+          <MovementRow key={movement.id} movement={movement} currency={currency} onEdit={setEditingId} />
+        ))}
+      </ListPart>
+      {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
+      {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more movement')}`} onPress={() => setLimit(nextLimit(page.visible.length))} /> : null}
+    </View>
+  );
+});
 
 export default function Wallets() {
   const app = useApp();
@@ -100,35 +182,14 @@ export default function Wallets() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
-  const [editEntry, setEditEntry] = useState<{ id: string; direction: WalletEntryDirection; amount: string; date: string; note: string } | null>(null);
-  const [editEntryError, setEditEntryError] = useState<string | null>(null);
   const [savingWallet, runWallet] = useSaveLock();
   const [savingEntry, runEntry] = useSaveLock();
   const [savingTransfer, runTransfer] = useSaveLock();
-  const [savingEdit, runEdit] = useSaveLock();
 
   function closeRename(id: string) {
     setRenaming(null);
     setRename(({ [id]: _, ...others }) => others);
     setRenameError(({ [id]: _, ...others }) => others);
-  }
-
-  async function saveEntryEdit(currency: string) {
-    if (!editEntry) return;
-    const amountMinor = parseMoney(editEntry.amount, currency);
-    if (amountMinor === null || amountMinor === 0) return setEditEntryError(amountHint(currency));
-    if (!isValidDateStr(editEntry.date)) return setEditEntryError('Enter a real date in YYYY-MM-DD format.');
-    const error = await app.updateWalletEntry(editEntry.id, { direction: editEntry.direction, amountMinor, date: editEntry.date, note: editEntry.note.trim() });
-    if (error) return setEditEntryError(error);
-    setEditEntry(null); setEditEntryError(null);
-  }
-
-  function startEntryEdit(id: string) {
-    const entry = app.data.walletEntries.find((item) => item.id === id);
-    const wallet = entry && app.data.wallets.find((item) => item.id === entry.walletId);
-    if (!entry || !wallet) return;
-    setEditEntry({ id, direction: entry.direction, amount: toDecimalString(entry.amountMinor, wallet.currency), date: entry.date, note: entry.note });
-    setEditEntryError(null);
   }
 
   async function createWallet() {
@@ -167,25 +228,16 @@ export default function Wallets() {
   const selectedEntryWallet = app.data.wallets.find((wallet) => wallet.id === entryWalletId) ?? app.data.wallets[0];
   const transferFrom = app.data.wallets.find((wallet) => wallet.id === fromWalletId) ?? app.data.wallets[0];
   const transferTargets = transferFrom ? walletsInCurrency(app.data.wallets, transferFrom.currency).filter((wallet) => wallet.id !== transferFrom.id) : [];
-  const movements: WalletMovement[] = [
-    ...app.data.walletEntries.map((entry) => ({
-      id: entry.id, recordId: entry.id, walletId: entry.walletId, date: entry.date,
-      text: `${entry.direction === 'in' ? 'Added' : 'Manual withdrawal'}${entry.note ? ` · ${entry.note}` : ''}`,
-      amount: entry.direction === 'in' ? entry.amountMinor : -entry.amountMinor,
-      deleteKind: 'entry' as const, deleteId: entry.id,
-    })),
-    ...app.data.walletTransfers.flatMap((transfer) => [
-      { id: `${transfer.id}-out`, recordId: transfer.id, walletId: transfer.fromWalletId, date: transfer.date, text: `Transfer to ${app.data.wallets.find((w) => w.id === transfer.toWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: -transfer.amountMinor, deleteKind: 'transfer' as const, deleteId: transfer.id },
-      { id: `${transfer.id}-in`, recordId: transfer.id, walletId: transfer.toWalletId, date: transfer.date, text: `Transfer from ${app.data.wallets.find((w) => w.id === transfer.fromWalletId)?.name ?? 'wallet'}${transfer.note ? ` · ${transfer.note}` : ''}`, amount: transfer.amountMinor },
-    ]),
-    ...app.data.expenses.filter((expense) => expense.walletId).map((expense) => ({
-      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Expense · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
-    })),
-    ...app.data.messExpenses.filter((expense) => expense.walletId).map((expense) => ({
-      id: expense.id, recordId: expense.id, walletId: expense.walletId!, date: expense.date, text: `Mess · ${expense.category}${expense.note ? ` · ${expense.note}` : ''}`, amount: -expense.amountMinor,
-    })),
-  ];
   const hasWallets = app.data.wallets.length > 0;
+  const movements = useMemo(() => walletMovements(app.data), [app.data]);
+  const activity = useMemo(() => {
+    const byWallet = new Map<string, WalletMovement[]>();
+    for (const movement of latestActivity(movements, movements.length)) {
+      const list = byWallet.get(movement.walletId);
+      if (list) list.push(movement); else byWallet.set(movement.walletId, [movement]);
+    }
+    return byWallet;
+  }, [movements]);
   const totalsByCurrency = [...new Set(app.data.wallets.map((wallet) => wallet.currency))].map((walletCurrency) => ({
     currency: walletCurrency,
     total: app.data.wallets
@@ -265,7 +317,7 @@ export default function Wallets() {
         </Card>
       ) : null}
       {app.data.wallets.length === 0 ? <EmptyState title="No wallets yet" hint="Create wallets for cash, a bank account, or a mobile wallet." /> : app.data.wallets.map((wallet) => {
-        const linked = latestActivity(movements.filter((movement) => movement.walletId === wallet.id), 10);
+        const linked = activity.get(wallet.id);
         const isReferenced = walletIsReferenced(app.data, wallet.id);
         return (
           <Card key={wallet.id} style={{ gap: 10 }}>
@@ -300,26 +352,7 @@ export default function Wallets() {
               </View>
             ) : null}
             <ReceiptAttachments recordType="wallet" recordId={wallet.id} part="files" />
-            {linked.length ? (
-              <View style={{ marginTop: 4 }}>
-                <Text style={[typography.secondary, { color: c.sub, fontWeight: '600', marginBottom: 6 }]}>Recent wallet activity</Text>
-                {linked.map((movement) => editEntry && movement.deleteKind === 'entry' && editEntry.id === movement.deleteId ? (
-                  <View key={movement.id} style={{ paddingVertical: 8 }}>
-                    <Chips label="Direction" options={['in', 'out'] as const} labels={{ in: 'Add funds', out: 'Withdrawal' }} value={editEntry.direction} onChange={(direction) => setEditEntry((current) => current && { ...current, direction })} />
-                    <Field label={`Amount - ${wallet.currency}`} value={editEntry.amount} onChangeText={(amount) => setEditEntry((current) => current && { ...current, amount })} keyboardType="decimal-pad" />
-                    <DateField value={editEntry.date} onChange={(date) => setEditEntry((current) => current && { ...current, date })} today={app.today} />
-                    <Field label="Note - optional" value={editEntry.note} onChangeText={(note) => setEditEntry((current) => current && { ...current, note })} maxLength={500} />
-                    {editEntryError ? <Text accessibilityRole="alert" style={{ color: c.danger, marginBottom: 8 }}>{editEntryError}</Text> : null}
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <Button label="Save changes" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { void runEdit(() => saveEntryEdit(wallet.currency)); }} />
-                      <Button kind="secondary" label="Cancel" disabled={savingEdit} style={{ flex: 1 }} onPress={() => { setEditEntry(null); setEditEntryError(null); }} />
-                    </View>
-                  </View>
-                ) : (
-                  <MovementRow key={movement.id} movement={movement} currency={wallet.currency} onEdit={startEntryEdit} />
-                ))}
-              </View>
-            ) : null}
+            {linked ? <WalletActivity movements={linked} currency={wallet.currency} /> : null}
           </Card>
         );
       })}

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MAX_ROWS, nextLimit, PAGE_SIZE, pageOf, rowsOf } from '../src/domain/paging';
 
 const source = (file: string) => readFileSync(join(process.cwd(), file), 'utf8').replace(/\r\n/g, '\n');
 const page = source('src/ui/Wallets.tsx');
@@ -36,5 +37,39 @@ describe('Wallets page', () => {
 describe('Overview tile', () => {
   it('is wide enough for its number at any text size', () => {
     expect(source('src/ui/components.tsx')).toMatch(/flexBasis = Math\.max\(132, value\.length \* \d+ \+ 2 \* space\.md\) \* fontScale/);
+  });
+});
+
+describe('Older wallet activity', () => {
+  const movements = Array.from({ length: 742 }, (_, i) => ({ id: `m${i}` }));
+
+  it('starts with ten, then goes on in full pages and reaches every movement', () => {
+    const seen = new Set<string>();
+    let limit = 10;
+    const opened: number[] = [];
+    for (;;) {
+      const page = pageOf(movements, limit, 'movement');
+      opened.push(page.visible.length);
+      const rows = rowsOf(movements, page.visible.length);
+      expect(rows.length).toBeLessThanOrEqual(MAX_ROWS);
+      rows.forEach((row) => seen.add(row.id));
+      if (!page.hidden) break;
+      limit = nextLimit(page.visible.length);
+      expect(limit - page.visible.length).toBeGreaterThanOrEqual(page.nextCount);
+    }
+    expect(opened.slice(0, 4)).toEqual([10, 50, 100, 150]);
+    expect(seen.size).toBe(movements.length);
+  });
+
+  it('says how many the next press shows', () => {
+    expect(pageOf(movements, 10, 'movement').nextCount).toBe(40);
+    expect(pageOf(movements.slice(0, 12), 10, 'movement').nextCount).toBe(2);
+    expect(pageOf(movements, PAGE_SIZE, 'movement').nextCount).toBe(PAGE_SIZE);
+    expect(pageOf(movements, 700, 'movement').nextCount).toBe(42);
+    expect(pageOf(movements.slice(0, 10), 10, 'movement')).toMatchObject({ hidden: 0, caption: null });
+  });
+
+  it('keeps the line being edited on the screen', () => {
+    expect(page).toContain('rowsOf(movements, page.visible.length, [editingId])');
   });
 });
