@@ -132,7 +132,7 @@ export function CommandEntry() {
         {speech ? <SpeakButtons onHeard={hear} /> : null}
         <Text style={[typography.caption, { color: c.sub, marginTop: 8 }]}>
           English, বাংলা or Banglish, e.g. &quot;I spent 120 taka on transport&quot;. Nothing is saved until you confirm.
-          {speech ? ` Speaking needs internet and uses your ${Platform.OS === 'web' ? 'browser' : 'phone'}'s speech service (usually Google).` : ''}
+          {speech ? ` Voice goes online to your ${Platform.OS === 'web' ? 'browser' : 'phone'}'s speech service (usually Google).` : ''}
         </Text>
         {rejected ? <View style={{ marginTop: 8 }}><Banner tone="warn" text={rejected.includes(SUPPORTED_HELP) ? rejected : `${rejected} ${SUPPORTED_HELP}`} /></View> : null}
       </Card>
@@ -184,7 +184,7 @@ export function CommandEntry() {
                 <Button kind="secondary" label={editing ? 'Done editing' : 'Edit'} onPress={() => setEditing((e) => !e)} style={{ flex: 1, minWidth: 110 }} />
                 <Button kind="secondary" label="Cancel" onPress={cancel} style={{ flex: 1, minWidth: 110 }} />
               </View>
-              {!check.action ? <Text style={{ color: c.sub, fontSize: 13, marginTop: 8 }}>Confirm unlocks when every required detail is filled in.</Text> : null}
+              {!check.action ? <Text style={{ color: c.sub, fontSize: 13, marginTop: 8 }}>Fill in the required details to confirm.</Text> : null}
             </>
           )}
         </Card>

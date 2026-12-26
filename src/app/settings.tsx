@@ -239,7 +239,7 @@ export default function Settings() {
       <Card>
         <Chips label="Theme" options={['system', 'light', 'dark'] as const} labels={{ system: 'System', light: 'Light', dark: 'Dark' }} value={data.settings.theme} onChange={(theme) => app.setSettings({ theme })} />
         <CurrencyPicker label="Default currency - for new entries" value={data.settings.currency} onChange={(currency) => app.setSettings({ currency })} />
-        <Text style={[typography.secondary, { color: c.sub }]}>Changing currency does not convert existing amounts.</Text>
+        <Text style={[typography.secondary, { color: c.sub }]}>Existing amounts are not converted.</Text>
         <CustomCurrencyList />
       </Card>
 
@@ -277,7 +277,7 @@ export default function Settings() {
         {msg ? <Banner tone={msg.tone} text={msg.text} /> : null}
         <BackupRoomNote data={data} />
         <Card>
-          <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Phone and browser data are separate. To move data, make an encrypted backup here and restore it on the other device.</Text>
+          <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Phone and browser data are separate. To move data, restore an encrypted backup on the other device.</Text>
           <View style={{ gap: 8 }}>
             <CreateEncryptedBackup data={data} today={today} onDone={setMsg} />
             <VerifyBackup />
@@ -494,7 +494,7 @@ export default function Settings() {
 
       <SectionTitle>Security self-test</SectionTitle>
       <Card>
-        <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Checks this device&apos;s encryption tools and backup speed. Your data is not read or changed.</Text>
+        <Text style={[typography.body, { color: c.sub, marginBottom: 8 }]}>Checks encryption and backup speed. Your data is not read or changed.</Text>
         <Button kind="secondary" label={testing ? 'Running… - up to a minute' : 'Run self-test'} disabled={testing} onPress={async () => {
           setTesting(true); setTestResults(null); setTestProgress(0);
           try { setTestResults(await runSelfTest({ random: systemRandom, vault: secureVault, includeKdf: true, onProgress: setTestProgress })); }
@@ -512,7 +512,7 @@ export default function Settings() {
       <SectionTitle>Encryption speed check</SectionTitle>
       <Card>
         <Text style={[typography.secondary, { color: c.sub, marginBottom: 10 }]}>
-          Times how fast this device encrypts a 1 MB test backup. Your data is not touched.
+          Uses a 1 MB test backup, not your data.
         </Text>
         {!benchmarking ? (
           <Button
@@ -593,11 +593,11 @@ export default function Settings() {
       <SectionTitle>Trash</SectionTitle>
       <Card>
         {data.trash.length === 0 ? (
-          <Text style={[typography.body, { color: c.sub }]}>Deleted records are kept here for 30 days before they expire.</Text>
+          <Text style={[typography.body, { color: c.sub }]}>Deleted records stay here for 30 days.</Text>
         ) : (
           <>
             <Text style={[typography.body, { color: c.sub, marginBottom: 10 }]}>
-              Deleted records stay here for up to 30 days. Backups and exports do not include Trash.
+              Kept for up to 30 days, not in backups or exports.
             </Text>
             <View style={{ flexDirection: 'column', gap: 8, marginBottom: 10 }}>
               <Button kind="secondary" label="Remove expired" onPress={() => { void app.purgeTrash(); }} style={{ flex: 1 }} />

@@ -83,7 +83,7 @@ function EmergencySOSContent() {
   return (
     <View style={{ gap: 12 }}>
       <Text style={[typography.secondary, { color: c.sub }]}>
-        Call {number} for emergency services. &quot;Send my location to someone&quot; lets you share a map link with a person you choose. {number} does not get it, and the app does not save it.
+        &quot;Send my location to someone&quot; shares a map link with a person you choose. {number} does not get it, and the app does not save it.
       </Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button kind="danger" label={`Call ${number}`} onPress={() => { void callEmergencyServices(number); }} />
@@ -105,7 +105,7 @@ export function EmergencyNumberSettings() {
   return (
     <Card>
       <Text style={[typography.body, { color: c.sub, marginBottom: 12 }]}>
-        The SOS button calls this number. Pick the emergency number for the country you are in.
+        The SOS button calls this number. Use the one for the country you are in.
       </Text>
       <Chips
         label="Emergency number"

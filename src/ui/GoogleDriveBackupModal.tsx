@@ -548,7 +548,7 @@ export function GoogleDriveBackupSection({
     <>
       <Card>
         <Text style={[type.secondary, { color: c.sub, marginBottom: 8 }]}>
-          Backups go only to your own Google Drive account. Personal Assistant has no server and never receives them.
+          Backups go only to your own Google Drive. The app has no server.
         </Text>
 
         {!configured ? (

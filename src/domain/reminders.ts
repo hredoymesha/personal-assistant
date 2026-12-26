@@ -19,6 +19,8 @@ export interface Reminder {
   key: string;
   title: string;
   body: string;
+  /** The end of `body`, a time or an amount, that stays readable when a long name is cut. */
+  ending?: string;
   dueDate: DateStr;
   /** Day and "HH:mm" time the reminder fires. */
   date: DateStr;
@@ -39,19 +41,21 @@ interface DueItem {
   key: string;
   kind: 'Task' | 'Bill';
   text: string;
+  ending?: string;
   dueDate: DateStr;
   dueTime: string | null;
   task?: Task;
 }
 
 function taskDue(task: Task, dueDate: DateStr): DueItem {
-  const text = task.dueTime ? `${task.title} at ${task.dueTime}` : task.title;
-  return { key: `task:${task.id}:${dueDate}`, kind: 'Task', text, dueDate, dueTime: task.dueTime, task };
+  const ending = task.dueTime ? `at ${task.dueTime}` : undefined;
+  const text = ending ? `${task.title} ${ending}` : task.title;
+  return { key: `task:${task.id}:${dueDate}`, kind: 'Task', text, ending, dueDate, dueTime: task.dueTime, task };
 }
 
 function toReminder(item: DueItem, settings: ReminderSettings): Reminder {
   const label = settings.when === 'day_before' ? 'due tomorrow' : 'due today';
-  return { key: item.key, title: `${item.kind} ${label}`, body: item.text, dueDate: item.dueDate, ...fireTime(settings, item.dueDate, item.dueTime) };
+  return { key: item.key, title: `${item.kind} ${label}`, body: item.text, ending: item.ending, dueDate: item.dueDate, ...fireTime(settings, item.dueDate, item.dueTime) };
 }
 
 function byTime(a: Reminder, b: Reminder): number {
@@ -73,10 +77,12 @@ function dueItems(data: AppData, today: DateStr): DueItem[] {
     for (const state of sheet.groups.flatMap((group) => group.billStates)) {
       const { bill } = state;
       if (state.status === 'paid' || state.status === 'paused' || state.remainingMinor <= 0 || state.computedDueDate < today) continue;
+      const ending = `${formatMoney(state.remainingMinor, bill.currency)} left to pay`;
       out.push({
         key: `bill:${bill.id}:${state.computedDueDate}`,
         kind: 'Bill',
-        text: `${bill.name}: ${formatMoney(state.remainingMinor, bill.currency)} left to pay`,
+        text: `${bill.name}: ${ending}`,
+        ending,
         dueDate: state.computedDueDate,
         dueTime: null,
       });

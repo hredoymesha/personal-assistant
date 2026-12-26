@@ -571,7 +571,7 @@ export default function ContactsSync() {
             ) : null}
             <View style={{ marginTop: 12 }}>
               <ConfirmButton
-                label="Clear Personal Assistant cached contacts"
+                label="Clear cached contacts"
                 confirmLabel="Tap again to clear cache"
                 onConfirm={async () => {
                   const error = await app.clearSyncedContacts();

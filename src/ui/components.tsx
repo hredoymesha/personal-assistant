@@ -434,7 +434,7 @@ export function EmptyState({ title, hint, action }: { title: string; hint: strin
   );
 }
 
-export function Banner({ text, tone = 'info' }: { text: string; tone?: 'info' | 'danger' | 'warn' }) {
+export function Banner({ text, tone = 'info', children }: { text?: string; tone?: 'info' | 'danger' | 'warn'; children?: React.ReactNode }) {
   const { c, isDark } = useTheme();
   const col = tone === 'danger' ? c.danger : tone === 'warn' ? c.warn : c.primary;
   const bg =
@@ -451,7 +451,8 @@ export function Banner({ text, tone = 'info' }: { text: string; tone?: 'info' | 
           : '#EEF2FF';
   return (
     <View accessibilityRole="alert" style={[s.banner, { borderColor: col, backgroundColor: bg }]}>
-      <Text style={[typography.secondary, { color: col, fontWeight: '500' }]}>{text}</Text>
+      {text ? <Text style={[typography.secondary, { color: col, fontWeight: '500' }]}>{text}</Text> : null}
+      {children}
     </View>
   );
 }

@@ -187,6 +187,7 @@ function useReminderPermission(): { value: 'granted' | 'ask' | 'blocked' | null;
 /** A browser notification is easily missed or not allowed, so on the web due reminders are also listed on Home. */
 export function InAppReminders() {
   const { data } = useApp();
+  const { c } = useTheme();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
@@ -194,9 +195,19 @@ export function InAppReminders() {
   }, []);
   const showing = useMemo(() => remindersShowingNow(data, now), [data, now]);
   if (remindersUseSystemNotifications || showing.length === 0) return null;
-  const lines = showing.slice(0, 5).map((r) => `${r.title}: ${r.body}`);
-  if (showing.length > 5) lines.push(`and ${showing.length - 5} more`);
-  return <Banner tone="warn" text={lines.join('\n')} />;
+  const line = [typography.secondary, { color: c.warn, fontWeight: '500' as const }];
+  return (
+    <Banner tone="warn">
+      {showing.slice(0, 5).map((r) => (
+        // A long name is cut after two lines; the time or the amount after it stays.
+        <View key={r.key} style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 4 }}>
+          <Text numberOfLines={2} style={[line, { flexShrink: 1, maxWidth: '100%' }]}>{r.title}: {r.ending ? r.body.slice(0, -r.ending.length).trimEnd() : r.body}</Text>
+          {r.ending ? <Text style={line}>{r.ending}</Text> : null}
+        </View>
+      ))}
+      {showing.length > 5 ? <Text style={line}>and {showing.length - 5} more</Text> : null}
+    </Banner>
+  );
 }
 
 const WHEN_LABELS: Record<ReminderSettings['when'], string> = { same_day: 'On the due day', day_before: '1 day before' };
@@ -256,8 +267,8 @@ export function ReminderSettingsCard() {
         {remindersUseSystemNotifications
           ? 'Notifications for tasks with a due date and for unpaid Cycle bills. They are set on this phone only and update by themselves.'
           : remindersCanNotify
-            ? 'In the browser, reminders show at the top of Home, and as notifications while the app is open.'
-            : 'In the browser, reminders show at the top of Home while the app is open.'}
+            ? 'Shown at the top of Home, and as notifications while the app is open.'
+            : 'Shown at the top of Home while the app is open.'}
       </Text>
       {msg ? <View style={{ marginBottom: 12 }}><Banner tone={msg.tone} text={msg.text} /></View> : null}
       {current.enabled ? (
@@ -277,7 +288,7 @@ export function ReminderSettingsCard() {
           {remindersCanNotify && (permission.value === 'ask' || permission.value === 'blocked') ? (
             <View style={{ gap: 8, marginBottom: 12 }}>
               <Text style={[typography.secondary, { color: c.sub }]}>
-                Notifications are off for Personal Assistant, so reminders can&apos;t ring yet.
+                Notifications are off, so reminders can&apos;t ring yet.
               </Text>
               {!remindersUseSystemNotifications && permission.value === 'blocked' ? (
                 <Text style={[typography.secondary, { color: c.sub }]}>Allow them for this site in the browser&apos;s settings.</Text>
