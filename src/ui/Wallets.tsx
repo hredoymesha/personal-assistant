@@ -180,6 +180,7 @@ export default function Wallets() {
   const [transferError, setTransferError] = useState<string | null>(null);
   const [rename, setRename] = useState<Record<string, string>>({});
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [openMore, setOpenMore] = useState<Record<string, boolean>>({});
   const [renameError, setRenameError] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
   const [savingWallet, runWallet] = useSaveLock();
@@ -319,6 +320,7 @@ export default function Wallets() {
       {app.data.wallets.length === 0 ? <EmptyState title="No wallets yet" hint="Create wallets for cash, a bank account, or a mobile wallet." /> : app.data.wallets.map((wallet) => {
         const linked = activity.get(wallet.id);
         const isReferenced = walletIsReferenced(app.data, wallet.id);
+        const showMore = !!openMore[wallet.id];
         return (
           <Card key={wallet.id} style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', columnGap: 12, rowGap: 6 }}>
@@ -332,9 +334,14 @@ export default function Wallets() {
               </View>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Button size="compact" kind="secondary" label="Rename" accessibilityLabel={`Rename wallet ${wallet.name}`} expanded={renaming === wallet.id} disabled={renaming === wallet.id} onPress={() => { if (renaming) closeRename(renaming); setRenaming(wallet.id); }} />
-              <AttachButtons recordType="wallet" recordId={wallet.id} />
-              {!isReferenced ? <ConfirmButton size="compact" label="Delete wallet" accessibilityLabel={`Delete wallet ${wallet.name}`} onConfirm={async () => setActionError(await app.deleteWallet(wallet.id))} /> : null}
+              <Button size="compact" kind="secondary" label={showMore ? 'More ▲' : 'More ▼'} accessibilityLabel={`More for ${wallet.name}`} expanded={showMore} onPress={() => setOpenMore((prev) => ({ ...prev, [wallet.id]: !showMore }))} />
+              {showMore ? (
+                <>
+                  <Button size="compact" kind="secondary" label="Rename" accessibilityLabel={`Rename wallet ${wallet.name}`} expanded={renaming === wallet.id} disabled={renaming === wallet.id} onPress={() => { if (renaming) closeRename(renaming); setRenaming(wallet.id); }} />
+                  <AttachButtons recordType="wallet" recordId={wallet.id} />
+                  {!isReferenced ? <ConfirmButton size="compact" label="Delete wallet" accessibilityLabel={`Delete wallet ${wallet.name}`} onConfirm={async () => setActionError(await app.deleteWallet(wallet.id))} /> : null}
+                </>
+              ) : null}
             </View>
             {renaming === wallet.id ? (
               <View>

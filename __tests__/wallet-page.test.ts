@@ -19,6 +19,17 @@ describe('Wallets page', () => {
     expect(page).toMatch(/\{renaming === wallet\.id \? \(\n\s+<View>\n\s+<Field label="Rename wallet"/);
   });
 
+  it('keeps the actions of a wallet behind More, and its saved receipts in view', () => {
+    const card = page.slice(page.indexOf('app.data.wallets.map((wallet) => {'));
+    const more = card.slice(card.indexOf('{showMore ? ('), card.indexOf(') : null}\n            </View>'));
+    for (const part of ['label="Rename"', '<AttachButtons recordType="wallet"', 'label="Delete wallet"']) {
+      expect(more).toContain(part);
+      expect(card.split(part)).toHaveLength(2);
+    }
+    expect(more).not.toContain('part="files"');
+    expect(card).toContain('<ReceiptAttachments recordType="wallet" recordId={wallet.id} part="files" />');
+  });
+
   it('keeps Edit, Delete and the receipts of a line behind a tap', () => {
     const opened = row.slice(row.indexOf('{open ? ('));
     for (const part of ['label="Edit"', 'label="Delete"', 'label="Delete transfer"', '<AttachButtons', 'part="files"']) {
