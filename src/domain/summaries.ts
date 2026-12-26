@@ -32,6 +32,24 @@ export function upcomingTasks(tasks: Task[], today: string, days = 7): Task[] {
     .sort(byDueTime);
 }
 
+export const TASK_FILTERS = ['All', 'Overdue', 'Today', 'Upcoming', 'Done'] as const;
+export type TaskFilter = (typeof TASK_FILTERS)[number];
+
+const byDueDate = (a: Task, b: Task) => compareStr(a.dueDate ?? '9999', b.dueDate ?? '9999');
+
+/** Every task is in All and in one other list; one without a date waits at the end of Upcoming. */
+export function filterTasks(tasks: Task[], filter: TaskFilter, today: string): Task[] {
+  const active = activeTasks(tasks);
+  switch (filter) {
+    case 'All': return active.sort((a, b) => Number(a.done) - Number(b.done) || byDueDate(a, b));
+    case 'Overdue': return tasksDueOn(tasks, today).filter((t) => isOverdueTask(t, today)).reverse();
+    case 'Today': return tasksDueOn(tasks, today).filter((t) => !isOverdueTask(t, today));
+    case 'Upcoming': return active.filter((t) => !t.done && (t.dueDate === null || t.dueDate > today))
+      .sort((a, b) => byDueDate(a, b) || compareStr(a.dueTime ?? '', b.dueTime ?? ''));
+    case 'Done': return active.filter((t) => t.done).sort((a, b) => compareStr(b.dueDate ?? '', a.dueDate ?? ''));
+  }
+}
+
 // newId() puts Date.now() in base 36 (8 characters) right after the prefix. Sample and older ids give ''.
 const addedAt = (id: string) => /_([0-9a-z]{8})[0-9a-z]+$/.exec(id)?.[1] ?? '';
 

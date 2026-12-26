@@ -41,11 +41,13 @@ export function Screen({
   title,
   right,
   footer,
+  maxWidth,
 }: {
   children: React.ReactNode;
   title: string;
   right?: React.ReactNode;
   footer?: React.ReactNode;
+  maxWidth?: number;
 }) {
   const { c } = useTheme();
   const { saveError, loadError, unreadableCopyKept } = useApp();
@@ -101,7 +103,7 @@ export function Screen({
           keyboardShouldPersistTaps="handled"
           // A browser counts every movement of the page as a drag, also its own when Tab reaches a field further down.
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'web' ? 'none' : 'on-drag'}>
-          <View style={[s.col, compact && s.compactCol]}>
+          <View style={[s.col, compact && s.compactCol, maxWidth ? { maxWidth } : null]}>
             <View style={s.header}>
               <Text accessibilityRole="header" style={[s.h1, s.h1Shrink, { color: c.text }]}>
                 {title}
@@ -372,18 +374,20 @@ export function Chips<T extends string>({
   onChange,
   label,
   labels,
+  compact,
 }: {
   options: readonly T[];
   value: T;
   onChange: (v: T) => void;
-  label: string;
+  label?: string;
   labels?: Partial<Record<T, string>>;
+  compact?: boolean;
 }) {
   const { c } = useTheme();
   return (
     <View style={{ marginBottom: space.lg }}>
-      <Text style={[typography.secondary, { color: c.sub, marginBottom: 8, fontWeight: '500' }]}>{label}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      {label ? <Text style={[typography.secondary, { color: c.sub, marginBottom: 8, fontWeight: '500' }]}>{label}</Text> : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: compact ? 6 : 10 }}>
         {options.map((o) => {
           const sel = o === value;
           return (
@@ -396,6 +400,7 @@ export function Chips<T extends string>({
               hitSlop={2}
               style={({ pressed }) => [
                 s.chip,
+                compact && s.compactChip,
                 {
                   backgroundColor: sel ? c.primary : c.chip,
                   borderColor: sel ? c.primary : c.border,
@@ -543,6 +548,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  compactChip: { minWidth: 40, paddingHorizontal: 8 },
   banner: { borderWidth: 1, borderRadius: 10, padding: space.lg, marginBottom: space.lg },
   toastArea: { position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center' },
   toast: {

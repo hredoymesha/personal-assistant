@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
-import { addDays, compareStr, dayOf, isValidDateStr, parseTimeInput, withDay } from '../domain/dates';
+import { addDays, dayOf, isValidDateStr, parseTimeInput, withDay } from '../domain/dates';
 import { normalizeDigits } from '../domain/money';
 import { countOf } from '../domain/plural';
 import { firstPage, limitFor, pageOf, rowsOf, showMore, withKey } from '../domain/paging';
 import { RECURRENCES, RECURRENCE_LABELS, repeatDayOptions, repeatDayUnsure } from '../domain/recurrence';
-import { activeTasks, isOverdueTask } from '../domain/summaries';
+import { filterTasks, isOverdueTask, TASK_FILTERS, type TaskFilter } from '../domain/summaries';
 import type { Priority, Recurrence, Task } from '../domain/types';
 import { TASK_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
@@ -23,6 +23,13 @@ function repeatText(t: Task): string {
   return ` · repeats monthly on day ${t.repeatDay ?? dayOf(t.dueDate)}`;
 }
 
+/** A window gets one column of tasks for every 500 px. */
+const COLUMN = 500;
+
+const EMPTY_TITLES: Record<TaskFilter, string> = {
+  All: 'No tasks yet', Overdue: 'No overdue tasks', Today: 'Nothing due today', Upcoming: 'No upcoming tasks', Done: 'No completed tasks',
+};
+
 const DAY_LABELS: Record<string, string> = { 28: 'Day 28', 29: 'Day 29', 30: 'Day 30', 31: 'Day 31' };
 
 function RepeatDayQuestion({ dueDate, onAnswer }: { dueDate: string; onAnswer: (day: number) => void }) {
@@ -37,7 +44,11 @@ function RepeatDayQuestion({ dueDate, onAnswer }: { dueDate: string; onAnswer: (
 export default function Tasks() {
   const { status, data, today, addTask, updateTask, toggleTask, deleteTask } = useApp();
   const { c } = useTheme();
+  const { width } = useWindowDimensions();
+  const columns = Math.max(1, Math.floor(width / COLUMN));
+  const listWidth = columns > 1 ? columns * COLUMN : undefined;
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<TaskFilter>('All');
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
@@ -51,13 +62,15 @@ export default function Tasks() {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
-  const [paging, setPaging] = useState(() => firstPage(''));
   const needle = q.trim().toLowerCase();
 
-  const list = useMemo(() => activeTasks(data.tasks)
-    .filter((t) => !needle || (t.title + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(needle))
-    .sort((a, b) => Number(a.done) - Number(b.done) || compareStr(a.dueDate ?? '9999', b.dueDate ?? '9999')), [data.tasks, needle]);
-  const page = pageOf(list, limitFor(paging, needle), 'task');
+  const listKey = (text: string, shown: TaskFilter) => `${shown} ${text.trim().toLowerCase()}`;
+  const key = listKey(q, filter);
+  const [paging, setPaging] = useState(() => firstPage(key));
+
+  const list = useMemo(() => filterTasks(data.tasks, filter, today)
+    .filter((t) => !needle || (t.title + ' ' + t.notes + ' ' + t.category).toLowerCase().includes(needle)), [data.tasks, filter, needle, today]);
+  const page = pageOf(list, limitFor(paging, key), 'task');
 
   function open(t?: Task) {
     setEditing(t ? t.id : 'new');
@@ -66,6 +79,7 @@ export default function Tasks() {
   }
 
   const original = data.tasks.find((t) => t.id === editing);
+  const longTitle = (original?.title.length ?? 0) > 35;
 
   function changeDueDate(value: string) {
     setDueDate(value);
@@ -117,10 +131,10 @@ export default function Tasks() {
     }
   }
 
-  if (status === 'loading') return <Screen title="Tasks"><Loading /></Screen>;
+  if (status === 'loading') return <Screen title="Tasks" maxWidth={listWidth}><Loading /></Screen>;
 
   return (
-    <Screen title="Tasks" right={editing ? null : <Button label="＋ New" onPress={() => open()} />}
+    <Screen title="Tasks" right={editing ? null : <Button label="＋ New" onPress={() => open()} />} maxWidth={editing ? undefined : listWidth}
       footer={editing ? (
         <View style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: c.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
           {/* Next to Save, so the reason a save failed is never hidden under the keyboard or the bar. */}
@@ -133,7 +147,9 @@ export default function Tasks() {
       ) : undefined}>
       {editing ? (
         <Card>
-          <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} />
+          {/* The list cuts a long title, so here it shows whole. */}
+          <Field label="Title" value={title} onChangeText={(text) => setTitle(text.replace(/\n/g, ''))} maxLength={200}
+            multiline={longTitle} submitBehavior="blurAndSubmit" rows={longTitle && Platform.OS === 'web' ? Math.ceil(title.length / 35) : undefined} />
           <Field label="Notes - optional" value={notes} onChangeText={setNotes} multiline maxLength={2000} />
           <Field label="Due date - YYYY-MM-DD, optional" value={dueDate} onChangeText={(text) => changeDueDate(normalizeDigits(text))} keyboardType="numbers-and-punctuation" maxLength={10} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
@@ -153,43 +169,55 @@ export default function Tasks() {
       ) : (
         <>
           <Field label="Search tasks" value={q} placeholder="Search…"
-            onChangeText={(text) => { setQ(text); setPaging((p) => withKey(p, text.trim().toLowerCase())); }} />
+            onChangeText={(text) => { setQ(text); setPaging((p) => withKey(p, listKey(text, filter))); }} />
+          <Chips compact={width < 420} options={TASK_FILTERS} value={filter}
+            onChange={(shown) => { setFilter(shown); setPaging((p) => withKey(p, listKey(q, shown))); }} />
           {list.length === 0 ? (
-            <EmptyState title={q ? 'No matching tasks' : 'No tasks yet'} hint={q ? 'Try a different search.' : 'Tap ＋ New to add your first task.'} />
+            <EmptyState title={needle ? 'No matching tasks' : EMPTY_TITLES[filter]}
+              hint={filter !== 'All' ? 'Choose All to see every task.' : needle ? 'Try a different search.' : 'Tap ＋ New to add your first task.'} />
           ) : (
-            <ListPart opened={page.visible.length} onPrevious={(limit) => setPaging({ key: needle, limit })}>
-              {rowsOf(list, page.visible.length).map((t) => (
-                <Card key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} aria-checked={t.done} accessibilityLabel={`Complete ${t.title}`}
-                    onPress={ignoreRepeat(() => toggleTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={[typography.body, { fontSize: 26, lineHeight: 32, color: t.done ? c.success : c.sub }]}>{t.done ? '☑' : '☐'}</Text>
-                  </Pressable>
-                  <View style={{ flex: 1 }}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${t.title}`} onPress={() => open(t)} style={{ minHeight: MIN_TOUCH, justifyContent: 'center' }}>
-                      <Text style={[typography.cardTitle, { color: c.text, textDecorationLine: t.done ? 'line-through' : 'none' }]}>{t.title}</Text>
-                      <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>
-                        {PRIORITY_LABELS[t.priority]} · {t.category}{repeatText(t)}
-                      </Text>
-                      {/* On its own line, so a narrow screen never splits the date in two. */}
-                      {t.dueDate ? (
-                        <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>Due {t.dueDate}{t.dueTime ? ` at ${t.dueTime}` : ''}</Text>
-                      ) : null}
-                    </Pressable>
-                    {t.dueDate && !t.done && repeatDayUnsure(t) ? (
-                      <RepeatDayQuestion dueDate={t.dueDate} onAnswer={(day) => updateTask(t.id, { dueDate: withDay(t.dueDate!, day), repeatDay: day })} />
-                    ) : null}
+            <ListPart opened={page.visible.length} onPrevious={(limit) => setPaging({ key, limit })}>
+              <View style={columns > 1 ? styles.columns : null}>
+                {rowsOf(list, page.visible.length).map((t) => (
+                  <View key={t.id} style={columns > 1 ? { width: `${100 / columns}%`, paddingHorizontal: 5 } : null}>
+                    <Card style={styles.card}>
+                      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.done }} aria-checked={t.done} accessibilityLabel={`Complete ${t.title}`}
+                        onPress={ignoreRepeat(() => toggleTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={[typography.body, { fontSize: 26, lineHeight: 32, color: t.done ? c.success : c.sub }]}>{t.done ? '☑' : '☐'}</Text>
+                      </Pressable>
+                      <View style={{ flex: 1 }}>
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${t.title}`} onPress={() => open(t)} style={{ minHeight: MIN_TOUCH, justifyContent: 'center' }}>
+                          <Text numberOfLines={2} style={[typography.cardTitle, { color: c.text, textDecorationLine: t.done ? 'line-through' : 'none' }]}>{t.title}</Text>
+                          <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>
+                            {PRIORITY_LABELS[t.priority]} · {t.category}{repeatText(t)}
+                          </Text>
+                          {/* On its own line, so a narrow screen never splits the date in two. */}
+                          {t.dueDate ? (
+                            <Text style={[typography.secondary, { color: isOverdueTask(t, today) ? c.danger : c.sub }]}>Due {t.dueDate}{t.dueTime ? ` at ${t.dueTime}` : ''}</Text>
+                          ) : null}
+                        </Pressable>
+                        {t.dueDate && !t.done && repeatDayUnsure(t) ? (
+                          <RepeatDayQuestion dueDate={t.dueDate} onAnswer={(day) => updateTask(t.id, { dueDate: withDay(t.dueDate!, day), repeatDay: day })} />
+                        ) : null}
+                      </View>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={ignoreRepeat(() => deleteTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text style={[typography.body, { fontSize: 20, lineHeight: 24, color: c.danger }]}>🗑</Text>
+                      </Pressable>
+                    </Card>
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${t.title}`} onPress={ignoreRepeat(() => deleteTask(t.id))} style={{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={[typography.body, { fontSize: 20, lineHeight: 24, color: c.danger }]}>🗑</Text>
-                  </Pressable>
-                </Card>
-              ))}
+                ))}
+              </View>
             </ListPart>
           )}
           {page.caption ? <Text style={[typography.caption, { color: c.sub, marginVertical: 8 }]}>{page.caption}</Text> : null}
-          {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more task')}`} onPress={() => setPaging(showMore(paging, needle))} /> : null}
+          {page.hidden ? <Button kind="secondary" label={`Show ${page.nextCount} more`} accessibilityLabel={`Show ${countOf(page.nextCount, 'more task')}`} onPress={() => setPaging(showMore(paging, key))} /> : null}
         </>
       )}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  columns: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
+  card: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 10 },
+});
