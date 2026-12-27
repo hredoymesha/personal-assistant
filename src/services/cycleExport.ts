@@ -1,6 +1,7 @@
 import { computeGroupedMonthSheet, type BillStatus, type CycleBill } from '../domain/cycle';
 import { compareStr, toDateStr, type DateStr } from '../domain/dates';
-import { csvCell as csvText, type ReceiptRow } from '../domain/expenseSheet';
+import { csvCell as csvText } from '../domain/csv';
+import type { ReceiptRow } from '../domain/expenseSheet';
 import { sumMinor, toDecimalString, totalsByCurrency } from '../domain/money';
 import type { AppData } from '../domain/types';
 import { exportBinaryFile, exportTextFile } from './files';

@@ -1,3 +1,4 @@
+import { csvCell, importedText, parseCsv } from './csv';
 import { compareStr, isValidDateStr } from './dates';
 import { decimalsFor, isKnownCurrency, parseMoney, unknownCurrencyMessage, sumMinor, toDecimalString, totalsByCurrency } from './money';
 import type { DateStr } from './dates';
@@ -159,11 +160,6 @@ export function dayRows(days: readonly ExpenseDay[], rows: readonly DailyExpense
   return drawn;
 }
 
-export function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-}
-
 /** Oldest first, the one order every export uses. */
 export function sortEntriesForExport(entries: DailyExpenseEntry[]): DailyExpenseEntry[] {
   const { compare } = new Intl.Collator();
@@ -255,51 +251,37 @@ export function dailyReceiptsToCsv(receipts: ReceiptAttachment[], entries: Daily
 }
 export const exportDailyExpenseCsv = dailyExpenseEntriesToCsv;
 
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = []; let row: string[] = []; let cell = ''; let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
-    else if (c === '"') quoted = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); if (row.some(Boolean)) rows.push(row); row = []; cell = ''; }
-    else cell += c;
-  }
-  if (cell || row.length) { row.push(cell); if (row.some(Boolean)) rows.push(row); }
-  return rows;
-}
-
 export interface DailyExpenseImportPreview { line: number; entry?: Omit<DailyExpenseEntry, 'id'>; duplicate: boolean; error?: string }
 export function previewDailyExpenseCsv(text: string, defaultCurrency = 'BDT', existing: DailyExpenseEntry[] = [], fields: DailyExpenseField[] = [], customCurrencies: readonly string[] = []): DailyExpenseImportPreview[] {
-  const rows = parseCsv(text.replace(/^\uFEFF/, ''));
+  const rows = parseCsv(text);
   if (!rows.length) return [];
-  const headers = rows[0].map((x) => x.trim().toLowerCase());
+  const headers = rows[0].cells.map((x) => importedText(x).toLowerCase());
   const index = (name: string) => headers.indexOf(name.trim().toLowerCase());
-  if (index('date') < 0 || index('amount') < 0) return [{ line: 1, duplicate: false, error: 'Header must include "date" and "amount" columns' }];
+  if (index('date') < 0 || index('amount') < 0) return [{ line: rows[0].line, duplicate: false, error: 'Header must include "date" and "amount" columns' }];
   const key = (e: Omit<DailyExpenseEntry, 'id'>) => [e.date, e.amountMinor, e.currency, e.category, e.note].join('\u001f');
   const seen = new Set(existing.map(key));
-  return rows.slice(1).map((row, i): DailyExpenseImportPreview | null => {
-    const get = (name: string) => (index(name) >= 0 ? (row[index(name)] ?? '').trim() : '');
+  return rows.slice(1).map(({ line, cells }): DailyExpenseImportPreview | null => {
+    const get = (name: string) => (index(name) >= 0 ? importedText(cells[index(name)]) : '');
     const rawDate = get('date');
     const rawCategory = get('category') || get('place');
     if (!rawDate && (/^total for\b/i.test(rawCategory) || /^grand total$/i.test(rawCategory))) return null;
     const date = parseExpenseSheetDate(get('date'));
     const currency = (get('currency') || defaultCurrency).toUpperCase();
     const amountMinor = parseMoney(get('amount'), currency);
-    if (!date) return { line: i + 2, duplicate: false, error: `Invalid date "${get('date')}"` };
-    if (!isKnownCurrency(currency, customCurrencies)) return { line: i + 2, duplicate: false, error: unknownCurrencyMessage(currency) };
-    if (amountMinor === null || amountMinor <= 0) return { line: i + 2, duplicate: false, error: `Invalid amount "${get('amount')}" (max ${decimalsFor(currency)} decimals)` };
+    if (!date) return { line, duplicate: false, error: `Invalid date "${get('date')}"` };
+    if (!isKnownCurrency(currency, customCurrencies)) return { line, duplicate: false, error: unknownCurrencyMessage(currency) };
+    if (amountMinor === null || amountMinor <= 0) return { line, duplicate: false, error: `Invalid amount "${get('amount')}" (max ${decimalsFor(currency)} decimals)` };
     const customValues: Record<string, string> = {};
     for (const field of fields) {
       const value = get(field.name);
       if (!value) continue;
-      if (field.type === 'choice' && !field.options.includes(value)) return { line: i + 2, duplicate: false, error: `"${value}" is not an option of ${field.name}` };
+      if (field.type === 'choice' && !field.options.includes(value)) return { line, duplicate: false, error: `"${value}" is not an option of ${field.name}` };
       customValues[field.id] = value;
     }
     const entry: Omit<DailyExpenseEntry, 'id'> = { sheetId: get('sheetId'), date, amountMinor, currency, category: rawCategory || 'Other', note: get('note'), customValues };
-    if (entry.category.length > 80 || entry.note.length > 500) return { line: i + 2, duplicate: false, error: 'Category or note is too long' };
+    if (entry.category.length > 80 || entry.note.length > 500) return { line, duplicate: false, error: 'Category or note is too long' };
     const duplicate = seen.has(key(entry)); seen.add(key(entry));
-    return { line: i + 2, entry, duplicate };
+    return { line, entry, duplicate };
   }).filter((row): row is DailyExpenseImportPreview => row !== null);
 }
 

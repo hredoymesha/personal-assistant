@@ -4,25 +4,38 @@ import type { Expense } from './types';
 
 const HEADER = ['date', 'amount', 'currency', 'category', 'note'];
 
-/** Neutralise spreadsheet formula injection when opened in Excel/Sheets. */
-function cell(v: string): string {
-  let s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  if (/[",\n\r]/.test(s)) s = `"${s.replace(/"/g, '""')}"`;
-  return s;
+/** Neutralise spreadsheet formula injection when opened in Excel/Sheets. Import takes the added ' off again. */
+export function csvCell(value: string): string {
+  const safe = /^'*[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** The text of an imported cell, without the ' that csvCell put before it. */
+export function importedText(cell = ''): string {
+  return cell.trim().replace(/^'(?='*[=+\-@\t\r])/, '');
 }
 
 export function expensesToCsv(expenses: Expense[]): string {
   const rows = expenses.map((e) =>
-    [e.date, toDecimalString(e.amountMinor, e.currency), e.currency, e.category, e.note].map(cell).join(','),
+    [e.date, toDecimalString(e.amountMinor, e.currency), e.currency, e.category, e.note].map(csvCell).join(','),
   );
   return [HEADER.join(','), ...rows].join('\n') + '\n';
 }
 
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [], cur = '', q = false;
-  for (let i = 0; i < text.length; i++) {
+export interface CsvRow { line: number; cells: string[] }
+
+/** Rows with the line of the file they start on; empty rows are left out. */
+export function parseCsv(text: string): CsvRow[] {
+  const rows: CsvRow[] = [];
+  let row: string[] = [], cur = '', q = false, line = 1, start = 1;
+  const endRow = () => {
+    row.push(cur); cur = '';
+    if (row.some((x) => x.trim() !== '')) rows.push({ line: start, cells: row });
+    row = []; start = line;
+  };
+  for (let i = text.startsWith('\uFEFF') ? 1 : 0; i < text.length; i++) {
     const c = text[i];
+    if (c === '\n' || (c === '\r' && text[i + 1] !== '\n')) line++;
     if (q) {
       if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; }
       else if (c === '"') q = false;
@@ -30,14 +43,11 @@ export function parseCsv(text: string): string[][] {
     } else if (c === '"') q = true;
     else if (c === ',') { row.push(cur); cur = ''; }
     else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++;
-      row.push(cur); cur = '';
-      if (row.some((x) => x !== '')) rows.push(row);
-      row = [];
+      if (c === '\r' && text[i + 1] === '\n') { i++; line++; }
+      endRow();
     } else cur += c;
   }
-  row.push(cur);
-  if (row.some((x) => x !== '')) rows.push(row);
+  endRow();
   return rows;
 }
 
@@ -45,16 +55,15 @@ export interface CsvImportRow { line: number; expense?: Omit<Expense, 'id' | 'sa
 
 /** Parses expense CSV into reviewable rows; nothing is saved here. */
 export function parseExpenseCsv(text: string, defaultCurrency: string, customCurrencies: readonly string[] = []): CsvImportRow[] {
-  const rows = parseCsv(text.replace(/^﻿/, ''));
+  const rows = parseCsv(text);
   if (!rows.length) return [];
-  const head = rows[0].map((h) => h.trim().toLowerCase());
+  const head = rows[0].cells.map((h) => h.trim().toLowerCase());
   const idx = (n: string) => head.indexOf(n);
   if (idx('date') < 0 || idx('amount') < 0) {
-    return [{ line: 1, error: 'Header must include "date" and "amount" columns' }];
+    return [{ line: rows[0].line, error: 'Header must include "date" and "amount" columns' }];
   }
-  return rows.slice(1).map((r, i) => {
-    const line = i + 2;
-    const get = (n: string) => (idx(n) >= 0 ? (r[idx(n)] ?? '').trim() : '');
+  return rows.slice(1).map(({ line, cells }) => {
+    const get = (n: string) => (idx(n) >= 0 ? importedText(cells[idx(n)]) : '');
     const currency = (get('currency') || defaultCurrency).toUpperCase();
     const date = get('date');
     if (!isValidDateStr(date)) return { line, error: `Invalid date "${date}" (use YYYY-MM-DD)` };

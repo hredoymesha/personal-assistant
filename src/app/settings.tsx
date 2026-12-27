@@ -215,7 +215,7 @@ export default function Settings() {
       setPendingJson(r.data); setFromEncrypted(false); setPendingEnc(null); setPendingCsv(null); setConfirmReplace(false); setReplacePhrase(''); setMsg(null);
     } else {
       if (isBinaryText(trimmed)) return setMsg({ tone: 'danger', text: NOT_A_BACKUP_MESSAGE });
-      const rows = parseExpenseCsv(trimmed, data.settings.currency, data.settings.customCurrencies);
+      const rows = parseExpenseCsv(text, data.settings.currency, data.settings.customCurrencies);
       if (!rows.length) return setMsg({ tone: 'danger', text: 'No rows found.' });
       setPendingCsv(rows); setPendingJson(null); setMsg(null);
     }
