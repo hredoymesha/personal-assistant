@@ -66,7 +66,7 @@ GitHub Actions runs these and a web export on every push. Pushes to `main` also 
 
 - Tested on one Android phone so far, and not on iPhone.
 - Reloading the web version while offline doesn't work.
-- Long lists get slow after a few thousand records.
+- On a phone, a save takes a few seconds once there are several thousand records of every kind.
 - Receipts can use up to 20 MB in all, and a whole backup about 30 MB.
 - The interface is in English; the command box also understands Bangla.
 

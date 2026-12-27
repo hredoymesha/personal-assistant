@@ -25,4 +25,4 @@ Google OAuth client IDs are public by design, but this repo still leaves them ou
 
 ## Dependencies
 
-`npm audit` reports advisories in Expo and React Native build tooling. Spreadsheet import uses SheetJS `xlsx` 0.20.3 from the SheetJS CDN because the fixed versions aren't published on npm; the lockfile pins its integrity hash.
+`npm audit --omit=dev` finds no known problems in the packages the app uses. A plain `npm audit` can list some in the test tools. Spreadsheet import uses SheetJS `xlsx` 0.20.3 from the SheetJS CDN because the fixed versions aren't published on npm; the lockfile pins its integrity hash.

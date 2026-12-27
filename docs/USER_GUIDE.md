@@ -1,12 +1,12 @@
 # Using Personal Assistant
 
-A quick tour of the five tabs. If you just want to look around, tap **Load sample data** on Home. Everything it adds starts with "Sample:" and **Settings > Remove sample data** takes it all out again without touching your own entries.
+A quick tour of the five tabs. If you just want to look around, tap **Load sample data** on Home. Nearly everything it adds starts with "Sample:", and **Settings > Remove sample data** takes it all out again without touching your own entries.
 
 ## Home
 
 Today's tasks and the next 7 days, then this month's income and bills. Below that, Spending, Wallets, Debts, Savings and Task activity each take one line with the main figure. Tap a line to see the details.
 
-The **＋ Task** and **＋ Expense** buttons jump straight to a new entry.
+The **＋ Task** and **＋ Expense** buttons open Tasks and Money, where you add a new one.
 
 The quick command box takes a sentence like "I spent 120 taka on transport yesterday" or "kal 200 taka bazar" and turns it into a draft. Nothing is saved until you check the draft and tap Confirm. If the sentence leaves something out, such as the amount or the category, it asks instead of guessing. A price without a currency gets the default one from Settings, and "kal" is yesterday for an expense and tomorrow for a task or reminder. Amounts like "2 thousand 500", "আড়াই হাজার" or "fifty taka" are read in full. After a correction like "500 taka, sorry 600" the last amount is used and the first stays one tap away. A time without am or pm, like "at 9:30", gives you both to tap; "রাত আটটায়" is read as 20:00 and "রাত সাড়ে আটটায়" as 20:30.
 
@@ -22,11 +22,11 @@ To speak instead of typing, tap **Speak English** or **Speak বাংলা**, 
 
 Tap **＋ New**, give the task a title and, if you like, notes, a due date, a time, a priority, a category and a repeat. A repeating task moves to its next date when you finish it. If it was late and today's time is still ahead, that is today.
 
-Search finds tasks as you type. Finished tasks can be reopened. Deleted tasks go to Trash.
+Search finds tasks as you type. **All**, **Overdue**, **Today**, **Upcoming** and **Done** choose which tasks you see; an open task without a date is under Upcoming. Finished tasks can be reopened. Deleted tasks go to Trash.
 
 ## Money
 
-**Expenses**: amount, category, date and an optional note. Pick a wallet only if the money came out of it; the wallet's balance goes down by the same amount. The list is grouped by month, with earlier years folded; search looks in all of them. You can attach a photo or PDF of the receipt. Big photos are shrunk to a readable size (and HEIC or WebP photos turned into JPEG) when attached. All receipts together can use up to 20 MB, so that a backup with the photos inside stays small enough to restore on a phone.
+**Expenses**: amount, category, date and an optional note. Pick a wallet only if the money came out of it; the wallet's balance goes down by the same amount. The list is grouped by month, with earlier years folded; search looks in all of them. You can attach a photo or PDF of the receipt. Big photos are shrunk to a readable size (and HEIC or WebP photos turned into JPEG) when attached. All receipts together can use up to 20 MB, so that a backup with the photos inside stays small enough to restore on a phone. **Export expenses** saves this month, last month or all of them as CSV, Excel or PDF; Excel and PDF include the receipt photos.
 
 **Savings**: create a goal with a target, then add to it as you save.
 
@@ -38,7 +38,7 @@ Search finds tasks as you type. Finished tasks can be reopened. Deleted tasks go
 
 ## Cycle
 
-**Bills**: monthly bills such as rent, electricity or internet. A bill shows from the month you add it. Pay all of a bill or part of it; whatever is left carries into next month. Each bill shows **Pay** and **Edit**; **More** holds the rest, including receipts and Delete. Once a bill is paid, **Receipt** takes the place of **Pay**. **Change this month** sets a different amount or category for one month only. A bill with an **installment count** asks for one installment a month from the month you add it; after the last one it only asks for what is still unpaid. **Skip this month** makes one month free; **Pause** makes every month free from the one you are looking at until you press **Resume**. Months you already paid stay as they are, older unpaid money is still owed, and an installment plan runs longer by the months you skip. **Add starter categories** gives you a list of common bill groups to start from, which you can rename and reorder.
+**Bills**: monthly bills such as rent, electricity or internet. A bill shows from the month you add it. Pay all of a bill or part of it; whatever is left carries into next month. Each bill shows **Pay** and **Edit**; **More** holds the rest, including receipts and Delete. Once a bill is paid, **Receipt** takes the place of **Pay**. **Change this month** sets a different amount or category for one month only. A bill with a number under **Installments** asks for one installment a month from the month you add it; after the last one it only asks for what is still unpaid. **Skip this month** makes one month free; **Pause** makes every month free from the one you are looking at until you press **Resume**. Months you already paid stay as they are, older unpaid money is still owed, and an installment plan runs longer by the months you skip. **Add starter categories** gives you a list of common bill groups to start from, which you can rename and reorder.
 
 **Income**: what came in this month.
 
@@ -46,13 +46,15 @@ Search finds tasks as you type. Finished tasks can be reopened. Deleted tasks go
 
 **Month**: income against bills, what's paid and what's left. If bills are bigger than income it says so plainly as a shortfall. **Close month** makes that month read-only; you can reopen it, and each close and reopen is kept in the lock history.
 
+Below each of these four you can export the month as CSV, Excel or PDF. Excel and PDF include the receipt photos.
+
 **Daily sheet**: a day-by-day list, like a notebook. Each entry has a date, a place, an amount and a note, and you can add your own columns. Dates can be typed with Bengali digits. Filter by date range or search, then export the filtered list as CSV, Excel or PDF, each with its own button. Receipts come along: the CSV names them next to each entry, the Excel file has a Receipts sheet with the date, place, amount and the photo itself, and the PDF ends with the photos by date. Imports from CSV or Excel show a preview first, and rows you already have are flagged as duplicates.
 
 ## Settings
 
 Theme, default currency for new entries, and these sections:
 
-- **Reminders**: a notification for tasks with a due date and unpaid Cycle bills, on the due day or one day before, at the time you choose. A repeating task left undone reminds you again on its next day. The phone asks for notification permission the first time there is something to remind. In the browser, reminders show at the top of Home. Tap **Allow notifications** to get them as notifications too, with the same buttons, while the app is open in a tab. A tab in the background can be up to a minute late, and nothing comes while the browser is closed.
+- **Reminders**: a notification for tasks with a due date and unpaid Cycle bills, on the due day or one day before, at the time you choose. If you choose the due day, a task with its own time reminds you at that time instead. **Snooze 10 min** on a notification brings it back later, and **Mark done** finishes the task. A repeating task left undone reminds you again on its next day. The phone asks for notification permission the first time there is something to remind. In the browser, reminders show at the top of Home. Tap **Allow notifications** to get them as notifications too, with the same buttons, while the app is open in a tab. A tab in the background can be up to a minute late, and nothing comes while the browser is closed.
 - **Emergency SOS**: the number the SOS button calls, 999 by default.
 - **Backup & move your data**: encrypted backups, restore, and plain-text exports. See below.
 - **Trash**: deleted items stay here for 30 days. Restore them, delete them for good, or empty the Trash.
