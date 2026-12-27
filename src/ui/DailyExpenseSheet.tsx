@@ -265,7 +265,7 @@ export default function DailyExpenseSheet() {
         <Text style={[typography.secondary, { color: c.sub, marginBottom: space.sm }]}>
           Add your own columns to this sheet.
         </Text>
-        <Field label="Column name" value={newFieldName} onChangeText={setNewFieldName} placeholder="e.g. Payment Method, Vehicle" />
+        <Field label="Column name" value={newFieldName} onChangeText={setNewFieldName} placeholder="e.g. Vehicle" />
         <Chips label="Column type" options={FIELD_TYPES} value={newFieldType} onChange={setNewFieldType} />
         {newFieldType === 'choice' ? (
           <Field

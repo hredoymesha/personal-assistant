@@ -264,7 +264,7 @@ export default function Settings() {
               </Text>
             ) : null}
             {webStorageStatus?.supported && !webStorageStatus.persisted ? (
-              <Button kind="secondary" label="Ask the browser to keep this data" onPress={() => void requestWebStorage()} style={{ marginTop: 12 }} />
+              <Button kind="secondary" label="Keep data in this browser" onPress={() => void requestWebStorage()} style={{ marginTop: 12 }} />
             ) : null}
             {storageMsg ? <View style={{ marginTop: 12 }}><Banner tone={storageMsg.tone} text={storageMsg.text} /></View> : null}
           </Card>
@@ -284,7 +284,7 @@ export default function Settings() {
             <Button kind="secondary" label="Restore from file…" onPress={chooseFile} />
           </View>
           <View style={{ marginTop: 12 }}>
-            <Field label="Paste backup text - encrypted backup, backup JSON, or expenses CSV" value={paste} onChangeText={onPasteChange} error={pasteError} multiline />
+            <Field label="Paste a backup or expenses CSV" value={paste} onChangeText={onPasteChange} error={pasteError} multiline />
             <Button kind="secondary" label="Review pasted text" onPress={() => stage(paste)} />
           </View>
           <View style={{ marginTop: 12 }}>
@@ -332,7 +332,7 @@ export default function Settings() {
               </Text>
             </View>
           ) : null}
-          <Text style={{ color: c.danger, marginVertical: 8 }}>This REPLACES all data currently on this device - you can undo right after.</Text>
+          <Text style={{ color: c.danger, marginVertical: 8 }}>This REPLACES all data on this device. You can undo right after.</Text>
           {data.trash.length ? (
             <Text style={{ color: c.sub, marginBottom: 8 }}>
               Backups do not include Trash, so the {countOf(trashList.length, 'item')} in Trash on this device will be gone after restoring.
@@ -340,12 +340,11 @@ export default function Settings() {
           ) : null}
           {!confirmReplace ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Continue to replace data" style={{ flex: 1 }} onPress={() => setConfirmReplace(true)} />
+              <Button label="Replace data…" style={{ flex: 1 }} onPress={() => setConfirmReplace(true)} />
               <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setPendingJson(null); setFromEncrypted(false); }} />
             </View>
           ) : (
             <>
-              <Text style={{ color: c.danger, fontSize: 13, marginBottom: 6 }}>Type REPLACE to confirm that current data will be overwritten.</Text>
               <Field
                 label="Type REPLACE to confirm"
                 value={replacePhrase}
@@ -408,7 +407,7 @@ export default function Settings() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button
                 kind="secondary"
-                label={isRedo ? 'Redo - return to my latest data' : 'Undo restore - revert to previous data'}
+                label={isRedo ? 'Redo' : 'Undo restore'}
                 style={{ flex: 1 }}
                 onPress={async () => {
                   const res = await executeUndoWithCapture(undoSnapshot.id, data, app.replaceAll);
@@ -653,7 +652,6 @@ export default function Settings() {
         {confirmDelete ? (
           <>
             <Text style={{ color: c.danger, marginBottom: 8 }}>This erases all app data here, including receipt photos and Undo copies. It also signs out of Google Drive and forgets the automatic backup passphrase. Backups in your Drive stay. This cannot be undone, so back up first if unsure.</Text>
-            <Text style={{ color: c.danger, fontSize: 13, marginBottom: 6 }}>Type DELETE to confirm.</Text>
             <Field
               label="Type DELETE to confirm"
               value={deletePhrase}
@@ -664,7 +662,7 @@ export default function Settings() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button
                 kind="danger"
-                label="Yes, erase everything"
+                label="Erase everything"
                 disabled={deletePhrase.trim() !== 'DELETE'}
                 style={{ flex: 1 }}
                 onPress={async () => {

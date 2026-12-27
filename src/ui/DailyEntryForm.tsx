@@ -82,7 +82,7 @@ export function DailyEntryForm({ sheetId, fields, entry, onDone }: {
       </View>
 
       <View style={{ gap: space.xs }}>
-        <Field label="Place / category" value={place} onChangeText={setPlace} placeholder="Lunch, Rickshaw, Groceries" />
+        <Field label="Place / category" value={place} onChangeText={setPlace} placeholder="Lunch, Rickshaw" />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: space.xs }}>
           {QUICK_PLACES.map((qp) => (
             <Pressable
@@ -112,7 +112,7 @@ export function DailyEntryForm({ sheetId, fields, entry, onDone }: {
       <Field label={`Amount - ${currency}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="456.5" />
       <CurrencyPicker label="Currency" value={currency} onChange={setCurrency} />
 
-      <Field label="Note / memo - optional" value={note} onChangeText={setNote} placeholder="e.g. Canteen lunch - shared with Fahim" />
+      <Field label="Note / memo - optional" value={note} onChangeText={setNote} placeholder="e.g. With Fahim" />
 
       {fields.map((field) => {
         const val = customValues[field.id] ?? '';

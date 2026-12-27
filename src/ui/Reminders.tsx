@@ -273,7 +273,7 @@ export function ReminderSettingsCard() {
     <Card>
       <Text style={[typography.body, { color: c.sub, marginBottom: 12 }]}>
         {remindersUseSystemNotifications
-          ? 'Notifications for tasks with a due date and for unpaid Cycle bills. They are set on this phone only and update by themselves.'
+          ? 'For tasks with a due date and unpaid Cycle bills, on this phone only.'
           : remindersCanNotify
             ? 'Shown at the top of Home, and as notifications while the app is open.'
             : 'Shown at the top of Home while the app is open.'}

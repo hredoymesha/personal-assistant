@@ -143,7 +143,7 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
 
             <Field
               label="Recipient phone number"
-              placeholder="e.g. 01712-345678 or +8801..."
+              placeholder="e.g. 01712-345678"
               value={phone}
               onChangeText={(text) => {
                 setPhone(text);
@@ -233,12 +233,12 @@ export function DebtReminderModal({ debt, contacts, onClose }: DebtReminderModal
             ) : null}
 
             <Text style={{ color: c.sub, fontSize: 12, marginBottom: space.lg, lineHeight: 16 }}>
-              This opens WhatsApp with the message ready. You send it yourself, and the debt is not marked as paid.
+              You send the message yourself in WhatsApp. The debt is not marked as paid.
             </Text>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button
-                label="Open in WhatsApp"
+                label="Open WhatsApp"
                 onPress={handleOpenWhatsApp}
                 disabled={!isPhoneValid || openMinor <= 0}
                 style={{ flex: 1 }}

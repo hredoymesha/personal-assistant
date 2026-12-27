@@ -152,7 +152,7 @@ export default function Tasks() {
             <Button kind="secondary" label="Tomorrow" onPress={() => changeDueDate(addDays(today, 1))} />
             <Button kind="secondary" label="None" onPress={() => { changeDueDate(''); setDueTime(''); }} />
           </View>
-          <Field label="Time, optional (for example 4:15 pm or 16:15)" value={dueTime} onChangeText={setDueTime} keyboardType="default" maxLength={8} />
+          <Field label="Time - optional, e.g. 4:15 pm or 16:15" value={dueTime} onChangeText={setDueTime} keyboardType="default" maxLength={8} />
           <Chips label="Priority" options={PRIORITIES} labels={PRIORITY_LABELS} value={priority} onChange={setPriority} />
           <Chips label="Category" options={TASK_CATEGORIES} value={category as (typeof TASK_CATEGORIES)[number]} onChange={setCategory} />
           <Chips label="Repeat" options={RECURRENCES} labels={RECURRENCE_LABELS} value={recurrence} onChange={setRecurrence} />

@@ -105,7 +105,7 @@ function ExpenseForm({ initial, editingId, onSaved, onDone }: { initial: Expense
       <CurrencyPicker label="Currency" value={currency} onChange={(value) => { setCurrency(value); if (!data.wallets.some((wallet) => wallet.id === walletId && wallet.currency === value)) setWalletId(null); }} />
       {currencyWallets.length ? (
         <Chips
-          label="Wallet - optional, lowers that wallet's balance"
+          label="Wallet - optional, lowers its balance"
           options={['none', ...currencyWallets.map((wallet) => wallet.id)]}
           labels={{ none: 'No wallet', ...Object.fromEntries(currencyWallets.map((wallet) => [wallet.id, wallet.name])) }}
           value={walletId && currencyWallets.some((wallet) => wallet.id === walletId) ? walletId : 'none'}

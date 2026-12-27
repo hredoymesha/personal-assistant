@@ -206,7 +206,7 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
     <Card style={{ marginBottom: 0 }}>
       <Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 16, marginBottom: 6 }}>Encrypted backup</Text>
       <Text style={{ color: c.sub, fontSize: 14, marginBottom: 8 }}>
-        Your data is encrypted on this device with your passphrase before it is saved. The passphrase is never stored or sent.
+        Encrypted on this device with your passphrase, which is never stored or sent.
       </Text>
       <Text style={{ color: c.sub, fontSize: 13, marginBottom: 10, lineHeight: 18 }}>
         • Takes 5 to 30 seconds on a phone.
@@ -266,7 +266,7 @@ export function CreateEncryptedBackup({ data, today, onDone }: { data: AppData; 
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-        <Button label={busy ? 'Working…' : 'Create backup file'} disabled={busy} onPress={submit} style={{ flex: 1 }} />
+        <Button label={busy ? 'Working…' : 'Create backup'} disabled={busy} onPress={submit} style={{ flex: 1 }} />
         <Button kind="secondary" label={cancelling ? 'Cancelling…' : 'Cancel'} disabled={cancelling || (busy && phase !== 'encrypting')} onPress={cancelOrClose} style={{ flex: 1 }} />
       </View>
     </Card>

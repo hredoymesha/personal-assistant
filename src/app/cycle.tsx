@@ -365,7 +365,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
     const repayBy = paidBy !== 'self' ? repayDueDate.trim() : '';
     if (repayBy && !isValidDateStr(repayBy)) {
-      setFormError('Enter the repayment due date as YYYY-MM-DD, for example 2026-12-31.');
+      setFormError('Enter the repay-by date as YYYY-MM-DD, for example 2026-12-31.');
       return;
     }
 
@@ -494,7 +494,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
           A new bill starts in {today.slice(0, 7)}. It will not show in {monthKey}.
         </Text>
       ) : null}
-      <Field label="Bill name" value={name} onChangeText={setName} placeholder="e.g. Electricity, Internet, Rent" />
+      <Field label="Bill name" value={name} onChangeText={setName} placeholder="e.g. Electricity, Rent" />
 
       {customGroups.length > 0 ? (
         <Chips
@@ -526,8 +526,8 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         onChange={(v) => setAutopay(v === 'Autopay')}
       />
       <Field label="Due day of month - 1 to 31" value={dueDayStr} onChangeText={setDueDayStr} keyboardType="numeric" placeholder="5" />
-      <Field label="Payee / provider" value={payee} onChangeText={setPayee} placeholder="e.g. DESCO, Dot Internet" />
-      <Field label="Installment count - optional, leave empty if it never ends" value={installmentStr} onChangeText={setInstallmentStr} keyboardType="numeric" placeholder="e.g. 12" />
+      <Field label="Payee / provider" value={payee} onChangeText={setPayee} placeholder="e.g. DESCO" />
+      <Field label="Installments - optional, empty if it never ends" value={installmentStr} onChangeText={setInstallmentStr} keyboardType="numeric" placeholder="e.g. 12" />
 
       <Chips
         label="Paid by - self or external party"
@@ -545,15 +545,15 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       {paidBy !== 'self' ? (
         <View style={{ gap: 8, marginTop: 4, padding: 8, backgroundColor: c.card, borderRadius: 6, borderWidth: 1, borderColor: c.border }}>
           <Text style={{ color: c.sub, fontSize: 12 }}>
-            ℹ️ When someone else pays, the bill counts as paid and what you owe them is added to Debts.
+            The bill counts as paid, and what you owe is added to Debts.
           </Text>
           <Field
             label="Payer / lender name"
             value={payerName}
             onChangeText={setPayerName}
-            placeholder="e.g. Rahim, Standard Chartered, Amex"
+            placeholder="e.g. Rahim, Amex"
           />
-          <DateField label="Repayment due date - optional, YYYY-MM-DD" value={repayDueDate} onChange={setRepayDueDate} today={today} />
+          <DateField label="Repay by - optional, YYYY-MM-DD" value={repayDueDate} onChange={setRepayDueDate} today={today} />
         </View>
       ) : null}
 
@@ -586,7 +586,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
             Total Remaining for {monthKey}: {displayMoney(rem, payModalBill.currency)}
           </Text>
           <Field
-            label={`Payment amount - ${payModalBill.currency}, partial or full`}
+            label={`Amount - ${payModalBill.currency}, partial or full`}
             value={payAmountStr}
             onChangeText={setPayAmountStr}
             keyboardType="numeric"
@@ -692,7 +692,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                 label="New group name"
                 value={newGroupName}
                 onChangeText={setNewGroupName}
-                placeholder="e.g. Utilities, Subscriptions, Office"
+                placeholder="e.g. Utilities, Office"
               />
             </View>
             <Button
@@ -1201,7 +1201,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
       {open ? (
         <Card>
           <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>Add income</Text>
-          <Field label="Income source" value={source} onChangeText={setSource} placeholder="e.g. Salary, Client A, Freelance" />
+          <Field label="Income source" value={source} onChangeText={setSource} placeholder="e.g. Salary, Freelance" />
           <Field label={`Amount - ${cur}`} value={amountStr} onChangeText={setAmountStr} keyboardType="numeric" placeholder="0.00" />
           <DateField label="Received date - YYYY-MM-DD" value={date} onChange={setDate} today={today} />
 
@@ -1418,7 +1418,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
           label={summary.isClosed ? 'Reason for reopening - optional' : 'Lock note - optional'}
           value={lockReason}
           onChangeText={setLockReason}
-          placeholder={summary.isClosed ? 'Why does this month need editing?' : 'What was completed or reviewed?'}
+          placeholder={summary.isClosed ? 'Why does this month need editing?' : 'What was reviewed?'}
           multiline
           maxLength={240}
         />

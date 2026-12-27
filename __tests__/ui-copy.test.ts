@@ -20,4 +20,12 @@ describe('screen text', () => {
     expect(source).toContain('e.g. &quot;I spent 120 taka on transport&quot;. Nothing is saved until you confirm.');
     expect(source.match(/A local command parser/g)).toBeNull();
   });
+
+  it('asks once for the word before replacing or erasing everything', () => {
+    const source = readFileSync(join(__dirname, '..', 'src', 'app', 'settings.tsx'), 'utf8');
+    for (const word of ['REPLACE', 'DELETE']) {
+      expect(source.split(`Type ${word} to confirm`)).toHaveLength(2);
+      expect(source).toContain(`Phrase.trim() !== '${word}'`);
+    }
+  });
 });
