@@ -46,8 +46,4 @@ describe('Home with many tasks', () => {
     }
     expect(home).toContain('total > TASKS_SHOWN ?');
   });
-
-  it('does not stretch one card to the height of the other', () => {
-    expect(home).toContain("wide ? { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }");
-  });
 });

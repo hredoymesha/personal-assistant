@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { isOverdueTask, monthTotals, goalProgress, recentExpenses, tasksDueOn, upcomingTasks, netDebt, trackedExpensesForTotals } from '../domain/summaries';
 import { formatMoney, sumMinor } from '../domain/money';
@@ -96,8 +96,6 @@ function totalOrCount(items: { currency: string; minor: number }[], noun: string
 export default function Home() {
   const { status, data, today, loadSample } = useApp();
   const { c } = useTheme();
-  const { width } = useWindowDimensions();
-  const wide = width >= 640;
 
   const { dueToday, overdue } = useMemo(() => {
     const due = tasksDueOn(data.tasks, today);
@@ -197,100 +195,95 @@ export default function Home() {
           action={<Button kind="secondary" label="Load sample data" onPress={loadSample} />} />
       ) : null}
 
-      <View style={wide ? { flexDirection: 'row', alignItems: 'flex-start', gap: 12 } : undefined}>
-        <View style={wide ? { flex: 1 } : undefined}>
-          <Card>
-            <CardHead title={dueToday.length ? `Today (${dueToday.length})` : 'Today'} action="Open Tasks" onPress={() => router.push('/tasks')} />
-            {dueToday.length ? dueToday.slice(0, TASKS_SHOWN).map((t) => <TaskLine key={t.id} title={t.title} when={t.dueTime} />)
-              : <Text style={[typography.body, { color: c.sub }]}>No tasks due today.</Text>}
-            <MoreTasks total={dueToday.length} />
-            {overdue.length ? (
-              <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 10, paddingTop: 10 }}>
-                <Text style={[typography.caption, { color: c.danger, fontWeight: '700' }]}>⚠ Overdue ({overdue.length})</Text>
-                {overdue.slice(0, TASKS_SHOWN).map((t) => <TaskLine key={t.id} title={t.title} when={t.dueDate} />)}
-                <MoreTasks total={overdue.length} />
-              </View>
-            ) : null}
-            <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 10, paddingTop: 10 }}>
-              <Text style={[typography.caption, { color: c.sub, fontWeight: '700' }]}>Next 7 days</Text>
-              {upcoming.length ? upcoming.slice(0, TASKS_SHOWN).map((t) => (
-                <Text key={t.id} numberOfLines={2} style={[typography.secondary, { color: c.sub, paddingTop: 6 }]}>{t.dueDate} · {t.title}</Text>
-              )) : <Text style={[typography.secondary, { color: c.sub, paddingTop: 6 }]}>Nothing coming up.</Text>}
-              <MoreTasks total={upcoming.length} />
+      <Card>
+        <CardHead title={dueToday.length ? `Today (${dueToday.length})` : 'Today'} action="Open Tasks" onPress={() => router.push('/tasks')} />
+        {dueToday.length ? dueToday.slice(0, TASKS_SHOWN).map((t) => <TaskLine key={t.id} title={t.title} when={t.dueTime} />)
+          : <Text style={[typography.body, { color: c.sub }]}>No tasks due today.</Text>}
+        <MoreTasks total={dueToday.length} />
+        {overdue.length ? (
+          <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 10, paddingTop: 10 }}>
+            <Text style={[typography.caption, { color: c.danger, fontWeight: '700' }]}>⚠ Overdue ({overdue.length})</Text>
+            {overdue.slice(0, TASKS_SHOWN).map((t) => <TaskLine key={t.id} title={t.title} when={t.dueDate} />)}
+            <MoreTasks total={overdue.length} />
+          </View>
+        ) : null}
+        <View style={{ borderTopWidth: 1, borderTopColor: c.border, marginTop: 10, paddingTop: 10 }}>
+          <Text style={[typography.caption, { color: c.sub, fontWeight: '700' }]}>Next 7 days</Text>
+          {upcoming.length ? upcoming.slice(0, TASKS_SHOWN).map((t) => (
+            <Text key={t.id} numberOfLines={2} style={[typography.secondary, { color: c.sub, paddingTop: 6 }]}>{t.dueDate} · {t.title}</Text>
+          )) : <Text style={[typography.secondary, { color: c.sub, paddingTop: 6 }]}>Nothing coming up.</Text>}
+          <MoreTasks total={upcoming.length} />
+        </View>
+      </Card>
+
+      <Card>
+        <CardHead title="This month" action="Open Cycle" onPress={() => router.push('/cycle')} />
+        {cycleSummaries.length ? cycleSummaries.map(({ currency, summary }) => {
+          const income = incomeByCurrency.find((item) => item.currency === currency)?.totalMinor ?? 0;
+          const max = Math.max(income, summary.totalDueBillsMinor, summary.totalPaidBillsMinor, summary.totalRemainingBillsMinor, 1);
+          return (
+            <View key={currency} style={{ gap: 8, marginBottom: 6 }}>
+              {cycleSummaries.length > 1 ? <Text style={[typography.body, { color: c.text, fontWeight: '700' }]}>{currency}</Text> : null}
+              <MetricBar label="Income" value={income} max={max} color={c.primary} valueLabel={formatMoney(income, currency)} />
+              <MetricBar label="Bills due" value={summary.totalDueBillsMinor} max={max} color={c.danger} valueLabel={formatMoney(summary.totalDueBillsMinor, currency)} />
+              <MetricBar label="Paid" value={summary.totalPaidBillsMinor} max={max} color={c.success} valueLabel={formatMoney(summary.totalPaidBillsMinor, currency)} />
+              <MetricBar label="Remaining" value={summary.totalRemainingBillsMinor} max={max} color={c.sub} valueLabel={formatMoney(summary.totalRemainingBillsMinor, currency)} />
+              <Text style={[typography.secondary, { color: c.sub }]}>{summary.overdueBillsCount} overdue · {summary.activeBillsCount} active</Text>
             </View>
-          </Card>
-        </View>
-        <View style={wide ? { flex: 1 } : undefined}>
-          <Card>
-            <CardHead title="This month" action="Open Cycle" onPress={() => router.push('/cycle')} />
-            {cycleSummaries.length ? cycleSummaries.map(({ currency, summary }) => {
-              const income = incomeByCurrency.find((item) => item.currency === currency)?.totalMinor ?? 0;
-              const max = Math.max(income, summary.totalDueBillsMinor, summary.totalPaidBillsMinor, summary.totalRemainingBillsMinor, 1);
-              return (
-                <View key={currency} style={{ gap: 8, marginBottom: 6 }}>
-                  {cycleSummaries.length > 1 ? <Text style={[typography.body, { color: c.text, fontWeight: '700' }]}>{currency}</Text> : null}
-                  <MetricBar label="Income" value={income} max={max} color={c.primary} valueLabel={formatMoney(income, currency)} />
-                  <MetricBar label="Bills due" value={summary.totalDueBillsMinor} max={max} color={c.danger} valueLabel={formatMoney(summary.totalDueBillsMinor, currency)} />
-                  <MetricBar label="Paid" value={summary.totalPaidBillsMinor} max={max} color={c.success} valueLabel={formatMoney(summary.totalPaidBillsMinor, currency)} />
-                  <MetricBar label="Remaining" value={summary.totalRemainingBillsMinor} max={max} color={c.sub} valueLabel={formatMoney(summary.totalRemainingBillsMinor, currency)} />
-                  <Text style={[typography.secondary, { color: c.sub }]}>{summary.overdueBillsCount} overdue · {summary.activeBillsCount} active</Text>
-                </View>
-              );
-            }) : <Text style={[typography.body, { color: c.sub }]}>Add income or bills in Cycle to see your month here.</Text>}
-          </Card>
+          );
+        }) : <Text style={[typography.body, { color: c.sub }]}>Add income or bills in Cycle to see your month here.</Text>}
+      </Card>
 
-          <Card style={{ paddingVertical: 0 }}>
-            <FoldRow title="Spending" value={totalOrCount(monthExpenses.map((e) => ({ currency: e.currency, minor: e.amountMinor })), 'expense')}>
-              {month.length > 1 ? month.map(([cur, total]) => <Line key={cur} label={`Total ${cur}`} value={formatMoney(total, cur)} />) : null}
-              {messThisMonth.map(({ currency, totalMinor }) => <Line key={`mess-${currency}`} label="All mess expenses this month" value={formatMoney(totalMinor, currency)} />)}
-              {month.length ? (
-                <Text style={[typography.secondary, { color: c.sub }]}>{includesMess ? 'Includes mess expenses paid from your wallets. ' : ''}Latest {recent.length} of {monthExpenses.length}:</Text>
-              ) : <Text style={[typography.secondary, { color: c.sub }]}>No expenses this month.</Text>}
-              {recent.map((e) => <Line key={e.id} label={`${e.date} · ${e.category}`} value={formatMoney(e.amountMinor, e.currency)} />)}
-              <OpenLink label="Open Money" onPress={() => router.push('/money')} />
-            </FoldRow>
-            <FoldRow title="Wallets" value={totalOrCount(walletSummaries.map((w) => ({ currency: w.currency, minor: w.balanceMinor })), 'wallet')}>
-              {walletSummaries.length ? walletSummaries.map((wallet) => (
-                <Line key={wallet.id} label={wallet.name} value={formatMoney(wallet.balanceMinor, wallet.currency)} />
-              )) : <Text style={[typography.secondary, { color: c.sub }]}>No wallets yet.</Text>}
-            </FoldRow>
-            <FoldRow title="Debts" value={openDebts ? `${openDebts} open` : 'None open'}>
-              {debtSummaries.length ? debtSummaries.map(({ currency, owedToMe, iOwe }) => (
-                <View key={currency} style={{ gap: 6 }}>
-                  {debtSummaries.length > 1 ? <Text style={[typography.secondary, { color: c.text, fontWeight: '700' }]}>{currency}</Text> : null}
-                  <Line label="Owed to me" value={formatMoney(owedToMe, currency)} />
-                  <Line label="I owe" value={formatMoney(iOwe, currency)} />
-                </View>
-              )) : <Text style={[typography.secondary, { color: c.sub }]}>No open debts.</Text>}
-            </FoldRow>
-            <FoldRow title="Savings" value={data.goals.length ? countOf(data.goals.length, 'goal') : 'None'}>
-              {data.goals.length ? data.goals.slice(0, GOALS_SHOWN).map((g) => (
-                <View key={g.id} style={{ gap: 6, paddingBottom: 6 }}>
-                  <Text style={[typography.secondary, { color: c.text, fontWeight: '600' }]}>{g.name}</Text>
-                  <ProgressBar pct={goalProgress(g)} label={`${g.name} ${goalProgress(g)} percent`} />
-                  <Text style={[typography.secondary, { color: c.sub }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
-                </View>
-              )) : <Text style={[typography.secondary, { color: c.sub }]}>No savings goals yet. Add one in Money.</Text>}
-              {data.goals.length > GOALS_SHOWN ? <OpenLink label={`${data.goals.length - GOALS_SHOWN} more in Money`} onPress={() => router.push('/money')} /> : null}
-            </FoldRow>
-            <FoldRow last title="Task activity" value={`${taskSummary.open} open · ${taskSummary.done} done${taskSummary.overdue ? ` · ${taskSummary.overdue} overdue` : ''}`}>
-              <MetricBar label="Open" value={taskSummary.open} max={Math.max(taskSummary.open, taskSummary.done, 1)} color={c.primary} valueLabel={`${taskSummary.open}`} />
-              <MetricBar label="Completed" value={taskSummary.done} max={Math.max(taskSummary.open, taskSummary.done, 1)} color={c.success} valueLabel={`${taskSummary.done}`} />
-              <MetricBar label="Overdue" value={taskSummary.overdue} max={Math.max(taskSummary.open, taskSummary.done, 1)} color={c.danger} valueLabel={`${taskSummary.overdue}`} />
-              <Text style={[typography.secondary, { color: c.sub }]}>Saved tasks only. Deleted ones are not counted.</Text>
-            </FoldRow>
-          </Card>
+      <Card style={{ paddingVertical: 0 }}>
+        <FoldRow title="Spending" value={totalOrCount(monthExpenses.map((e) => ({ currency: e.currency, minor: e.amountMinor })), 'expense')}>
+          {month.length > 1 ? month.map(([cur, total]) => <Line key={cur} label={`Total ${cur}`} value={formatMoney(total, cur)} />) : null}
+          {messThisMonth.map(({ currency, totalMinor }) => <Line key={`mess-${currency}`} label="All mess expenses this month" value={formatMoney(totalMinor, currency)} />)}
+          {month.length ? (
+            <Text style={[typography.secondary, { color: c.sub }]}>{includesMess ? 'Includes mess expenses paid from your wallets. ' : ''}Latest {recent.length} of {monthExpenses.length}:</Text>
+          ) : <Text style={[typography.secondary, { color: c.sub }]}>No expenses this month.</Text>}
+          {recent.map((e) => <Line key={e.id} label={`${e.date} · ${e.category}`} value={formatMoney(e.amountMinor, e.currency)} />)}
+          <OpenLink label="Open Money" onPress={() => router.push('/money')} />
+        </FoldRow>
+        <FoldRow title="Wallets" value={totalOrCount(walletSummaries.map((w) => ({ currency: w.currency, minor: w.balanceMinor })), 'wallet')}>
+          {walletSummaries.length ? walletSummaries.map((wallet) => (
+            <Line key={wallet.id} label={wallet.name} value={formatMoney(wallet.balanceMinor, wallet.currency)} />
+          )) : <Text style={[typography.secondary, { color: c.sub }]}>No wallets yet.</Text>}
+        </FoldRow>
+        <FoldRow title="Debts" value={openDebts ? `${openDebts} open` : 'None open'}>
+          {debtSummaries.length ? debtSummaries.map(({ currency, owedToMe, iOwe }) => (
+            <View key={currency} style={{ gap: 6 }}>
+              {debtSummaries.length > 1 ? <Text style={[typography.secondary, { color: c.text, fontWeight: '700' }]}>{currency}</Text> : null}
+              <Line label="Owed to me" value={formatMoney(owedToMe, currency)} />
+              <Line label="I owe" value={formatMoney(iOwe, currency)} />
+            </View>
+          )) : <Text style={[typography.secondary, { color: c.sub }]}>No open debts.</Text>}
+        </FoldRow>
+        <FoldRow title="Savings" value={data.goals.length ? countOf(data.goals.length, 'goal') : 'None'}>
+          {data.goals.length ? data.goals.slice(0, GOALS_SHOWN).map((g) => (
+            <View key={g.id} style={{ gap: 6, paddingBottom: 6 }}>
+              <Text style={[typography.secondary, { color: c.text, fontWeight: '600' }]}>{g.name}</Text>
+              <ProgressBar pct={goalProgress(g)} label={`${g.name} ${goalProgress(g)} percent`} />
+              <Text style={[typography.secondary, { color: c.sub }]}>{formatMoney(g.savedMinor, g.currency)} of {formatMoney(g.targetMinor, g.currency)} · {goalProgress(g)}%</Text>
+            </View>
+          )) : <Text style={[typography.secondary, { color: c.sub }]}>No savings goals yet. Add one in Money.</Text>}
+          {data.goals.length > GOALS_SHOWN ? <OpenLink label={`${data.goals.length - GOALS_SHOWN} more in Money`} onPress={() => router.push('/money')} /> : null}
+        </FoldRow>
+        <FoldRow last title="Task activity" value={`${taskSummary.open} open · ${taskSummary.done} done${taskSummary.overdue ? ` · ${taskSummary.overdue} overdue` : ''}`}>
+          <MetricBar label="Open" value={taskSummary.open} max={Math.max(taskSummary.open, taskSummary.done, 1)} color={c.primary} valueLabel={`${taskSummary.open}`} />
+          <MetricBar label="Completed" value={taskSummary.done} max={Math.max(taskSummary.open, taskSummary.done, 1)} color={c.success} valueLabel={`${taskSummary.done}`} />
+          <MetricBar label="Overdue" value={taskSummary.overdue} max={Math.max(taskSummary.open, taskSummary.done, 1)} color={c.danger} valueLabel={`${taskSummary.overdue}`} />
+          <Text style={[typography.secondary, { color: c.sub }]}>Saved tasks only. Deleted ones are not counted.</Text>
+        </FoldRow>
+      </Card>
 
-          <Card style={{ paddingVertical: 0 }}>
-            <EmergencySOSRow />
-            <FoldRow last title="Your data stays on this device">
-              <Text style={[typography.secondary, { color: c.sub }]}>
-                No accounts, no servers, no analytics. Nothing is uploaded unless you turn on Google Drive backup, which is encrypted and goes only to your own Drive.
-              </Text>
-            </FoldRow>
-          </Card>
-        </View>
-      </View>
+      <Card style={{ paddingVertical: 0 }}>
+        <EmergencySOSRow />
+        <FoldRow last title="Your data stays on this device">
+          <Text style={[typography.secondary, { color: c.sub }]}>
+            No accounts, no servers, no analytics. Nothing is uploaded unless you turn on Google Drive backup, which is encrypted and goes only to your own Drive.
+          </Text>
+        </FoldRow>
+      </Card>
     </Screen>
   );
 }
