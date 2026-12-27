@@ -2,7 +2,7 @@ import type { AppData, TrashRecord } from './types';
 import { computeBillStateWithCarry, type CycleBill, type CycleBillOverride, type CyclePayment } from './cycle';
 import { unskipMonth } from './cycleBillPause';
 import { formatMoney } from './money';
-import { createTrashRecord } from './trash';
+import { createTrashRecord, purgeExpiredTrash } from './trash';
 
 // A bill goes to Trash together with its payments and month changes, because the data
 // check rejects payments that point at a missing bill. Older Trash records hold the bare bill.
@@ -66,10 +66,16 @@ export function moveCycleBillToTrash(d: AppData, billId: string, deleteLinkedDeb
   };
 }
 
+const hasLinkedDebt = (d: AppData, bill: CycleBill) => d.debts.some((debt) => debt.id === bill.linkedDebtId);
+
+function linkedDebtInTrash(d: AppData, bill: CycleBill): boolean {
+  return purgeExpiredTrash(d.trash).some((x) => x.itemType === 'debt' && x.originalId === bill.linkedDebtId);
+}
+
 /** Returns why the bill cannot come back from Trash right now, or null. */
 export function cycleBillRestoreBlocker(d: AppData, item: TrashRecord): string | null {
   const { bill, payments, overrides } = readCycleBillTrashPayload(item.data);
-  if (bill.linkedDebtId && !d.debts.some((debt) => debt.id === bill.linkedDebtId)) {
+  if (bill.linkedDebtId && !hasLinkedDebt(d, bill) && linkedDebtInTrash(d, bill)) {
     return 'Restore the linked debt first; this bill needs it.';
   }
   const closed = closedMonthIn(d, bill.userId, [...payments, ...overrides].map((x) => x.monthKey));
@@ -81,9 +87,11 @@ export function restoreCycleBill(d: AppData, item: TrashRecord): AppData {
   if (d.cycleBills?.some((b) => b.id === bill.id)) return d;
   const paymentIds = new Set((d.cyclePayments ?? []).map((p) => p.id));
   const overrideIds = new Set((d.cycleBillOverrides ?? []).map((o) => o.id));
+  // A debt deleted for good cannot be linked again; the bill comes back without it.
+  const debtGone = Boolean(bill.linkedDebtId) && !hasLinkedDebt(d, bill) && !linkedDebtInTrash(d, bill);
   return {
     ...d,
-    cycleBills: [...(d.cycleBills ?? []), bill],
+    cycleBills: [...(d.cycleBills ?? []), debtGone ? { ...bill, linkedDebtId: null } : bill],
     cyclePayments: [...(d.cyclePayments ?? []), ...payments.filter((p) => !paymentIds.has(p.id))],
     cycleBillOverrides: [...(d.cycleBillOverrides ?? []), ...overrides.filter((o) => !overrideIds.has(o.id))],
     trash: d.trash.filter((x) => x.id !== item.id),

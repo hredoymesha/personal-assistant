@@ -90,6 +90,39 @@ describe('deleting a Cycle bill', () => {
     expect(cycleBillRestoreBlocker(result.data, billItem)).toContain('Restore the linked debt first');
   });
 
+  describe('when the linked debt was deleted for good', () => {
+    const deleted = () => moveCycleBillToTrash(sample(), 'sample_cbill2', true);
+    const billItem = (d: AppData) => d.trash.find((t) => t.itemType === 'cycle_bill')!;
+    const withoutDebt = (d: AppData): AppData => ({ ...d, trash: d.trash.filter((t) => t.itemType !== 'debt') });
+
+    it('brings the bill back without a link, with its payments', () => {
+      const before = sample();
+      const d = withoutDebt(deleted());
+      expect(cycleBillRestoreBlocker(d, billItem(d))).toBeNull();
+      const restored = guardedUpdate(d, (x) => restoreCycleBill(x, billItem(d)));
+      if (!restored.ok) throw new Error(restored.error);
+      const bill = before.cycleBills!.find((b) => b.id === 'sample_cbill2')!;
+      expect(restored.data.cycleBills!.find((b) => b.id === bill.id)).toEqual({ ...bill, linkedDebtId: null });
+      expect(restored.data.cyclePayments).toHaveLength(before.cyclePayments!.length);
+      expect(restored.data.debts.some((debt) => debt.id === 'sample_d2')).toBe(false);
+      expect(restored.data.trash).toEqual(before.trash);
+    });
+
+    it('treats a debt that is past its 30 days in Trash the same way', () => {
+      const d = deleted();
+      const old: AppData = { ...d, trash: d.trash.map((t) => (t.itemType === 'debt' ? { ...t, deletedAt: '2026-01-01T00:00:00.000Z' } : t)) };
+      expect(cycleBillRestoreBlocker(old, billItem(old))).toBeNull();
+      expect(guardedUpdate(old, (x) => restoreCycleBill(x, billItem(old))).ok).toBe(true);
+    });
+
+    it('keeps the link once the debt is back', () => {
+      const d = deleted();
+      const debt = sample().debts.find((x) => x.id === 'sample_d2')!;
+      const back: AppData = { ...withoutDebt(d), debts: [...d.debts, debt] };
+      expect(restoreCycleBill(back, billItem(d)).cycleBills!.find((b) => b.id === 'sample_cbill2')!.linkedDebtId).toBe('sample_d2');
+    });
+  });
+
   it('keeps the linked debt when only the bill is deleted', () => {
     const result = guardedUpdate(sample(), (d) => moveCycleBillToTrash(d, 'sample_cbill2', false));
     expect(result.ok && result.data.debts.some((debt) => debt.id === 'sample_d2')).toBe(true);
