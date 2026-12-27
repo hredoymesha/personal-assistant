@@ -85,18 +85,23 @@ describe('The Tasks page in a window', () => {
     const sheet: string = StyleSheet.getSheet().textContent;
     const shared = [...sheet.matchAll(/\.(r-maxWidth-\w+)\{max-width:(\d+)px;\}/g)].filter(([, name]) => html.includes(name)).map((m) => Number(m[2]));
     const own = [...html.matchAll(/max-width:(\d+)px/g)].map((m) => Number(m[1]));
-    return { html, widest: Math.max(...shared, ...own), cells: [...html.matchAll(/style="width:([\d.]+)%/g)].map((m) => Number(m[1])) };
+    return { html, sheet, widest: Math.max(...shared, ...own) };
   }
 
   beforeEach(() => { mockTasks = [1, 2, 3, 4, 5].map((n) => task(`Task ${n}`, TODAY)); });
 
-  it.each([[412, 680, 0], [999, 680, 0], [1000, 1000, 50], [1536, 1500, 100 / 3], [1920, 1500, 100 / 3], [9500, 9500, 100 / 19]])(
-    'at %i px is at most %i px wide', (width, widest, cell) => {
-      const page = pageAt(width);
-      expect(page.widest).toBe(widest);
-      expect(page.cells.length).toBe(cell ? 5 : 0);
-      page.cells.forEach((w) => expect(w).toBeCloseTo(cell, 1));
-    });
+  it.each([412, 999, 1000, 1536, 1920, 9500])('at %i px is as wide as the other pages, with one task per row', (width) => {
+    const page = pageAt(width);
+    expect(page.widest).toBe(680);
+    expect(page.html).not.toMatch(/style="width:[\d.]+%/);
+    expect(page.html.match(/aria-label="Edit Task \d"/g)).toHaveLength(5);
+  });
+
+  it('keeps room for the scrollbar, so a short list stands where a long one does', () => {
+    const { html, sheet } = pageAt(1536);
+    const name = sheet.match(/\.(r-scrollbarGutter-\w+)\{scrollbar-gutter:stable;\}/)?.[1];
+    expect(html).toContain(name ?? 'no such style');
+  });
 
   it('cuts a long title after two lines but keeps all of it for a screen reader', () => {
     const long = 'Renew the shared flat agreement with the owner '.repeat(4).trim();

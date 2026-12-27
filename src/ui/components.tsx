@@ -41,13 +41,11 @@ export function Screen({
   title,
   right,
   footer,
-  maxWidth,
 }: {
   children: React.ReactNode;
   title: string;
   right?: React.ReactNode;
   footer?: React.ReactNode;
-  maxWidth?: number;
 }) {
   const { c } = useTheme();
   const { saveError, loadError, unreadableCopyKept } = useApp();
@@ -98,12 +96,13 @@ export function Screen({
         behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}>
         <ScrollView
           ref={scrollRef}
+          style={s.page}
           contentContainerStyle={[s.scroll, { paddingBottom: insets.bottom + 112 }]}
           onScrollBeginDrag={() => stopLanding.current?.()}
           keyboardShouldPersistTaps="handled"
           // A browser counts every movement of the page as a drag, also its own when Tab reaches a field further down.
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : Platform.OS === 'web' ? 'none' : 'on-drag'}>
-          <View style={[s.col, compact && s.compactCol, maxWidth ? { maxWidth } : null]}>
+          <View style={[s.col, compact && s.compactCol]}>
             <View style={s.header}>
               <Text accessibilityRole="header" style={[s.h1, s.h1Shrink, { color: c.text }]}>
                 {title}
@@ -482,6 +481,8 @@ export function ProgressBar({ pct, label }: { pct: number; label: string }) {
 
 const s = StyleSheet.create({
   keyboard: { flex: 1 },
+  // A browser keeps room for the scrollbar, so a short page stands where a long one does.
+  page: Platform.OS === 'web' ? ({ scrollbarGutter: 'stable' } as object) : {},
   scroll: { flexGrow: 1, alignItems: 'center' },
   col: { width: '100%', maxWidth: 680, paddingHorizontal: space.lg, paddingTop: space.xl, paddingBottom: space.xl },
   compactCol: { paddingHorizontal: 16, paddingTop: space.lg },
