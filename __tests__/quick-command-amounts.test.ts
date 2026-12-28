@@ -153,6 +153,24 @@ describe('dates and times that were read wrongly', () => {
     expect(parse('remind me to call mom tomorrow at 12 am').date).toBe('2026-12-17');
   });
 
+  it.each([
+    'আজ রাতে ১২০ জনের খাবার রান্না করতে মনে করিয়ে দিও', 'আজ রাতে ১২০ টাকা রিকশা ভাড়া দিতে মনে করিয়ে দিও', 'আজ রাতে ১২,০০০ টাকা জমা দিতে মনে করিয়ে দিও',
+    'আজ রাতে ১২ জনের খাবার বানাতে মনে করিয়ে দিও', 'আজ রাতে ১২ কেজি চাল কিনতে মনে করিয়ে দিও', 'আজ রাতে ১২টি ডিম কিনতে মনে করিয়ে দিও', 'আজ রাতে ১২ হাজার টাকা দিতে মনে করিয়ে দিও',
+    'আজ রাতে ১২.৫০ টাকা দিতে মনে করিয়ে দিও', 'আজ রাতে বারো জনের খাবার বানাতে মনে করিয়ে দিও', 'আজ রাতে বারোমাসি আম কিনতে মনে করিয়ে দিও', 'aj raat 1200 taka dite mone koriye dio', 'aj raate 12 jon er khabar banate mone koriye dio',
+  ])('a number that is no hour keeps today: %s', (s) => {
+    expect(parse(s)).toMatchObject({ date: TODAY, time: null, questions: {} });
+  });
+
+  it.each([
+    'আজ রাত ১২ টায় ওষুধ খেতে মনে করিয়ে দিও', 'আজ রাত ১২:৩০ এ ওষুধ খেতে মনে করিয়ে দিও', 'আজ রাত ১২টা ৩০ মিনিটে ওষুধ খেতে মনে করিয়ে দিও', 'আজ রাত ১২ মাকে ফোন করতে মনে করিয়ে দিও',
+    'আজ রাত ১২টার দিকে জনিকে ফোন করতে মনে করিয়ে দিও', 'আজ রাত ১২ জনিকে ফোন করতে মনে করিয়ে দিও', 'আজ রাত বারোটায় ওষুধ খেতে মনে করিয়ে দিও', 'আজ রাত বারোটা বাজে ফোন করতে মনে করিয়ে দিও', 'আজ রাত বারোটায় টাকা দিতে মনে করিয়ে দিও', 'আজ রাত ১২টায় ১২ জনকে ফোন করতে মনে করিয়ে দিও',
+    'aj raat 12 tay ma ke phone korte mone koriye dio', 'aj raat baro tay phone korte mone koriye dio',
+  ])('twelve at night still asks for the date: %s', (s) => {
+    const d = parse(s);
+    expect(d.date).toBeNull();
+    expect(d.questions.date).toMatch(/^Midnight belongs to the next day/);
+  });
+
   it('an unclear time does not block an expense, which has no time', () => {
     expect(checkDraft(parse('spent 60 taka on lunch today at 5'), TODAY).action).not.toBeNull();
   });

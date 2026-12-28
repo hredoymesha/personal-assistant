@@ -5,7 +5,7 @@ import { CURRENCY_QUESTION, extractAmount, plainTaka, type AmountChoice, type Am
 import { kindDoubt } from './doubt';
 import {
   AHEAD_WORDS, COUNTED_ITEM_WORDS, CURRENCY_WORDS, DATE_WORDS, EDGE_STOPWORDS, ENGLISH_PERIOD_WORDS, ENTRY_JOINERS, EXPENSE_CATEGORY_WORDS, EXPENSE_WORDS, FILLER_WORDS, GAVE_WORDS, HALF_WORDS,
-  LETTER, NOTE_VERBS, NOUN_ENDING, OTHER_CURRENCY_WORDS, OTHER_MONEY_WORDS, PERIOD_WORDS, PRICE_VERBS, REMINDER_WORDS, SCHOOL_FEE_WORDS, STILL_TO_PAY_WORDS, TAKE_BACK_WORDS, TASK_WORDS, UNIT_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
+  LETTER, NOTE_VERBS, NOUN_ENDING, OTHER_CURRENCY_WORDS, OTHER_MONEY_WORDS, PERIOD_WORDS, PRICE_VERBS, REMINDER_WORDS, SCALE_WORDS, SCHOOL_FEE_WORDS, STILL_TO_PAY_WORDS, TAKE_BACK_WORDS, TASK_WORDS, UNIT_WORDS, WEEKDAYS, alt, rx, rxAll, type Period,
 } from './lexicon';
 import { VALUE, WORD, numbersFromWords } from './numberWords';
 import { take, takeAll, type Scan } from './scan';
@@ -112,7 +112,12 @@ const SPLIT_TIME_RE = new RegExp(
 );
 /** "at eleven" that was not read: a reminder must not lose it without a word. */
 const AT_HOUR_WORD_RE = new RegExp(`(?<![${L}])at\\s+(?:${HOURS.join('|')})(?![${L}])`, 'iu');
-const MIDNIGHT_RE = new RegExp(`${alt(PERIOD_WORDS.night)}\\s*(?:12|baro|বারো)`, 'iu');
+/** "রাতে ১২ জনের", "রাতে ১২ হাজার": no hour in front of these, though "রাত ১২টা" is one. */
+const NO_HOUR = alt([...UNIT_WORDS.filter((w) => !['ta', 'টা', 'am', 'pm'].includes(w)), ...CURRENCY_WORDS.BDT, ...SCALE_WORDS.flatMap(([, ws]) => ws)], NOUN_ENDING).replace(`(?<![${L}])`, '');
+const MIDNIGHT_RE = new RegExp(
+  `${alt(PERIOD_WORDS.night)}\\s*(?:12(?:[:.][0-5]\\d)?(?!:?\\d|[.,]\\d)|(?:baro|বারো)(?=(?:\\s*(?:টায়|টার|টা|tay|tar|ta))?(?![${L}])))(?!\\s*${NO_HOUR})`.normalize('NFC'),
+  'iu',
+);
 const PERIOD_BY_WORD = new Map([PERIOD_WORDS, ENGLISH_PERIOD_WORDS].flatMap((list) =>
   (Object.entries(list) as [Period, string[]][]).flatMap(([p, ws]) => ws.map((w) => [w.normalize('NFC').toLowerCase(), p] as const))));
 const periodOf = (w: string) => PERIOD_BY_WORD.get(w.normalize('NFC').toLowerCase())!;
