@@ -20,7 +20,7 @@ import { Text, TextInput } from './Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MIN_TOUCH, radius, radiusSm, space, type as typography, useTheme } from './theme';
 import { TOAST_MS, useApp } from '../state/AppProvider';
-import { DOUBLE_TAP_MS, isDoubleTap } from './useSaveLock';
+import { DOUBLE_TAP_MS, holdSpot, isDoubleTap, isRepeat, spotOf, type Spot } from './useSaveLock';
 import { landAt } from './landAt';
 import { partStart } from '../domain/paging';
 
@@ -275,6 +275,8 @@ export function StatTile({
   );
 }
 
+let latestTap: Spot = { x: NaN, y: NaN };
+
 export function Button({
   label,
   onPress,
@@ -301,6 +303,12 @@ export function Button({
   const bg = kind === 'primary' ? c.primary : 'transparent';
   const fg = kind === 'primary' ? c.onPrimary : kind === 'danger' ? c.danger : c.primary;
   const border = kind === 'primary' ? bg : kind === 'danger' ? c.danger : c.border;
+  const tapped = useRef<Spot | null>(null);
+  // A save switches its button off and then often closes the form: a second tap there is for no other button.
+  useLayoutEffect(() => {
+    if (!disabled) return;
+    return () => { if (tapped.current === latestTap) holdSpot(latestTap); };
+  }, [disabled]);
   return (
     <Pressable
       accessibilityRole="button"
@@ -308,7 +316,12 @@ export function Button({
       accessibilityState={{ disabled: !!disabled }}
       aria-expanded={expanded}
       disabled={disabled}
-      onPress={onPress}
+      onPress={(e) => {
+        const spot = spotOf(e);
+        if (isRepeat(spot) && tapped.current !== latestTap) return;
+        tapped.current = latestTap = spot;
+        onPress(e);
+      }}
       hitSlop={4}
       style={({ pressed }) => [
         s.btn,
