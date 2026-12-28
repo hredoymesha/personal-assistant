@@ -1,7 +1,7 @@
 import { base64Decode, base64Encode } from '../crypto/bytes';
 import type { ReceiptRow } from '../domain/expenseSheet';
 import { hasClearParts, pictureType } from '../domain/pictureType';
-import { convertPicture } from './convertPicture';
+import { convertPicture, isSeeThrough } from './convertPicture';
 
 export interface PickedFile { name: string; mimeType: string; bytes: Uint8Array }
 
@@ -14,7 +14,8 @@ const PHOTO_TYPES = /^(image\/(jpe?g|png|gif|webp|hei[cf]))?$/i;
 
 /**
  * Phone photos are 3-10 MB; a receipt needs a few hundred KB. Big or unusual images (HEIC, WebP)
- * become a JPEG no larger than RECEIPT_MAX_EDGE, which every export can also embed.
+ * become a JPEG no larger than RECEIPT_MAX_EDGE, which every export can also embed. A see-through
+ * PNG stays a PNG, because in a JPEG its clear parts turn black.
  * Anything that can't be converted is kept as picked.
  */
 export async function shrinkReceiptImage(file: PickedFile): Promise<PickedFile> {
@@ -24,10 +25,12 @@ export async function shrinkReceiptImage(file: PickedFile): Promise<PickedFile> 
   if (!type.startsWith('image/') || type === 'image/gif' || type === 'image/svg+xml' || hasClearParts(file.bytes)) return picked;
   if (READY_TYPES.has(type) && file.bytes.byteLength <= KEEP_AS_IS_BYTES) return picked;
   try {
-    const bytes = await convertPicture(base64Encode(file.bytes), type, 'jpeg', RECEIPT_MAX_EDGE);
+    const base64 = base64Encode(file.bytes);
+    const png = type === 'image/png' && await isSeeThrough(base64, type);
+    const bytes = await convertPicture(base64, type, png ? 'png' : 'jpeg', RECEIPT_MAX_EDGE);
     if (!bytes) return picked;
     if (READY_TYPES.has(type) && bytes.byteLength >= file.bytes.byteLength) return picked;
-    return { name: file.name.replace(/\.[^.]*$/, '') + '.jpg', mimeType: 'image/jpeg', bytes };
+    return { name: file.name.replace(/\.[^.]*$/, '') + (png ? '.png' : '.jpg'), mimeType: png ? 'image/png' : 'image/jpeg', bytes };
   } catch {
     return picked;
   }
