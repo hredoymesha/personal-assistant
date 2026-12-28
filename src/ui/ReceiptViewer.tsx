@@ -9,6 +9,16 @@ import { notify } from './notify';
 import { Text } from './Text';
 import { type as typography } from './theme';
 
+interface Size { width: number; height: number }
+
+/** The place a picture takes when all of it has to fit. */
+export function fitInside(picture: Size, area: Size): Size {
+  return {
+    width: Math.floor(Math.min(area.width, (area.height * picture.width) / picture.height)),
+    height: Math.floor(Math.min(area.height, (area.width * picture.height) / picture.width)),
+  };
+}
+
 export function isPhotoReceipt(receipt: Pick<ReceiptAttachment, 'mimeType'>): boolean {
   return receipt.mimeType.startsWith('image/');
 }
@@ -24,6 +34,11 @@ export function ReceiptViewer({ receipt, onClose }: { receipt: ReceiptAttachment
   const insets = useSafeAreaInsets();
   const [broken, setBroken] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [area, setArea] = useState<Size | null>(null);
+  const [picture, setPicture] = useState<Size | null>(null);
+  // A PNG, GIF or WebP can be black writing on nothing, which this dark screen would swallow.
+  const mayBeClear = receipt.mimeType !== 'image/jpeg';
+  const uri = `data:${receipt.mimeType};base64,${receipt.dataBase64}`;
 
   async function share() {
     setSharing(true);
@@ -47,15 +62,17 @@ export function ReceiptViewer({ receipt, onClose }: { receipt: ReceiptAttachment
             <Text style={styles.closeText}>✕</Text>
           </Pressable>
         </View>
-        <View style={styles.photoArea}>
+        <View style={styles.photoArea} onLayout={(e) => setArea(e.nativeEvent.layout)}>
+          {area && picture ? <View style={[styles.paper, fitInside(picture, area)]} /> : null}
           {broken ? (
             <Text style={[typography.body, styles.message]}>This photo could not be shown. Use Save or share to open it in another app.</Text>
           ) : (
             <Image
               accessibilityLabel={`Receipt photo ${receipt.fileName}`}
-              source={{ uri: `data:${receipt.mimeType};base64,${receipt.dataBase64}` }}
+              source={{ uri }}
               resizeMode="contain"
               style={styles.photo}
+              onLoad={mayBeClear ? () => Image.getSize(uri, (width, height) => setPicture({ width, height }), () => {}) : undefined}
               onError={() => setBroken(true)}
             />
           )}
@@ -80,6 +97,7 @@ const styles = StyleSheet.create({
   close: { padding: 6 },
   closeText: { color: '#F8FAFC', fontSize: 20, fontWeight: '700' },
   photoArea: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  paper: { position: 'absolute', backgroundColor: '#FFFFFF' },
   photo: { width: '100%', height: '100%' },
   message: { color: '#E2E8F0', textAlign: 'center', paddingHorizontal: 24 },
   footer: { flexDirection: 'row', gap: 12, marginTop: 12 },
