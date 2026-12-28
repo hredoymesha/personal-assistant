@@ -2,6 +2,7 @@ import type { PDFFont, PDFPage } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 import { decimalsFor, toDecimalString } from '../domain/money';
 import type { ReceiptRow } from '../domain/expenseSheet';
+import { pictureType } from '../domain/pictureType';
 import { base64Decode, utf8Decode, utf8Encode } from '../crypto/bytes';
 import type { Fontkit } from './fontkit';
 
@@ -156,15 +157,23 @@ interface Picture { bytes: Uint8Array; extension: 'png' | 'jpeg'; width: number;
 
 const sideways = (turn: Turn) => turn === 90 || turn === 270;
 
-function receiptPicture(receipt: ReceiptRow['receipt']): Picture | null {
-  if (receipt.mimeType !== 'image/png' && receipt.mimeType !== 'image/jpeg') return null;
-  const bytes = base64Decode(receipt.dataBase64);
-  const size = bytes && imageSize(bytes, receipt.mimeType);
-  if (!bytes || !size) return null;
-  const turn = receipt.mimeType === 'image/jpeg' ? jpegTurn(bytes) : 0;
+/** The bytes to draw, or null when they are not the JPEG or PNG that Excel and PDF need. */
+function drawable({ receipt, picture }: ReceiptRow): { bytes: Uint8Array; type: 'image/png' | 'image/jpeg' } | null {
+  if (!receipt.mimeType.startsWith('image/')) return null;
+  const bytes = picture ?? base64Decode(receipt.dataBase64);
+  const type = bytes && pictureType(bytes);
+  return bytes && (type === 'image/png' || type === 'image/jpeg') ? { bytes, type } : null;
+}
+
+function receiptPicture(row: ReceiptRow): Picture | null {
+  const file = drawable(row);
+  const size = file && imageSize(file.bytes, file.type);
+  if (!file || !size) return null;
+  const { bytes, type } = file;
+  const turn = type === 'image/jpeg' ? jpegTurn(bytes) : 0;
   const [shownWidth, shownHeight] = sideways(turn) ? [size.height, size.width] : [size.width, size.height];
   const scale = Math.min(1, PICTURE_BOX.width / shownWidth, PICTURE_BOX.height / shownHeight);
-  return { bytes, extension: receipt.mimeType === 'image/png' ? 'png' : 'jpeg', width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)), turn };
+  return { bytes, extension: type === 'image/png' ? 'png' : 'jpeg', width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)), turn };
 }
 
 /** The picture as it is seen: turned a quarter, its width and height swap. */
@@ -302,14 +311,13 @@ export function buildReportWorkbook(tables: ReportTable[], receipts: ReceiptRow[
   let receiptPictures: SheetPictures | undefined;
   if (receipts.length > 0) {
     const table = reportReceiptTable(receipts);
-    const pictures = receipts.map(({ receipt }) => receiptPicture(receipt));
+    const pictures = receipts.map(receiptPicture);
     const shown = pictures.map((picture) => picture && shownSize(picture));
     // Column width is in characters of about 7 pixels; the cell holds the picture plus padding.
     const widest = Math.max(0, ...shown.map((size) => size?.width ?? 0));
     table.columns.push({ label: 'Picture', width: Math.max(30, Math.ceil((widest + PICTURE_PADDING * 2) / 7)) });
     table.rows.forEach((row, index) => {
-      const { mimeType } = receipts[index].receipt;
-      const isPicture = mimeType === 'image/png' || mimeType === 'image/jpeg';
+      const isPicture = receipts[index].receipt.mimeType.startsWith('image/');
       row.cells.push(pictures[index] ? '' : isPicture ? 'This picture could not be added. Open it from the app or a backup.' : 'Not a picture. Open it from the app or a backup.');
     });
     const heights = shown.map((size) => (size ? (size.height + PICTURE_PADDING * 2) * 0.75 : undefined));
@@ -570,13 +578,12 @@ export async function renderReportPdf(
       const { receipt } = item;
       let image: Awaited<ReturnType<typeof pdf.embedJpg>> | null = null;
       let turn: Turn = 0;
-      let failed = false;
-      if (receipt.mimeType === 'image/png' || receipt.mimeType === 'image/jpeg') {
+      const file = drawable(item);
+      let failed = !file && receipt.mimeType.startsWith('image/');
+      if (file) {
         try {
-          const bytes = base64Decode(receipt.dataBase64);
-          if (!bytes) throw new Error('unreadable');
-          image = receipt.mimeType === 'image/png' ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
-          if (receipt.mimeType === 'image/jpeg') turn = jpegTurn(bytes);
+          image = file.type === 'image/png' ? await pdf.embedPng(file.bytes) : await pdf.embedJpg(file.bytes);
+          if (file.type === 'image/jpeg') turn = jpegTurn(file.bytes);
         } catch {
           failed = true;
         }

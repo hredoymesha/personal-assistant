@@ -202,6 +202,8 @@ export interface ReceiptRow {
   /** Amount of the entry the receipt is attached to. */
   amount?: { minor: number; currency: string };
   receipt: ReceiptAttachment;
+  /** Converted copy for Excel and PDF, when they can't show the receipt's own format. */
+  picture?: Uint8Array;
 }
 
 /** Receipts with the date, place and amount of the entry they belong to, oldest first. */

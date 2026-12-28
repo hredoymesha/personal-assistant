@@ -7,6 +7,7 @@ import { loadReportFonts } from './expenseSheetFiles';
 import { exportBinaryFile, exportTextFile } from './files';
 import { loadFontkit } from './fontkit';
 import { loadPdfLib } from './pdfLib';
+import { withPictures } from './receiptImage';
 import { buildReportWorkbook, renderReportPdf, XLSX_MIME, type ReportCell, type ReportRow, type ReportTable } from './reportFiles';
 
 /** A month as "YYYY-MM", or every expense. */
@@ -85,10 +86,10 @@ export async function exportExpenses(kind: 'csv' | 'excel' | 'pdf', data: AppDat
   const report = expensesReport(data, period);
   const base = `personal-assistant-expenses-${period}`;
   if (kind === 'excel') {
-    await exportBinaryFile(`${base}.xlsx`, buildReportWorkbook(report.tables, report.receipts), XLSX_MIME);
+    await exportBinaryFile(`${base}.xlsx`, buildReportWorkbook(report.tables, await withPictures(report.receipts)), XLSX_MIME);
   } else if (kind === 'pdf') {
     const [pdfLib, fontkit, fonts] = await Promise.all([loadPdfLib(), loadFontkit(), loadReportFonts()]);
-    const pdf = await renderReportPdf(pdfLib, fontkit, fonts, periodLabel(period), report.tables, report.receipts, { subtitle: `Exported ${today}` });
+    const pdf = await renderReportPdf(pdfLib, fontkit, fonts, periodLabel(period), report.tables, await withPictures(report.receipts), { subtitle: `Exported ${today}` });
     await exportBinaryFile(`${base}.pdf`, pdf, 'application/pdf');
   } else {
     await exportTextFile(`${base}.csv`, `﻿${reportCsv(report)}`, 'text/csv', { moveBeforeShare: true });

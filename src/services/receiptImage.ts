@@ -1,5 +1,7 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { base64Decode, base64Encode } from '../crypto/bytes';
+import type { ReceiptRow } from '../domain/expenseSheet';
+import { hasClearParts, pictureType } from '../domain/pictureType';
+import { convertPicture } from './convertPicture';
 
 export interface PickedFile { name: string; mimeType: string; bytes: Uint8Array }
 
@@ -14,18 +16,34 @@ const READY_TYPES = new Set(['image/jpeg', 'image/png']);
  * Anything that can't be converted is kept as picked.
  */
 export async function shrinkReceiptImage(file: PickedFile): Promise<PickedFile> {
-  const type = file.mimeType.toLowerCase();
-  if (!type.startsWith('image/') || type === 'image/gif' || type === 'image/svg+xml') return file;
-  if (READY_TYPES.has(type) && file.bytes.byteLength <= KEEP_AS_IS_BYTES) return file;
+  const named = file.mimeType.toLowerCase();
+  const type = pictureType(file.bytes) ?? named;
+  const picked = type === named ? file : { ...file, mimeType: type };
+  if (!type.startsWith('image/') || type === 'image/gif' || type === 'image/svg+xml' || hasClearParts(file.bytes)) return picked;
+  if (READY_TYPES.has(type) && file.bytes.byteLength <= KEEP_AS_IS_BYTES) return picked;
   try {
-    const context = ImageManipulator.manipulate(`data:${type};base64,${base64Encode(file.bytes)}`, { maxWidth: RECEIPT_MAX_EDGE, maxHeight: RECEIPT_MAX_EDGE });
-    const image = await context.renderAsync();
-    const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
-    const bytes = saved.base64 ? base64Decode(saved.base64) : null;
-    if (!bytes || bytes.byteLength === 0) return file;
-    if (READY_TYPES.has(type) && bytes.byteLength >= file.bytes.byteLength) return file;
+    const bytes = await convertPicture(base64Encode(file.bytes), type, 'jpeg', RECEIPT_MAX_EDGE);
+    if (!bytes) return picked;
+    if (READY_TYPES.has(type) && bytes.byteLength >= file.bytes.byteLength) return picked;
     return { name: file.name.replace(/\.[^.]*$/, '') + '.jpg', mimeType: 'image/jpeg', bytes };
   } catch {
-    return file;
+    return picked;
   }
+}
+
+/** Excel and PDF show only JPEG and PNG, so any other picture gets a converted copy. The receipt itself stays as it is. */
+export async function withPictures(rows: ReceiptRow[]): Promise<ReceiptRow[]> {
+  const out: ReceiptRow[] = [];
+  for (const row of rows) {
+    const { mimeType, dataBase64 } = row.receipt;
+    const start = base64Decode(dataBase64.slice(0, 40));
+    const type = (start && pictureType(start)) ?? mimeType.toLowerCase();
+    let picture: Uint8Array | null = null;
+    if (type.startsWith('image/') && !READY_TYPES.has(type) && type !== 'image/svg+xml') {
+      // A clear background would turn black in a JPEG.
+      picture = await convertPicture(dataBase64, type, start && hasClearParts(start) ? 'png' : 'jpeg', RECEIPT_MAX_EDGE).catch(() => null);
+    }
+    out.push(picture ? { ...row, picture } : row);
+  }
+  return out;
 }

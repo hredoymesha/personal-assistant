@@ -7,6 +7,7 @@ import type { DailyExpenseEntry, DailyExpenseField, DailyExpenseSheet, ReceiptAt
 import { exportBinaryFile } from './files';
 import { loadFontkit, type Fontkit } from './fontkit';
 import { loadPdfLib } from './pdfLib';
+import { withPictures } from './receiptImage';
 import { buildReportWorkbook, renderReportPdf, XLSX_MIME, type ReportFonts, type ReportTable } from './reportFiles';
 
 export { worksheetName } from './reportFiles';
@@ -45,7 +46,7 @@ export async function exportDailyExpenseXlsx(
   fields: DailyExpenseField[],
   receipts: ReceiptAttachment[] = [],
 ): Promise<void> {
-  const bytes = buildReportWorkbook([dailySheetTable(sheet, entries, fields)], dailyReceiptRows(receipts, entries));
+  const bytes = buildReportWorkbook([dailySheetTable(sheet, entries, fields)], await withPictures(dailyReceiptRows(receipts, entries)));
   await exportBinaryFile(filename, bytes, XLSX_MIME);
 }
 
@@ -89,7 +90,7 @@ export async function exportDailyExpensePdf(
   await exportBinaryFile(filename, bytes, 'application/pdf');
 }
 
-export function renderDailyExpensePdf(
+export async function renderDailyExpensePdf(
   pdfLib: typeof import('pdf-lib'),
   fontkit: Fontkit,
   fonts: ReportFonts,
@@ -99,5 +100,5 @@ export function renderDailyExpensePdf(
   receipts: ReceiptAttachment[] = [],
   subtitle = dailyReportSubtitle(entries),
 ): Promise<Uint8Array> {
-  return renderReportPdf(pdfLib, fontkit, fonts, sheet.name, [dailySheetTable(sheet, entries, fields)], dailyReceiptRows(receipts, entries), { subtitle });
+  return renderReportPdf(pdfLib, fontkit, fonts, sheet.name, [dailySheetTable(sheet, entries, fields)], await withPictures(dailyReceiptRows(receipts, entries)), { subtitle });
 }
