@@ -9,6 +9,8 @@ export interface PickedFile { name: string; mimeType: string; bytes: Uint8Array 
 export const RECEIPT_MAX_EDGE = 1600;
 const KEEP_AS_IS_BYTES = 300 * 1024;
 const READY_TYPES = new Set(['image/jpeg', 'image/png']);
+// A browser that does not know HEIC gives no type at all.
+const PHOTO_TYPES = /^(image\/(jpe?g|png|gif|webp|hei[cf]))?$/i;
 
 /**
  * Phone photos are 3-10 MB; a receipt needs a few hundred KB. Big or unusual images (HEIC, WebP)
@@ -29,6 +31,14 @@ export async function shrinkReceiptImage(file: PickedFile): Promise<PickedFile> 
   } catch {
     return picked;
   }
+}
+
+/** A text file or an empty one can be called .jpg too. */
+export async function isRealPhoto(file: PickedFile): Promise<boolean> {
+  if (!PHOTO_TYPES.test(file.mimeType) || pictureType(file.bytes)) return true;
+  // HEIC and AVIF come in more kinds than a browser or an older phone can read.
+  if (String.fromCharCode(...file.bytes.subarray(4, 8)) === 'ftyp') return true;
+  return convertPicture(base64Encode(file.bytes), file.mimeType, 'jpeg', 64).then((bytes) => bytes !== null, () => false);
 }
 
 /** Excel and PDF show only JPEG and PNG, so any other picture gets a converted copy. The receipt itself stays as it is. */

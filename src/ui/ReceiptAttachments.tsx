@@ -6,7 +6,7 @@ import { base64Encode } from '../crypto/bytes';
 import type { ReceiptAttachment, ReceiptRecordType } from '../domain/types';
 import { pickReceiptFile } from '../services/files';
 import { takeReceiptPhoto } from '../services/receiptCamera';
-import { shrinkReceiptImage } from '../services/receiptImage';
+import { isRealPhoto, shrinkReceiptImage } from '../services/receiptImage';
 import { useApp } from '../state/AppProvider';
 import { Button, ConfirmButton } from './components';
 import { isPhotoReceipt, ReceiptViewer, shareReceipt } from './ReceiptViewer';
@@ -26,6 +26,7 @@ function useAttachReceipt({ recordType, recordId }: ReceiptRecord) {
     try {
       const chosen = from === 'camera' ? await takeReceiptPhoto() : await pickReceiptFile();
       if (!chosen) return;
+      if (!await isRealPhoto(chosen)) throw new Error('This file is not a photo.');
       const picked = await shrinkReceiptImage(chosen);
       if (picked.bytes.byteLength > MAX_RECEIPT_BYTES) throw new Error('Receipt files must be 10 MB or smaller.');
       // Still HEIC here: this browser could not read it, or it would be a JPEG by now.
