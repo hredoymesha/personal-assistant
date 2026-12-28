@@ -28,6 +28,8 @@ function useAttachReceipt({ recordType, recordId }: ReceiptRecord) {
       if (!chosen) return;
       const picked = await shrinkReceiptImage(chosen);
       if (picked.bytes.byteLength > MAX_RECEIPT_BYTES) throw new Error('Receipt files must be 10 MB or smaller.');
+      // Still HEIC here: this browser could not read it, or it would be a JPEG by now.
+      const hidden = Platform.OS === 'web' && picked.mimeType.startsWith('image/hei');
       const error = await addReceipt({
         recordType,
         recordId,
@@ -35,7 +37,7 @@ function useAttachReceipt({ recordType, recordId }: ReceiptRecord) {
         mimeType: picked.mimeType,
         sizeBytes: picked.bytes.byteLength,
         dataBase64: base64Encode(picked.bytes),
-      });
+      }, hidden ? "Receipt attached. This browser can't show HEIC photos. The phone app can." : undefined);
       if (error) notify('Receipt not attached', error);
     } catch (error) {
       notify('Receipt not attached', error instanceof Error ? error.message : 'Could not read the selected file.');

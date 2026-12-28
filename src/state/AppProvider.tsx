@@ -156,7 +156,7 @@ interface Ctx {
   retryLoad: () => void;
   /** Raw text of data that could not be read at startup (for manual recovery), or null. */
   getUnreadableCopy: () => Promise<string | null>;
-  addReceipt: (receipt: Pick<ReceiptAttachment, 'recordType' | 'recordId' | 'fileName' | 'mimeType' | 'sizeBytes' | 'dataBase64'>) => Promise<string | null>;
+  addReceipt: (receipt: Pick<ReceiptAttachment, 'recordType' | 'recordId' | 'fileName' | 'mimeType' | 'sizeBytes' | 'dataBase64'>, message?: string) => Promise<string | null>;
   deleteReceipt: (id: string) => Promise<string | null>;
 }
 
@@ -464,7 +464,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const expense = d.expenses.find((x) => x.id === id);
         return expense ? withTrash({ ...d, expenses: d.expenses.filter((x) => x.id !== id) }, 'expense', expense, expense.category, expense.date) : d;
       }, 'Expense moved to Trash'),
-      addReceipt: async (receipt) => {
+      addReceipt: async (receipt, message = 'Receipt attached') => {
         const rec: ReceiptAttachment = { ...receipt, id: newId('receipt'), createdAt: new Date().toISOString() };
         const v = validateReceiptAttachment(rec);
         if (!v.ok) return v.error;
@@ -472,7 +472,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (total + rec.sizeBytes > MAX_RECEIPT_TOTAL_BYTES) {
           return `Receipts can use up to ${MAX_RECEIPT_TOTAL_BYTES / 1024 / 1024} MB in total, so backups can be restored. Remove an old one first.`;
         }
-        return mutate((d) => ({ ...d, receiptAttachments: [...d.receiptAttachments, rec] }), 'Receipt attached', true);
+        return mutate((d) => ({ ...d, receiptAttachments: [...d.receiptAttachments, rec] }), message, true);
       },
       deleteReceipt: async (id) => mutate((d) => ({
         ...d,
