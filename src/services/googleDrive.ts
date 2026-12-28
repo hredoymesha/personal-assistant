@@ -58,6 +58,9 @@ export interface RetryOptions {
   sleepFn?: (ms: number) => Promise<void>;
 }
 
+/** When Google asks for a longer pause, the app says so instead of waiting with a spinner. */
+const LONGEST_PAUSE_MS = 30_000;
+
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Computes hex-encoded SHA-256 string for the given text. */
@@ -73,9 +76,26 @@ export function computeSha256Hex(text: string): string {
 /** On the phone its own SHA-256: the JavaScript one takes seconds for a backup with receipts. */
 const backupSha256Hex = async (text: string) => (Platform.OS === 'web' ? computeSha256Hex(text) : sha256OnPhone(text));
 
+function errorDetails(responseText: string): { reason?: string; message?: string } {
+  try {
+    const error = JSON.parse(responseText)?.error;
+    return { reason: error?.errors?.[0]?.reason, message: error?.message };
+  } catch {
+    return {};
+  }
+}
+
+const isBusyReason = (reason?: string) => reason === 'rateLimitExceeded' || reason === 'userRateLimitExceeded';
+
+/** Google answers "too many requests" with 429 or with 403. */
+async function isBusy(response: Response): Promise<boolean> {
+  if (response.status !== 403) return response.status === 429;
+  return isBusyReason(errorDetails(await response.clone().text().catch(() => '')).reason);
+}
+
 /**
- * Executes an HTTP fetch with retry handling for 429 and 5xx errors.
- * Respects Retry-After header if present, and never retries 401 or 403.
+ * Executes an HTTP fetch with retry handling for a busy Drive and 5xx errors.
+ * Respects Retry-After header if present, and never retries 401 or any other 403.
  */
 export async function fetchWithRetry(
   url: string,
@@ -105,15 +125,9 @@ export async function fetchWithRetry(
       continue;
     }
 
-    // Never retry 401 (auth) or 403 (forbidden/quota)
-    if (response.status === 401 || response.status === 403) {
-      return response;
-    }
-
-    // Retry only on 429 and 5xx
     const isRetryable =
-      response.status === 429 ||
-      (response.status >= 500 && response.status < 600);
+      (response.status >= 500 && response.status < 600) ||
+      (await isBusy(response));
 
     if (isRetryable && attempt < maxAttempts) {
       let delayMs = baseDelayMs * Math.pow(2, attempt - 1);
@@ -127,6 +141,7 @@ export async function fetchWithRetry(
         // Slight jitter
         delayMs += Math.floor(Math.random() * 100);
       }
+      if (delayMs > LONGEST_PAUSE_MS) return response;
       await sleepFn(delayMs);
       continue;
     }
@@ -138,15 +153,7 @@ export async function fetchWithRetry(
 }
 
 function handleHttpError(status: number, responseText: string): never {
-  let reason: string | undefined;
-  let message: string | undefined;
-  try {
-    const json = JSON.parse(responseText);
-    reason = json?.error?.errors?.[0]?.reason;
-    message = json?.error?.message;
-  } catch {
-    // responseText is not JSON
-  }
+  const { reason, message } = errorDetails(responseText);
 
   if (status === 401) {
     throw new DriveError(
@@ -160,6 +167,14 @@ function handleHttpError(status: number, responseText: string): never {
     throw new DriveError(
       'Your Google Drive is full. Free up space and try again.',
       'quota_exceeded',
+      status,
+    );
+  }
+
+  if (isBusyReason(reason) || status === 429) {
+    throw new DriveError(
+      'Google Drive is busy. Wait a moment and try again.',
+      'rate_limited',
       status,
     );
   }
@@ -178,18 +193,6 @@ function handleHttpError(status: number, responseText: string): never {
     throw new DriveError(
       message || 'Insufficient permissions to perform this operation on Google Drive.',
       'forbidden',
-      status,
-    );
-  }
-
-  if (
-    reason === 'rateLimitExceeded' ||
-    reason === 'userRateLimitExceeded' ||
-    status === 429
-  ) {
-    throw new DriveError(
-      message || 'Google Drive is busy. Wait a moment and try again.',
-      'rate_limited',
       status,
     );
   }
