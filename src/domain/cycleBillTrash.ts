@@ -29,16 +29,37 @@ function closedMonthIn(d: AppData, userId: string, monthKeys: string[]): string 
   return [...new Set(monthKeys)].sort().find((key) => closed.has(key)) ?? null;
 }
 
+/** Closed months that would change if the bill went or came back: it has a record or an amount due there. */
+function closedMonthsOf(d: AppData, { bill, payments, overrides }: CycleBillTrashPayload): string[] {
+  const recorded = new Set([...payments, ...overrides].map((x) => x.monthKey));
+  return (d.cycleMonths ?? [])
+    .filter((m) => m.isClosed && m.userId === bill.userId)
+    .map((m) => m.monthKey)
+    .filter((key) => recorded.has(key) || computeBillStateWithCarry(bill, key, payments, undefined, overrides).totalDueMinor > 0)
+    .sort();
+}
+
+/** Names up to three months; years of closed months would fill the screen. */
+function listMonths(months: string[]): string {
+  const last = months[months.length - 1];
+  if (months.length > 3) return `${months.length} months from ${months[0]} to ${last}`;
+  return months.length === 1 ? last : `${months.slice(0, -1).join(', ')} and ${last}`;
+}
+
 /** Returns why the bill cannot be deleted right now, or null. */
 export function cycleBillDeleteBlocker(d: AppData, billId: string): string | null {
   const bill = d.cycleBills?.find((b) => b.id === billId);
   if (!bill) return 'Bill not found';
-  const months = [
-    ...(d.cyclePayments ?? []).filter((p) => p.billId === billId).map((p) => p.monthKey),
-    ...(d.cycleBillOverrides ?? []).filter((o) => o.billId === billId).map((o) => o.monthKey),
-  ];
-  const closed = closedMonthIn(d, bill.userId, months);
-  return closed ? `This bill has records in ${closed}, which is closed. Reopen ${closed} before deleting the bill.` : null;
+  const closed = closedMonthsOf(d, {
+    bill,
+    payments: (d.cyclePayments ?? []).filter((p) => p.billId === billId),
+    overrides: (d.cycleBillOverrides ?? []).filter((o) => o.billId === billId),
+  });
+  if (!closed.length) return null;
+  const months = listMonths(closed);
+  return closed.length === 1
+    ? `This bill counts in ${months}, which is closed. Reopen ${months} before deleting the bill.`
+    : `This bill counts in ${months}, which are closed. Reopen them before deleting the bill.`;
 }
 
 export function moveCycleBillToTrash(d: AppData, billId: string, deleteLinkedDebt: boolean): AppData {
@@ -74,12 +95,14 @@ function linkedDebtInTrash(d: AppData, bill: CycleBill): boolean {
 
 /** Returns why the bill cannot come back from Trash right now, or null. */
 export function cycleBillRestoreBlocker(d: AppData, item: TrashRecord): string | null {
-  const { bill, payments, overrides } = readCycleBillTrashPayload(item.data);
+  const payload = readCycleBillTrashPayload(item.data);
+  const { bill } = payload;
   if (bill.linkedDebtId && !hasLinkedDebt(d, bill) && linkedDebtInTrash(d, bill)) {
     return 'Restore the linked debt first; this bill needs it.';
   }
-  const closed = closedMonthIn(d, bill.userId, [...payments, ...overrides].map((x) => x.monthKey));
-  return closed ? `${closed} is closed. Reopen it first to restore this bill.` : null;
+  const closed = closedMonthsOf(d, payload);
+  if (!closed.length) return null;
+  return `${listMonths(closed)} ${closed.length === 1 ? 'is closed. Reopen it' : 'are closed. Reopen them'} first to restore this bill.`;
 }
 
 export function restoreCycleBill(d: AppData, item: TrashRecord): AppData {
