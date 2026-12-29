@@ -56,10 +56,7 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
-    "audit": "node scripts/audit.mjs",
-    "audit:responsive": "node e2e/responsive-live-audit.js",
-    "audit:interaction": "node e2e/interaction-live-audit.js"
+    "lint": "eslint ."
   },
   "private": true,
   "jest": {
