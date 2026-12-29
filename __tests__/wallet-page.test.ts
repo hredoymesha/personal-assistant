@@ -47,6 +47,15 @@ describe('Wallets page', () => {
     expect(page).toContain('text: movement.note ? `${movement.title} · ${movement.note}` : movement.title');
   });
 
+  it('opens the entry form as Add funds with nothing left from the last time', () => {
+    const open = page.slice(page.indexOf('function openEntry()'), page.indexOf('async function saveEntry()'));
+    for (const reset of ['setEntryWalletId(app.data.wallets[0].id)', "setEntryDirection('in')", "setEntryAmount('')", 'setEntryDate(app.today)', "setEntryNote('')", 'setEntryError(null)']) {
+      expect(open).toContain(reset);
+    }
+    expect(page.split('setEntryOpen(true)')).toHaveLength(2);
+    expect(page).toMatch(/label="＋ Add funds or withdrawal"[^\n]* onPress=\{openEntry\}/);
+  });
+
   it('gives lines from Expenses and Mess no button', () => {
     expect(row).toContain('if (!deleteId) return <View style={row}>{line}</View>;');
   });

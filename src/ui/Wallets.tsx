@@ -202,6 +202,12 @@ export default function Wallets() {
     setName(''); setOpening(''); setCreateError(null); setNewOpen(false);
   }
 
+  // Starts clean every time, or a deposit could be saved as the withdrawal chosen before.
+  function openEntry() {
+    setEntryWalletId(app.data.wallets[0].id); setEntryDirection('in'); setEntryAmount(''); setEntryDate(app.today); setEntryNote(''); setEntryError(null);
+    setEntryOpen(true);
+  }
+
   async function saveEntry() {
     const wallet = app.data.wallets.find((item) => item.id === entryWalletId);
     if (!wallet) return setEntryError('Choose a wallet.');
@@ -268,7 +274,7 @@ export default function Wallets() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: space.md }}>
         {hasWallets ? (
           <>
-            <Button label="＋ Add funds or withdrawal" expanded={entryOpen} disabled={entryOpen} style={{ flexGrow: 1 }} onPress={() => { setEntryWalletId(app.data.wallets[0].id); setEntryDate(app.today); setEntryOpen(true); }} />
+            <Button label="＋ Add funds or withdrawal" expanded={entryOpen} disabled={entryOpen} style={{ flexGrow: 1 }} onPress={openEntry} />
             <Button kind="secondary" label="＋ Transfer" expanded={transferOpen} disabled={transferOpen} style={{ flexGrow: 1 }} onPress={() => { setFromWalletId(app.data.wallets[0].id); setToWalletId(''); setTransferDate(app.today); setTransferOpen(true); }} />
           </>
         ) : null}
