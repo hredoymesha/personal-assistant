@@ -8,6 +8,7 @@ import { MAX_CUSTOM_CURRENCIES, isSupportedCurrency, normalizeCurrencyCode } fro
 import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import { withoutTrashItem } from '../domain/trashList';
+import { lostParentBlocker, withoutLostWallet } from '../domain/trashParents';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import { keepMonthAmounts } from '../domain/cycleBillAmount';
 import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
@@ -1077,10 +1078,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadSample: () => mutate((d) => withSampleData(d, sampleData(today, d.settings.currency)), 'Sample data added'),
       removeSample: () => mutate((d) => withoutSampleData(d), 'Sample data removed'),
       restoreTrash: async (id) => {
-        const item = dataRef.current.trash.find((x) => x.id === id);
-        if (!item) return 'Trash item not found';
-        if (purgeExpiredTrash([item]).length === 0) return 'This item has expired and cannot be restored.';
         const current = dataRef.current;
+        const found = current.trash.find((x) => x.id === id);
+        if (!found) return 'Trash item not found';
+        if (purgeExpiredTrash([found]).length === 0) return 'This item has expired and cannot be restored.';
+        const item = withoutLostWallet(current, found);
+        const lost = lostParentBlocker(current, item);
+        if (lost) return lost;
         const payload = item.data as Record<string, unknown>;
         if (item.itemType === 'wallet_entry' && typeof payload.walletId === 'string' && !current.wallets.some((x) => x.id === payload.walletId)) {
           return 'Restore the wallet first; this entry belongs to it.';
@@ -1108,6 +1112,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (item.itemType === 'mess_expense' && typeof payload.payerMemberId === 'string' && !current.messMembers.some((x) => x.id === payload.payerMemberId)) {
           return 'Restore the paying member first; this mess expense needs them.';
+        }
+        if (item.itemType === 'mess_expense' && Array.isArray(payload.allocations) && payload.allocations.some((share: MessAllocation) => !current.messMembers.some((x) => x.id === share.memberId))) {
+          return 'Restore the member first; this mess expense has a share for them.';
         }
         if (['expense', 'mess_expense'].includes(item.itemType) && typeof payload.walletId === 'string' && !current.wallets.some((x) => x.id === payload.walletId)) {
           return 'Restore the wallet first; this expense was paid from it.';

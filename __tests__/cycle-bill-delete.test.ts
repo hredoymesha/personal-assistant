@@ -123,6 +123,17 @@ describe('deleting a Cycle bill', () => {
     });
   });
 
+  it('puts the bill back between the older and newer ones', () => {
+    const d = sample();
+    const made = (id: string, day: string) => ({ ...d.cycleBills!.find((b) => b.id === 'sample_cbill1')!, id, createdAt: `2026-11-${day}T04:00:00.000Z` });
+    const three: AppData = { ...d, cyclePayments: [], cycleBillOverrides: [], cycleBills: [made('one', '01'), made('two', '02'), made('three', '03')] };
+    for (const id of ['one', 'two', 'three']) {
+      const deleted = moveCycleBillToTrash(three, id, false);
+      const item = deleted.trash.find((t) => t.originalId === id)!;
+      expect(restoreCycleBill(deleted, item).cycleBills!.map((b) => b.id)).toEqual(['one', 'two', 'three']);
+    }
+  });
+
   it('keeps the linked debt when only the bill is deleted', () => {
     const result = guardedUpdate(sample(), (d) => moveCycleBillToTrash(d, 'sample_cbill2', false));
     expect(result.ok && result.data.debts.some((debt) => debt.id === 'sample_d2')).toBe(true);

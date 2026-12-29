@@ -89,9 +89,13 @@ export function restoreCycleBill(d: AppData, item: TrashRecord): AppData {
   const overrideIds = new Set((d.cycleBillOverrides ?? []).map((o) => o.id));
   // A debt deleted for good cannot be linked again; the bill comes back without it.
   const debtGone = Boolean(bill.linkedDebtId) && !hasLinkedDebt(d, bill) && !linkedDebtInTrash(d, bill);
+  const restored = debtGone ? { ...bill, linkedDebtId: null } : bill;
+  // Back to where it was: bills are kept oldest first.
+  const bills = d.cycleBills ?? [];
+  const at = bills.findIndex((b) => b.createdAt > bill.createdAt);
   return {
     ...d,
-    cycleBills: [...(d.cycleBills ?? []), debtGone ? { ...bill, linkedDebtId: null } : bill],
+    cycleBills: at < 0 ? [...bills, restored] : [...bills.slice(0, at), restored, ...bills.slice(at)],
     cyclePayments: [...(d.cyclePayments ?? []), ...payments.filter((p) => !paymentIds.has(p.id))],
     cycleBillOverrides: [...(d.cycleBillOverrides ?? []), ...overrides.filter((o) => !overrideIds.has(o.id))],
     trash: d.trash.filter((x) => x.id !== item.id),
