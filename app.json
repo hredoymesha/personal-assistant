@@ -11,6 +11,8 @@
       "bundleIdentifier": "com.assistant.personal"
     },
     "android": {
+      "version": "1.0.0-preview.31",
+      "versionCode": 31,
       "adaptiveIcon": {
         "backgroundColor": "#312E81",
         "foregroundImage": "./assets/android-icon-foreground.png",

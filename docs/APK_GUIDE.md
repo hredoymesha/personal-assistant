@@ -39,6 +39,8 @@ For Google Drive on Android, set `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` as an EA
 
 ## Releasing
 
+Before each preview, raise `versionCode` and the number in `version` in `app.json` together. Android won't install a lower `versionCode` over a higher one.
+
 The release file is always named `personal-assistant-preview.apk`, so this link keeps pointing at the newest one:
 
 https://github.com/hredoymesha/personal-assistant/releases/latest/download/personal-assistant-preview.apk
