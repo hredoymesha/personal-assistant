@@ -3,9 +3,9 @@ import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Text } from '../ui/Text';
 import { addMonths, isValidDateStr, monthTitle } from '../domain/dates';
 import { amountHint, decimalsFor, formatMoney, parseMoney, toDecimalString, totalsByCurrency } from '../domain/money';
-import { categoryTotals, expenseYears, goalProgress, goalsOldestFirst, monthTotals, netDebt, newestFirst, searchExpenses, trackedExpensesForTotals, type ExpenseGroup } from '../domain/summaries';
+import { categoryTotals, expenseYears, goalProgress, goalsOldestFirst, monthTotals, netDebt, newestFirst, noteWithMess, searchExpenses, trackedExpensesForTotals, type ExpenseGroup, type TrackedExpense } from '../domain/summaries';
 import { openDebtsFirst, searchDebts } from '../domain/debts';
-import type { Debt, DebtDirection, Expense } from '../domain/types';
+import type { Debt, DebtDirection } from '../domain/types';
 import { EXPENSE_CATEGORIES } from '../domain/types';
 import { useApp } from '../state/AppProvider';
 import { findDuplicateExpense } from '../domain/duplicates';
@@ -30,11 +30,16 @@ export default function Money() {
   const app = useApp();
   const { c } = useTheme();
   const [tab, setTab] = useState<Tab>('Expenses');
+  const [messExpenseId, setMessExpenseId] = useState<string | null>(null);
+  function show(next: Tab, messExpense: string | null = null) {
+    setMessExpenseId(messExpense);
+    setTab(next);
+  }
   if (app.status === 'loading') return <Screen title="Money"><Loading /></Screen>;
   return (
     <Screen title="Money">
-      <Chips label="Section" options={TABS} value={tab} onChange={setTab} />
-      {tab === 'Expenses' ? <Expenses /> : tab === 'Savings' ? <Savings /> : tab === 'Debts' ? <Debts /> : tab === 'Wallets' ? <Wallets /> : <Mess />}
+      <Chips label="Section" options={TABS} value={tab} onChange={(next) => show(next)} />
+      {tab === 'Expenses' ? <Expenses onOpenMess={(id) => show('Mess', id)} /> : tab === 'Savings' ? <Savings /> : tab === 'Debts' ? <Debts /> : tab === 'Wallets' ? <Wallets /> : <Mess openExpenseId={messExpenseId} />}
       <Text style={[typography.caption, { color: c.sub, marginTop: 16 }]}>Different currencies are never added together.</Text>
     </Screen>
   );
@@ -165,7 +170,7 @@ function ExpenseExportCard() {
 }
 
 /** 50 at a time; a month can hold hundreds. */
-function ExpenseCards({ items, editingId, setEditingId, onSaved }: { items: Expense[]; editingId: string | null; setEditingId: (id: string | null) => void; onSaved: (date: string) => void }) {
+function ExpenseCards({ items, editingId, setEditingId, onSaved, onOpenMess }: { items: TrackedExpense[]; editingId: string | null; setEditingId: (id: string | null) => void; onSaved: (date: string) => void; onOpenMess: (id: string) => void }) {
   const { deleteExpense } = useApp();
   const { c } = useTheme();
   const { width } = useWindowDimensions();
@@ -188,15 +193,17 @@ function ExpenseCards({ items, editingId, setEditingId, onSaved }: { items: Expe
               <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
                 <View style={{ flex: compact ? undefined : 1, width: compact ? '100%' : undefined }}>
                   <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(e.amountMinor, e.currency)} · {e.category}</Text>
-                  <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{e.note ? ` · ${e.note}` : ''}</Text>
+                  <Text style={[typography.secondary, { color: c.sub }]}>{e.date}{noteWithMess(e) ? ` · ${noteWithMess(e)}` : ''}</Text>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Button kind="secondary" label="Edit" accessibilityLabel={`Edit expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={() => setEditingId(e.id)} style={compact ? { flexGrow: 1 } : undefined} />
-                  <ConfirmButton label="Delete" accessibilityLabel={`Delete expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onConfirm={() => deleteExpense(e.id)} />
-                </View>
+                {e.messName === undefined ? (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <Button kind="secondary" label="Edit" accessibilityLabel={`Edit expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={() => setEditingId(e.id)} style={compact ? { flexGrow: 1 } : undefined} />
+                    <ConfirmButton label="Delete" accessibilityLabel={`Delete expense ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onConfirm={() => deleteExpense(e.id)} />
+                  </View>
+                ) : <Button kind="secondary" label="Open Mess" accessibilityLabel={`Open Mess, ${formatMoney(e.amountMinor, e.currency)}, ${e.category}, ${e.date}`} onPress={ignoreRepeat(() => onOpenMess(e.id))} />}
               </View>
             )}
-            <ReceiptAttachments recordType="expense" recordId={e.id} />
+            <ReceiptAttachments recordType={e.messName === undefined ? 'expense' : 'mess_expense'} recordId={e.id} />
           </Card>
         ))}
       </ListPart>
@@ -230,7 +237,7 @@ function ExpenseGroupRow({ title, group, open, onPress }: { title: string; group
   );
 }
 
-function Expenses() {
+function Expenses({ onOpenMess }: { onOpenMess: (id: string) => void }) {
   const { data, today } = useApp();
   const { c } = useTheme();
   const cur = data.settings.currency;
@@ -239,7 +246,9 @@ function Expenses() {
   const [query, setQuery] = useState('');
   const [openMonths, setOpenMonths] = useState<Record<string, boolean>>({});
 
-  const sorted = useMemo(() => newestFirst(data.expenses), [data.expenses]);
+  const { expenses, messExpenses, messGroups } = data;
+  const trackedExpenses = useMemo(() => trackedExpensesForTotals({ expenses, messExpenses, messGroups }), [expenses, messExpenses, messGroups]);
+  const sorted = useMemo(() => newestFirst(trackedExpenses), [trackedExpenses]);
   const years = useMemo(() => expenseYears(sorted), [sorted]);
   // The search box is gone once the last expense is deleted.
   const needle = sorted.length ? query.trim().toLowerCase() : '';
@@ -253,12 +262,11 @@ function Expenses() {
     setOpenMonths((now) => ({ ...now, [date.slice(0, 7)]: true }));
     if (date.slice(0, 4) !== today.slice(0, 4)) setOpenYear(date.slice(0, 4));
   }
-  const cards = { editingId, setEditingId, onSaved: reveal };
-  const trackedExpenses = trackedExpensesForTotals(data);
+  const cards = { editingId, setEditingId, onSaved: reveal, onOpenMess };
   const month = Object.entries(monthTotals(trackedExpenses, today));
   const monthItems = trackedExpenses.filter((e) => e.date.startsWith(today.slice(0, 7)));
   const breakdown = categoryTotals(monthItems, cur);
-  const includesMess = monthItems.length > data.expenses.filter((e) => e.date.startsWith(today.slice(0, 7))).length;
+  const includesMess = monthItems.some((e) => e.messName !== undefined);
 
   return (
     <>

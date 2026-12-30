@@ -75,11 +75,13 @@ export function recentExpenses(expenses: Expense[], n = 5): Expense[] {
   return newestFirst(expenses).slice(0, n);
 }
 
-export type ExpenseGroup = { key: string; items: Expense[]; totals: [string, Minor][] };
+/** `messName` is set on a mess expense. */
+export type TrackedExpense = Expense & { messName?: string };
+export type ExpenseGroup = { key: string; items: TrackedExpense[]; totals: [string, Minor][] };
 export type ExpenseYear = ExpenseGroup & { months: ExpenseGroup[] };
 
-const groupBy = (sorted: Expense[], length: number): ExpenseGroup[] => {
-  const groups = new Map<string, Expense[]>();
+const groupBy = (sorted: TrackedExpense[], length: number): ExpenseGroup[] => {
+  const groups = new Map<string, TrackedExpense[]>();
   for (const e of sorted) {
     const key = e.date.slice(0, length);
     const items = groups.get(key);
@@ -89,7 +91,7 @@ const groupBy = (sorted: Expense[], length: number): ExpenseGroup[] => {
 };
 
 /** Years and their months in the order of the list; months without an expense are left out. */
-export function expenseYears(sorted: Expense[]): ExpenseYear[] {
+export function expenseYears(sorted: TrackedExpense[]): ExpenseYear[] {
   return groupBy(sorted, 4).map((year) => ({ ...year, months: groupBy(year.items, 7) }));
 }
 
@@ -97,10 +99,10 @@ export function expenseYears(sorted: Expense[]): ExpenseYear[] {
 const searchTexts = new WeakMap<Expense, string>();
 export const forSearch = (text: string) => normalizeDigits(text.normalize('NFC')).replace(/(\d),(?=\d)/g, '$1').toLowerCase();
 
-function searchText(e: Expense): string {
+function searchText(e: TrackedExpense): string {
   let text = searchTexts.get(e);
   if (text === undefined) {
-    text = forSearch(`${e.category} ${e.note} ${e.date} ${monthTitle(e.date)} ${toDecimalString(e.amountMinor, e.currency)} ${e.currency}`);
+    text = forSearch(`${e.category} ${noteWithMess(e)} ${e.date} ${monthTitle(e.date)} ${toDecimalString(e.amountMinor, e.currency)} ${e.currency}`);
     searchTexts.set(e, text);
   }
   return text;
@@ -109,14 +111,14 @@ function searchText(e: Expense): string {
 export const searchWords = (query: string) => forSearch(query).split(/\s+/).filter(Boolean);
 
 /** Every word has to be in the category, note, date or amount. */
-export function searchExpenses(expenses: Expense[], query: string): Expense[] {
+export function searchExpenses(expenses: TrackedExpense[], query: string): TrackedExpense[] {
   const words = searchWords(query);
   return words.length ? expenses.filter((e) => words.every((word) => searchText(e).includes(word))) : expenses;
 }
 
 /** Regular expenses plus mess expenses paid from one of the user's wallets. */
-export function trackedExpensesForTotals(data: AppData): Expense[] {
-  const ownMessExpenses = data.messExpenses.filter((expense) => expense.walletId !== null).map((expense): Expense => {
+export function trackedExpensesForTotals(data: Pick<AppData, 'expenses' | 'messExpenses' | 'messGroups'>): TrackedExpense[] {
+  const ownMessExpenses = data.messExpenses.filter((expense) => expense.walletId !== null).map((expense): TrackedExpense => {
     const group = data.messGroups.find((item) => item.id === expense.groupId);
     if (!group) throw new Error(`Mess expense ${expense.id} refers to a missing group`);
     return {
@@ -129,9 +131,16 @@ export function trackedExpensesForTotals(data: AppData): Expense[] {
       walletId: expense.walletId,
       originalText: null,
       sample: false,
+      messName: group.name,
     };
   });
   return [...data.expenses, ...ownMessExpenses];
+}
+
+/** "Rice (Mirpur mess)", or just the mess for one without a note. */
+export function noteWithMess(e: TrackedExpense): string {
+  if (e.messName === undefined) return e.note;
+  return e.note.trim() ? `${e.note} (${e.messName})` : e.messName;
 }
 
 /** Totals for the month containing `today` ("YYYY-MM"), per currency. */

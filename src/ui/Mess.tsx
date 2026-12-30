@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
-import { allocateByMeals, allocateEqually, findSameNamedMember, mealCountLabel, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
+import { allocateByMeals, allocateEqually, findSameNamedMember, mealCountLabel, messRange, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
 import { amountHint, formatMoney, parseMoney } from '../domain/money';
 import { firstPage, limitFor, pageOf, rowsOf, showMore } from '../domain/paging';
 import { newestFirst } from '../domain/summaries';
 import type { MessAllocation, MessAllocationMode } from '../domain/types';
 import { walletsInCurrency } from '../domain/wallets';
 import { useApp } from '../state/AppProvider';
-import { Button, Card, Chips, ConfirmButton, EmptyState, Field, ListPart, SectionTitle } from './components';
+import { Button, Card, Chips, ConfirmButton, EmptyState, Field, ListPart, SectionTitle, useRevealInScreen } from './components';
 import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
@@ -17,20 +17,28 @@ import { type as typography, useTheme } from './theme';
 import { useSaveLock } from './useSaveLock';
 import { countOf } from '../domain/plural';
 
-export default function Mess() {
+/** `openExpenseId` comes from the expense list: its group and month are shown, and the page goes to it. */
+export default function Mess({ openExpenseId }: { openExpenseId: string | null }) {
   const app = useApp();
   const { c } = useTheme();
   const { width } = useWindowDimensions();
   const compact = width < 420;
-  const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [opened] = useState(() => app.data.messExpenses.find((expense) => expense.id === openExpenseId));
+  const openedCard = useRef<React.ComponentRef<typeof View>>(null);
+  const reveal = useRevealInScreen();
+  useEffect(() => {
+    if (openedCard.current) reveal(openedCard.current, 'top');
+  }, [reveal]);
+  const [range] = useState(() => messRange(opened?.date ?? app.today, app.today));
+  const [selectedGroupId, setSelectedGroupId] = useState(opened?.groupId ?? '');
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [selfName, setSelfName] = useState('Me');
   const [groupCurrency, setGroupCurrency] = useState(app.data.settings.currency);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState(`${app.today.slice(0, 7)}-01`);
-  const [endDate, setEndDate] = useState(app.today);
+  const [startDate, setStartDate] = useState(range.start);
+  const [endDate, setEndDate] = useState(range.end);
   const [memberName, setMemberName] = useState('');
   const [memberContactId, setMemberContactId] = useState<string | null>(null);
   const [contactSearch, setContactSearch] = useState('');
@@ -297,8 +305,8 @@ export default function Mess() {
             </Card>
           )}
           <ListPart opened={expensePage.visible.length} onPrevious={(limit) => setPaging({ ...paging, expenses: { key: pageKey, limit } })}>
-            {rowsOf(expenses, expensePage.visible.length).map((expense) => (
-              <Card key={expense.id}>
+            {rowsOf(expenses, expensePage.visible.length, [opened?.id ?? null]).map((expense) => (
+              <Card key={expense.id} ref={expense.id === opened?.id ? openedCard : undefined}>
                 <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', gap: 8 }}>
                   <View style={{ flex: compact ? undefined : 1 }}>
                     <Text style={[typography.cardTitle, { color: c.text }]}>{formatMoney(expense.amountMinor, group.currency)} · {expense.category}</Text>

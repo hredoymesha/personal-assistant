@@ -159,12 +159,13 @@ export function ListPart({ opened, onPrevious, style, children }: { opened: numb
   );
 }
 
-export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+export function Card({ children, style, ref }: { children: React.ReactNode; style?: ViewStyle; ref?: React.Ref<React.ComponentRef<typeof View>> }) {
   const { c, isDark } = useTheme();
   const { width } = useWindowDimensions();
   const compact = width < 420;
   return (
     <View
+      ref={ref}
       style={[
         s.card,
         compact && s.compactCard,

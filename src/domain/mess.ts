@@ -1,4 +1,4 @@
-import { isValidDateStr } from './dates';
+import { addDays, addMonths, isValidDateStr, type DateStr } from './dates';
 import { normalizeDigits, sumMinor } from './money';
 import type { Minor } from './money';
 import type { AppData, MessAllocation, MessMember } from './types';
@@ -95,6 +95,13 @@ export function formatHalfMeals(halfMealUnits: number): string {
 export function mealCountLabel(halfMealUnits: number): string {
   if (halfMealUnits === 1) return 'half a meal';
   return `${formatHalfMeals(halfMealUnits)} ${halfMealUnits === 2 ? 'meal' : 'meals'}`;
+}
+
+/** The month of a date; the present month only up to today. */
+export function messRange(date: DateStr, today: DateStr): { start: DateStr; end: DateStr } {
+  const start = `${date.slice(0, 7)}-01`;
+  const monthEnd = addDays(addMonths(start, 1), -1);
+  return { start, end: date <= today && today < monthEnd ? today : monthEnd };
 }
 
 export function summarizeMessGroup(
