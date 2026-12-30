@@ -26,7 +26,7 @@ Search finds tasks as you type. **All**, **Overdue**, **Today**, **Upcoming** an
 
 ## Money
 
-**Expenses**: amount, category, date and an optional note. Pick a wallet only if the money came out of it; the wallet's balance goes down by the same amount. The list is grouped by month, with earlier years folded; search looks in all of them. You can attach a photo or PDF of the receipt. Big photos are shrunk to a readable size (and HEIC or WebP photos turned into JPEG) when attached. All receipts together can use up to 20 MB, so that a backup with the photos inside stays small enough to restore on a phone. **Export expenses** saves this month, last month or all of them as CSV, Excel or PDF; Excel and PDF include the receipt photos.
+**Expenses**: amount, category, date and an optional note. Pick a wallet only if the money came out of it; the wallet's balance goes down by the same amount. The list is grouped by month, with earlier years folded; search looks in all of them. You can attach a photo or PDF of the receipt. Big photos are shrunk to a readable size (and HEIC or WebP photos turned into JPEG) when attached. All receipts together can use up to 20 MB, so that a backup with the photos inside stays small enough to restore on a phone. **Export expenses** saves this month, last month or all of them as CSV, Excel or PDF, with the mess costs paid from your wallets; Excel and PDF include the receipt photos.
 
 **Savings**: create a goal with a target, then add to it as you save.
 

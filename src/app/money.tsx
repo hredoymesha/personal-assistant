@@ -277,7 +277,7 @@ function Expenses() {
           />
         </Card>
       ) : <Button label="＋ Add expense" onPress={() => setOpen(true)} />}
-      {data.expenses.length ? <ExpenseExportCard /> : null}
+      {trackedExpenses.length ? <ExpenseExportCard /> : null}
       <SectionTitle>All expenses</SectionTitle>
       {sorted.length === 0 ? <EmptyState title="No expenses yet" hint="Add one above to start tracking." /> : (
         <Field label="Search expenses" value={query} onChangeText={setQuery} placeholder="Search…" />

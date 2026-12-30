@@ -1,6 +1,7 @@
 import { compareStr, type DateStr } from '../domain/dates';
 import type { ReceiptRow } from '../domain/expenseSheet';
 import { sumMinor } from '../domain/money';
+import { trackedExpensesForTotals } from '../domain/summaries';
 import type { AppData, Expense } from '../domain/types';
 import { reportCsv } from './cycleExport';
 import { loadReportFonts } from './expenseSheetFiles';
@@ -19,6 +20,16 @@ function inPeriod(expense: Expense, period: ExpensePeriod): boolean {
   return period === 'all' || expense.date.startsWith(`${period}-`);
 }
 
+/** The expenses counted in the Money total. A mess expense has the name of its mess in the note. */
+function expensesIn(data: AppData, period: ExpensePeriod): Expense[] {
+  const groups = new Map(data.messGroups.map((g) => [g.id, g.name]));
+  const messOf = new Map(data.messExpenses.map((e) => [e.id, groups.get(e.groupId)]));
+  return trackedExpensesForTotals(data).filter((e) => inPeriod(e, period)).map((e) => {
+    const mess = messOf.get(e.id);
+    return mess ? { ...e, note: e.note.trim() ? `${e.note} (${mess})` : mess } : e;
+  });
+}
+
 function totalRows(items: Expense[], width: number, amountIndex: number, label = 'Total'): ReportRow[] {
   return [...new Set(items.map((e) => e.currency))].sort().map((currency) => {
     const cells: ReportCell[] = Array.from({ length: width }, () => '');
@@ -32,7 +43,7 @@ function totalRows(items: Expense[], width: number, amountIndex: number, label =
 /** The expenses on the Money tab for a period, by date, with totals per currency and per category. */
 export function expensesReport(data: AppData, period: ExpensePeriod): { tables: ReportTable[]; receipts: ReceiptRow[] } {
   const { compare } = new Intl.Collator();
-  const items = data.expenses.filter((e) => inPeriod(e, period)).sort((a, b) => compareStr(a.date, b.date) || compare(a.id, b.id));
+  const items = expensesIn(data, period).sort((a, b) => compareStr(a.date, b.date) || compare(a.id, b.id));
   const wallets = new Map(data.wallets.map((w) => [w.id, w.name]));
   const label = periodLabel(period);
 
@@ -74,7 +85,7 @@ export function expensesReport(data: AppData, period: ExpensePeriod): { tables: 
   const owners = new Map(items.map((e) => [e.id, e]));
   const receipts = data.receiptAttachments
     .flatMap((receipt) => {
-      const e = receipt.recordType === 'expense' ? owners.get(receipt.recordId) : undefined;
+      const e = receipt.recordType === 'expense' || receipt.recordType === 'mess_expense' ? owners.get(receipt.recordId) : undefined;
       return e ? [{ date: e.date, place: e.note.trim() || e.category, amount: { minor: e.amountMinor, currency: e.currency }, receipt }] : [];
     })
     .sort((a, b) => compareStr(a.date, b.date) || compareStr(a.receipt.createdAt, b.receipt.createdAt));

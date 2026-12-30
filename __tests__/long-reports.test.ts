@@ -120,7 +120,7 @@ describe('long reports', () => {
     const expenses = Array.from({ length: 300 }, (_, i): Expense => ({
       ...base.expenses[0], id: `x${(i * 29) % 300}`, date: `2026-${String(1 + (i % 12)).padStart(2, '0')}-05`, category: ['Food', 'Rent', 'Travel'][i % 3], amountMinor: 100 + i, currency: 'BDT', note: '',
     }));
-    const [list, byCategory] = expensesReport({ ...base, expenses, receiptAttachments: [] }, 'all').tables;
+    const [list, byCategory] = expensesReport({ ...base, expenses, messExpenses: [], receiptAttachments: [] }, 'all').tables;
     const dates = list.rows.filter((row) => !row.kind).map((row) => (row.cells[0] as { date: string }).date);
     expect(dates).toEqual([...dates].sort());
     const sums = Object.fromEntries(byCategory.rows.filter((row) => !row.kind).map((row) => [row.cells[0], [row.cells[1], (row.cells[2] as { minor: number }).minor]]));
