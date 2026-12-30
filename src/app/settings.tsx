@@ -37,6 +37,7 @@ import { daysRemainingInTrash, messForTrash, trashTitleWith, walletsForTrash } f
 import { trashRows } from '../domain/trashList';
 import { PAGE_SIZE, pageOf, partStart } from '../domain/paging';
 import { countOf } from '../domain/plural';
+import { hasSampleData } from '../domain/sample';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 
 // Same items, same order on both lines, so a restore can be compared at a glance.
@@ -124,29 +125,7 @@ export default function Settings() {
   const [includeDup, setIncludeDup] = useState(false);
   const [undoSnapshot, setUndoSnapshot] = useState<RestoreSnapshot | null>(null);
   const [webStorageStatus, setWebStorageStatus] = useState<WebStorageStatus | null>(null);
-  const hasSample = [
-    ...data.tasks,
-    ...data.expenses,
-    ...data.goals,
-    ...data.debts,
-    ...(data.cycleGroups ?? []),
-    ...(data.cycleBills ?? []),
-    ...(data.cycleIncomes ?? []),
-    ...(data.cyclePayments ?? []),
-    ...(data.cycleBillOverrides ?? []),
-    ...(data.cycleMonthLockEvents ?? []),
-    ...data.wallets,
-    ...data.walletEntries,
-    ...data.walletTransfers,
-    ...data.syncedContacts,
-    ...data.messGroups,
-    ...data.messMembers,
-    ...data.messMeals,
-    ...data.messExpenses,
-    ...data.dailyExpenseFields,
-    ...data.dailyExpenseSheets,
-    ...data.dailyExpenseEntries,
-  ].some((x) => x.sample);
+  const hasSample = hasSampleData(data);
 
   useEffect(() => {
     void purgeExpiredSnapshot();

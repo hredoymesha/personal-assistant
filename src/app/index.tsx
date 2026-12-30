@@ -7,6 +7,7 @@ import { formatMoney, sumMinor } from '../domain/money';
 import { computeMonthSummary } from '../domain/cycle';
 import { walletBalance } from '../domain/wallets';
 import { countOf } from '../domain/plural';
+import { hasRecords, hasSampleData } from '../domain/sample';
 import { useApp } from '../state/AppProvider';
 import { Banner, Button, Card, EmptyState, FoldRow, Loading, ProgressBar, Screen } from '../ui/components';
 import { BackupWarning } from '../ui/AutoBackup';
@@ -113,14 +114,8 @@ export default function Home() {
     return monthExpenses.some((e) => messIds.has(e.id));
   }, [monthExpenses, data.messExpenses]);
   const month = useMemo(() => Object.entries(monthTotals(monthExpenses, today)), [monthExpenses, today]);
-  const isEmpty = useMemo(
-    () => !data.tasks.length && !data.expenses.length && !data.goals.length && !data.debts.length,
-    [data.tasks.length, data.expenses.length, data.goals.length, data.debts.length]
-  );
-  const hasSample = useMemo(
-    () => [...data.tasks, ...data.expenses, ...data.goals, ...data.debts].some((x) => x.sample),
-    [data.tasks, data.expenses, data.goals, data.debts]
-  );
+  const hasSample = useMemo(() => hasSampleData(data), [data]);
+  const isEmpty = useMemo(() => !hasSample && !hasRecords(data), [data, hasSample]);
   const cycleSummaries = useMemo(() => {
     const bills = data.cycleBills ?? [];
     const payments = data.cyclePayments ?? [];

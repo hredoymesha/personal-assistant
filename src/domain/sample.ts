@@ -417,6 +417,14 @@ type SampleList = (typeof SAMPLE_LISTS)[number];
 const listOf = (d: AppData, key: SampleList) => (d[key] ?? []) as Listed[];
 const setList = (d: AppData, key: SampleList, list: Listed[]) => { (d as unknown as Record<SampleList, Listed[]>)[key] = list; };
 
+// Home shows nothing of contacts, and the other two stay behind when their sheet or bills are deleted.
+const NOT_COUNTED: readonly SampleList[] = ['syncedContacts', 'dailyExpenseFields', 'cycleMonthLockEvents'];
+
+/** False for a new user, and again once everything is deleted. */
+export const hasRecords = (d: AppData) => SAMPLE_LISTS.some((key) => !NOT_COUNTED.includes(key) && listOf(d, key).length > 0);
+
+export const hasSampleData = (d: AppData) => SAMPLE_LISTS.some((key) => listOf(d, key).some((x) => x.sample));
+
 const isSampleReceiptId = (id: string) => id.startsWith('sample_');
 
 /** The record a Trash item holds; a deleted bill is kept together with its payments. */
