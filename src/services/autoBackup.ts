@@ -336,8 +336,9 @@ export function isBackupDue(status: BackupStatus, now = new Date()): boolean {
 /** An empty app, or one showing only sample data, must not push good backups out. */
 export function hasOwnRecords(data: AppData): boolean {
   const lists: readonly { sample?: boolean; deletedAt?: string | null }[][] = [
-    data.tasks, data.expenses, data.goals, data.debts, data.wallets, data.messGroups, data.syncedContacts,
-    data.dailyExpenseSheets, data.cycleBills ?? [], data.cycleIncomes ?? [], data.cyclePayments ?? [],
+    data.tasks, data.expenses, data.goals, data.debts, data.wallets, data.walletEntries, data.walletTransfers,
+    data.syncedContacts, data.messGroups, data.messMembers, data.messMeals, data.messExpenses,
+    data.dailyExpenseSheets, data.dailyExpenseEntries, data.cycleBills ?? [], data.cycleIncomes ?? [], data.cyclePayments ?? [],
   ];
   return lists.some((list) => list.some((item) => !item.sample && !item.deletedAt));
 }
