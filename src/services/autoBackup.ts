@@ -9,6 +9,8 @@
 import { Platform } from 'react-native';
 import { toDateStr } from '../domain/dates';
 import { newId } from '../domain/ids';
+import { withoutOrphanReceipts } from '../domain/receiptOwners';
+import { isSampleReceiptId } from '../domain/sample';
 import { AppData } from '../domain/types';
 import { createEncryptedBackup } from '../storage/backup';
 import { base64Decode, base64Encode } from '../crypto/bytes';
@@ -340,7 +342,9 @@ export function hasOwnRecords(data: AppData): boolean {
     data.syncedContacts, data.messGroups, data.messMembers, data.messMeals, data.messExpenses,
     data.dailyExpenseSheets, data.dailyExpenseEntries, data.cycleBills ?? [], data.cycleIncomes ?? [], data.cyclePayments ?? [],
   ];
-  return lists.some((list) => list.some((item) => !item.sample && !item.deletedAt));
+  if (lists.some((list) => list.some((item) => !item.sample && !item.deletedAt))) return true;
+  // A photo stays while its record is in Trash, but Trash is not backed up.
+  return withoutOrphanReceipts({ ...data, trash: [] }).receiptAttachments.some((receipt) => !isSampleReceiptId(receipt.id));
 }
 
 let running: { since: number; result: Promise<AutoBackupResult | null> } | null = null;

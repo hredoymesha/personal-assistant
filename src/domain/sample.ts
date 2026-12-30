@@ -425,7 +425,7 @@ export const hasRecords = (d: AppData) => SAMPLE_LISTS.some((key) => !NOT_COUNTE
 
 export const hasSampleData = (d: AppData) => SAMPLE_LISTS.some((key) => listOf(d, key).some((x) => x.sample));
 
-const isSampleReceiptId = (id: string) => id.startsWith('sample_');
+export const isSampleReceiptId = (id: string) => id.startsWith('sample_');
 
 /** The record a Trash item holds; a deleted bill is kept together with its payments. */
 function trashedRecord(item: TrashRecord): Listed | null {
