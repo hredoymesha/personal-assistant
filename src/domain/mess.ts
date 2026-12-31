@@ -104,6 +104,21 @@ export function messRange(date: DateStr, today: DateStr): { start: DateStr; end:
   return { start, end: date <= today && today < monthEnd ? today : monthEnd };
 }
 
+/** Report dates chosen by hand; null follows the running month up to the day. */
+export interface MessRangeChoice { start: string | null; end: string | null }
+
+export function messRangeOn(day: DateStr, chosen: MessRangeChoice): { start: string; end: string } {
+  const running = messRange(day, day);
+  return { start: chosen.start ?? running.start, end: chosen.end ?? running.end };
+}
+
+/** A chosen end keeps its start too, or the next month would begin after it. */
+export function chooseMessRange(day: DateStr, range: { start: string; end: string }): MessRangeChoice {
+  const running = messRange(day, day);
+  if (range.end !== running.end) return range;
+  return { start: range.start === running.start ? null : range.start, end: null };
+}
+
 export function summarizeMessGroup(
   data: AppData,
   groupId: string,

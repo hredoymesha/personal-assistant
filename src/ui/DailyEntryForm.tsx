@@ -10,6 +10,7 @@ import { Text } from './Text';
 import { Button, Card, Field, SectionTitle } from './components';
 import { notify } from './notify';
 import { radiusSm, space, type as typography, useTheme } from './theme';
+import { useEntryDate } from './useEntryDate';
 import { useSaveLock } from './useSaveLock';
 
 const QUICK_PLACES = ['Food', 'Rickshaw', 'Transport', 'Groceries', 'Snacks', 'Medicine', 'Shopping', 'Other'] as const;
@@ -23,13 +24,14 @@ export function DailyEntryForm({ sheetId, fields, entry, onDone }: {
 }) {
   const app = useApp();
   const { c } = useTheme();
-  const [date, setDate] = useState<string>(entry?.date ?? app.today);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [place, setPlace] = useState(entry?.category ?? '');
   const [amount, setAmount] = useState(entry ? toDecimalString(entry.amountMinor, entry.currency) : '');
   const [currency, setCurrency] = useState(entry?.currency ?? app.data.settings.currency);
   const [note, setNote] = useState(entry?.note ?? '');
   const [customValues, setCustomValues] = useState<Record<string, string>>(entry?.customValues ?? {});
+  const filling = Boolean(entry || place || amount || note || Object.values(customValues).some(Boolean));
+  const [date, setDate] = useEntryDate(app.today, filling, entry?.date);
   const [saving, run] = useSaveLock();
 
   async function saveEntry() {

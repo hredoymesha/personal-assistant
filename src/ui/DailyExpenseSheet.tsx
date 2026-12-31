@@ -39,6 +39,11 @@ export default function DailyExpenseSheet() {
   const [showToPicker, setShowToPicker] = useState(false);
   const [query, setQuery] = useState('');
   const [rangePreset, setRangePreset] = useState<RangePreset | null>('all');
+  const [rangeDay, setRangeDay] = useState(app.today);
+  if (rangeDay !== app.today) {
+    setRangeDay(app.today);
+    if (rangePreset && rangePreset !== 'all') fillRange(rangePreset);
+  }
   const [paging, setPaging] = useState(() => firstPage(''));
 
   // Import / Export
@@ -111,11 +116,13 @@ export default function DailyExpenseSheet() {
     if (preset === 'all') {
       setFrom('');
       setTo('');
-    } else {
-      const { from: pFrom, to: pTo } = getDateRangePreset(preset, app.today);
-      setFrom(pFrom);
-      setTo(pTo);
-    }
+    } else fillRange(preset);
+  }
+
+  function fillRange(preset: Exclude<RangePreset, 'all'>) {
+    const { from: pFrom, to: pTo } = getDateRangePreset(preset, app.today);
+    setFrom(pFrom);
+    setTo(pTo);
   }
 
   async function exportCsv() {

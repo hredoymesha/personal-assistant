@@ -48,9 +48,11 @@ export default function CycleScreen() {
   const [subTab, setSubTab] = useState<SubTab>('Bills');
   const [mode, setMode] = useState<'cycle' | 'daily'>('cycle');
 
-  // Month navigation: default to today's month YYYY-MM
+  // Month navigation: follows today's month YYYY-MM until another one is chosen
   const currentMonthKey = useMemo(() => app.today.slice(0, 7), [app.today]);
-  const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthKey);
+  const [chosenMonth, setChosenMonth] = useState<string | null>(null);
+  if (chosenMonth === currentMonthKey) setChosenMonth(null);
+  const selectedMonth = chosenMonth ?? currentMonthKey;
 
   const userId = 'default_user';
 
@@ -81,7 +83,7 @@ export default function CycleScreen() {
       m = 12;
       y -= 1;
     }
-    setSelectedMonth(formatMonthKey(y, m));
+    setChosenMonth(formatMonthKey(y, m));
   }
 
   return (
@@ -1149,6 +1151,18 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
   const [date, setDate] = useState(today);
   const [err, setErr] = useState<string | null>(null);
   const [saving, run] = useSaveLock();
+  // When a new month begins and is shown by itself, the form of the old one closes.
+  const thisMonth = today.slice(0, 7);
+  const [last, setLast] = useState({ thisMonth, monthKey });
+  if (last.thisMonth !== thisMonth || last.monthKey !== monthKey) {
+    setLast({ thisMonth, monthKey });
+    if (last.thisMonth !== thisMonth && last.monthKey !== monthKey) setOpen(false);
+  }
+
+  function openForm() {
+    if (!open) setDate(today);
+    setOpen(true);
+  }
 
   const incomes = (data.cycleIncomes ?? []).filter((i) => i.userId === userId && i.monthKey === monthKey);
   const totalIncome = incomes.reduce((acc, i) => acc + i.amountMinor, 0);
@@ -1187,7 +1201,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
 
   return (
     <View style={{ gap: 12 }}>
-      <SectionTitle action={!isClosed ? <Button kind="secondary" label="＋ Add income" onPress={() => setOpen(true)} /> : undefined}>
+      <SectionTitle action={!isClosed ? <Button kind="secondary" label="＋ Add income" onPress={openForm} /> : undefined}>
         {`Income for ${monthKey}`}
       </SectionTitle>
 
@@ -1424,6 +1438,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
         />
         {summary.isClosed ? (
           <ConfirmButton
+            key={monthKey}
             label="Reopen month"
             confirmLabel="Tap again to reopen"
             onConfirm={() => {
@@ -1433,6 +1448,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
           />
         ) : (
           <ConfirmButton
+            key={monthKey}
             label="Close month - lock"
             confirmLabel="Tap again to lock"
             onConfirm={() => {

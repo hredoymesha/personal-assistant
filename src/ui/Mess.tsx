@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import { isValidDateStr } from '../domain/dates';
-import { allocateByMeals, allocateEqually, findSameNamedMember, mealCountLabel, messRange, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
+import { allocateByMeals, allocateEqually, chooseMessRange, findSameNamedMember, mealCountLabel, messRange, messRangeOn, nextFreeMemberName, parseHalfMealUnits, summarizeMessGroup, validateCustomAllocation } from '../domain/mess';
 import { amountHint, formatMoney, parseMoney } from '../domain/money';
 import { firstPage, limitFor, pageOf, rowsOf, showMore } from '../domain/paging';
 import { newestFirst } from '../domain/summaries';
@@ -14,6 +14,7 @@ import { CurrencyPicker } from './CurrencyPicker';
 import { DateField } from './DateField';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { type as typography, useTheme } from './theme';
+import { useEntryDate } from './useEntryDate';
 import { useSaveLock } from './useSaveLock';
 import { countOf } from '../domain/plural';
 
@@ -29,7 +30,7 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
   useEffect(() => {
     if (openedCard.current) reveal(openedCard.current, 'top');
   }, [reveal]);
-  const [range] = useState(() => messRange(opened?.date ?? app.today, app.today));
+  const [chosenRange, setChosenRange] = useState(() => chooseMessRange(app.today, messRange(opened?.date ?? app.today, app.today)));
   const [selectedGroupId, setSelectedGroupId] = useState(opened?.groupId ?? '');
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
@@ -37,8 +38,6 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
   const [groupCurrency, setGroupCurrency] = useState(app.data.settings.currency);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [startDate, setStartDate] = useState(range.start);
-  const [endDate, setEndDate] = useState(range.end);
   const [memberName, setMemberName] = useState('');
   const [memberContactId, setMemberContactId] = useState<string | null>(null);
   const [contactSearch, setContactSearch] = useState('');
@@ -46,11 +45,12 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
   const [sameNameAs, setSameNameAs] = useState<string | null>(null);
   const [memberId, setMemberId] = useState('');
   const [mealCount, setMealCount] = useState('');
-  const [mealDate, setMealDate] = useState(app.today);
+  const [mealDate, setMealDate] = useEntryDate(app.today, mealCount !== '');
   const [mealError, setMealError] = useState<string | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseDate, setExpenseDate] = useState(app.today);
+  const [expenseOpenedOn, setExpenseOpenedOn] = useState(app.today);
   const [expenseCategory, setExpenseCategory] = useState('Food');
   const [expenseNote, setExpenseNote] = useState('');
   const [payerMemberId, setPayerMemberId] = useState('');
@@ -75,6 +75,14 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
     const query = contactSearch.trim().toLocaleLowerCase();
     return query && `${contact.fullName} ${contact.phones.join(' ')}`.toLocaleLowerCase().includes(query);
   }).slice(0, 8);
+
+  const { start: startDate, end: endDate } = messRangeOn(app.today, chosenRange);
+  const expenseRange = messRangeOn(expenseOpenedOn, chosenRange);
+
+  function changeRange(change: { start?: string; end?: string }) {
+    setChosenRange(chooseMessRange(app.today, { start: startDate, end: endDate, ...change }));
+    setExpenseOpenedOn(app.today);
+  }
 
   const report = useMemo(() => {
     if (!group || !isValidDateStr(startDate) || !isValidDateStr(endDate) || startDate > endDate) return null;
@@ -137,12 +145,13 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
       });
       return validateCustomAllocation(amountMinor, allocations);
     }
-    if (!isValidDateStr(startDate) || !isValidDateStr(endDate) || startDate > endDate) {
+    const { start, end } = expenseRange;
+    if (!isValidDateStr(start) || !isValidDateStr(end) || start > end) {
       throw new Error('Enter a valid meal allocation date range.');
     }
     const totals = new Map<string, number>();
     for (const meal of app.data.messMeals) {
-      if (meal.groupId !== group.id || meal.date < startDate || meal.date > endDate) continue;
+      if (meal.groupId !== group.id || meal.date < start || meal.date > end) continue;
       const next = (totals.get(meal.memberId) ?? 0) + meal.halfMealUnits;
       if (!Number.isSafeInteger(next)) throw new Error('Meal count exceeds the safe range.');
       totals.set(meal.memberId, next);
@@ -174,8 +183,8 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
       payerMemberId: payer.id,
       walletId,
       allocationMode,
-      mealRangeStart: allocationMode === 'meals' ? startDate : null,
-      mealRangeEnd: allocationMode === 'meals' ? endDate : null,
+      mealRangeStart: allocationMode === 'meals' ? expenseRange.start : null,
+      mealRangeEnd: allocationMode === 'meals' ? expenseRange.end : null,
       allocations,
     });
     if (error) return setExpenseError(error);
@@ -241,8 +250,8 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
 
           <SectionTitle>Report date range</SectionTitle>
           <Card>
-            <DateField label="From - YYYY-MM-DD" value={startDate} onChange={setStartDate} today={app.today} />
-            <DateField label="Through - YYYY-MM-DD" value={endDate} onChange={setEndDate} today={app.today} />
+            <DateField label="From - YYYY-MM-DD" value={startDate} onChange={(start) => changeRange({ start })} today={app.today} />
+            <DateField label="Through - YYYY-MM-DD" value={endDate} onChange={(end) => changeRange({ end })} today={app.today} />
             {!report ? <Text accessibilityRole="alert" style={{ color: c.danger }}>Enter a valid range where the start date is not after the end date.</Text> : (
               <>
                 <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Ranges can overlap.</Text>
@@ -282,7 +291,7 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
           {mealPage.hidden ? <Button kind="secondary" label={`Show ${mealPage.nextCount} more`} accessibilityLabel={`Show ${countOf(mealPage.nextCount, 'more meal record')}`} onPress={() => setPaging({ ...paging, meals: showMore(paging.meals, pageKey) })} /> : null}
 
           <SectionTitle>Shared expenses</SectionTitle>
-          {!expenseOpen ? <Button label="＋ Add mess expense" onPress={() => { setExpenseDate(app.today); setPayerMemberId(self?.id ?? members[0]?.id ?? ''); setExpenseWalletId(groupWallets[0]?.id ?? ''); setExpenseOpen(true); }} /> : (
+          {!expenseOpen ? <Button label="＋ Add mess expense" onPress={() => { setExpenseDate(app.today); setExpenseOpenedOn(app.today); setPayerMemberId(self?.id ?? members[0]?.id ?? ''); setExpenseWalletId(groupWallets[0]?.id ?? ''); setExpenseOpen(true); }} /> : (
             <Card>
               <Field label={`Amount - ${group.currency}`} value={expenseAmount} onChangeText={setExpenseAmount} keyboardType="decimal-pad" />
               <DateField value={expenseDate} onChange={setExpenseDate} today={app.today} />
@@ -293,7 +302,7 @@ export default function Mess({ openExpenseId }: { openExpenseId: string | null }
                 groupWallets.length ? <Chips label="Paid from - required for your payment" options={groupWallets.map((wallet) => wallet.id)} labels={Object.fromEntries(groupWallets.map((wallet) => [wallet.id, wallet.name]))} value={expenseWallet.id} onChange={setExpenseWalletId} /> : <Text style={{ color: c.danger, marginBottom: 8 }}>Create a {group.currency} wallet before recording an expense paid by you.</Text>
               ) : null}
               <Chips label="Split method - shares freeze when saved" options={['meals', 'equal', 'custom'] as const} labels={{ meals: 'By meals', equal: 'Equal', custom: 'Custom amounts' }} value={allocationMode} onChange={setAllocationMode} />
-              {allocationMode === 'meals' ? <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Uses meal counts from {startDate} to {endDate}.</Text> : null}
+              {allocationMode === 'meals' ? <Text style={[typography.secondary, { color: c.sub, marginBottom: 8 }]}>Uses meal counts from {expenseRange.start} to {expenseRange.end}.</Text> : null}
               {allocationMode === 'custom' ? members.map((member) => (
                 <Field key={member.id} label={`${member.name}'s exact share - ${group.currency}, enter 0 if none`} value={customShares[member.id] ?? ''} onChangeText={(value) => setCustomShares({ ...customShares, [member.id]: value })} keyboardType="decimal-pad" />
               )) : null}
