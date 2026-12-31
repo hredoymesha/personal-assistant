@@ -9,6 +9,7 @@ import { applyDebtPayment } from '../domain/debts';
 import { createTrashRecord, purgeExpiredTrash } from '../domain/trash';
 import { withoutTrashItem } from '../domain/trashList';
 import { lostParentBlocker, withoutLostWallet } from '../domain/trashParents';
+import { receiptNotice } from '../domain/receiptNotice';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import { keepMonthAmounts } from '../domain/cycleBillAmount';
 import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
@@ -33,7 +34,7 @@ import type { CommandAction } from '../domain/parser/draft';
 import { countOf } from '../domain/plural';
 import { findSameNamedMember, nextFreeMemberName } from '../domain/mess';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
-import { MAX_RECEIPT_TOTAL_BYTES, Repository, TOO_LARGE_MESSAGE } from '../storage/repository';
+import { type LeftOutReceipts, MAX_RECEIPT_TOTAL_BYTES, Repository, TOO_LARGE_MESSAGE } from '../storage/repository';
 import { retryStorageOperation, StorageCoordinator } from '../storage/coordinator';
 import { validateAppData, validateDebt as checkDebt, validateExpense as checkExpense, validateGoal as checkGoal, validateTask, validateReceiptAttachment, validateWalletEntry } from '../domain/validation';
 import {
@@ -72,6 +73,9 @@ interface Ctx {
   loadError: string | null;
   unreadableCopyKept: boolean;
   saveError: string | null;
+  /** Says which receipts are not shown because their files are missing or could not be read. */
+  receiptNotice: string | null;
+  dismissReceiptNotice: () => void;
   data: AppData;
   today: string;
   toast: Toast | null;
@@ -204,6 +208,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [unreadableCopyKept, setUnreadableCopyKept] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [leftOut, setLeftOut] = useState<LeftOutReceipts | null>(null);
   const [data, setDataState] = useState<AppData>(emptyData());
   const [toast, setToast] = useState<Toast | null>(null);
   const dataRef = useRef(data);
@@ -225,9 +230,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDataState(data);
     setLoadError(r.status === 'error' ? r.error : null);
     setUnreadableCopyKept(r.status === 'error' && r.raw !== null);
-    if (r.status === 'ok' && r.missingReceipts) {
-      setSaveError(`${r.missingReceipts} receipt ${r.missingReceipts === 1 ? 'file was' : 'files were'} missing from this device and left out. The rest of your data is fine.`);
-    }
+    setLeftOut(r.status === 'ok' && r.leftOut ? r.leftOut : null);
     setStatus('ready');
   }, []);
   useEffect(() => {
@@ -239,11 +242,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       applyLoaded(r);
       if (r.status !== 'error') {
         if (Platform.OS !== 'web') await repo.cleanupOrphanReceipts().catch(() => 0);
-        try {
-          await repo.cleanupLegacyRollbackCopies();
-        } catch (error: unknown) {
-          if (alive) setSaveError(error instanceof Error ? error.message : 'Legacy rollback-copy cleanup failed.');
-        }
+        // Tried again at the next start when it fails.
+        await repo.cleanupLegacyRollbackCopies().catch(() => 0);
         // Last, so it doesn't slow the start, and only with data that opened: a leftover may be needed otherwise.
         await asyncStorageStore.cleanupOrphanBlobs().catch(() => 0);
       }
@@ -414,7 +414,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return {
       status, loadError, unreadableCopyKept, saveError, data, today, toast,
+      receiptNotice: leftOut && receiptNotice(data, leftOut, today),
       dismissToast: () => setToast(null),
+      dismissReceiptNotice: () => setLeftOut(null),
       addTask: async (t) => {
         const rec = newTask(t);
         const v = validateTask(rec);
@@ -472,7 +474,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const rec: ReceiptAttachment = { ...receipt, id: newId('receipt'), createdAt: new Date().toISOString() };
         const v = validateReceiptAttachment(rec);
         if (!v.ok) return v.error;
-        const total = dataRef.current.receiptAttachments.reduce((sum, item) => sum + item.sizeBytes, 0);
+        const total = dataRef.current.receiptAttachments.reduce((sum, item) => sum + item.sizeBytes, repo.unreadBytes());
         if (total + rec.sizeBytes > MAX_RECEIPT_TOTAL_BYTES) {
           return `Receipts can use up to ${MAX_RECEIPT_TOTAL_BYTES / 1024 / 1024} MB in total, so backups can be restored. Remove an old one first.`;
         }
@@ -1157,14 +1159,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await storageCoordinator.runExclusive(() => repo.clear());
         const fresh = emptyData();
         persistedRawRef.current = null;
-        dataRef.current = fresh; setDataState(fresh); setToast(null); setLoadError(null);
+        dataRef.current = fresh; setDataState(fresh); setToast(null); setLoadError(null); setLeftOut(null);
         // The main data is gone first, so a failure below never leaves it on screen.
         await storageCoordinator.runExclusive(() => eraseDeviceData());
       },
       getUnreadableCopy: () => repo.getCorrupt(),
       retryLoad: () => { setStatus('loading'); void repo.load().then(applyLoaded); },
     };
-  }, [status, loadError, unreadableCopyKept, saveError, data, today, toast, mutate, applyLoaded]);
+  }, [status, loadError, unreadableCopyKept, saveError, leftOut, data, today, toast, mutate, applyLoaded]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

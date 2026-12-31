@@ -54,6 +54,12 @@ export function monthTitle(month: string): string {
   return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 }
 
+/** "30 Dec", with the year when it is not the one of `today`. */
+export function shortDate(s: DateStr, today: DateStr): string {
+  const day = `${dayOf(s)} ${MONTH_NAMES[Number(s.slice(5, 7)) - 1].slice(0, 3)}`;
+  return s.slice(0, 4) === today.slice(0, 4) ? day : `${day} ${s.slice(0, 4)}`;
+}
+
 export function dayOf(s: DateStr): number {
   return Number(s.slice(8, 10));
 }

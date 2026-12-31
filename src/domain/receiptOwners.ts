@@ -21,6 +21,15 @@ function collectStrings(value: unknown, into: Set<string>, depth = 0): void {
   if (typeof value === 'object') for (const item of Object.values(value)) collectStrings(item, into, depth + 1);
 }
 
+/** The Trash item a record is in, also as part of a deleted sheet or bill. */
+export function trashItemWith(d: AppData, recordId: string) {
+  return d.trash.find((item) => item.originalId === recordId) ?? d.trash.find((item) => {
+    const ids = new Set<string>();
+    collectStrings(item.data, ids);
+    return ids.has(recordId);
+  });
+}
+
 /**
  * Drops receipts whose record is gone for good: not in the data and not anywhere in Trash.
  * Trash payloads are searched as a whole (a deleted sheet or bill carries its children), so a

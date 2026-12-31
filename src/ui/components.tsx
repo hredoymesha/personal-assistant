@@ -48,7 +48,7 @@ export function Screen({
   footer?: React.ReactNode;
 }) {
   const { c } = useTheme();
-  const { saveError, loadError, unreadableCopyKept } = useApp();
+  const { saveError, loadError, unreadableCopyKept, receiptNotice, dismissReceiptNotice } = useApp();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 420;
@@ -116,6 +116,7 @@ export function Screen({
               />
             ) : null}
             {saveError ? <Banner tone="danger" text={saveError} /> : null}
+            {receiptNotice ? <Banner tone="warn" text={receiptNotice} onClose={dismissReceiptNotice} /> : null}
             <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
           </View>
         </ScrollView>
@@ -447,7 +448,7 @@ export function EmptyState({ title, hint, action }: { title: string; hint: strin
   );
 }
 
-export function Banner({ text, tone = 'info', children }: { text?: string; tone?: 'info' | 'danger' | 'warn'; children?: React.ReactNode }) {
+export function Banner({ text, tone = 'info', onClose, children }: { text?: string; tone?: 'info' | 'danger' | 'warn'; onClose?: () => void; children?: React.ReactNode }) {
   const { c, isDark } = useTheme();
   const col = tone === 'danger' ? c.danger : tone === 'warn' ? c.warn : c.primary;
   const bg =
@@ -464,8 +465,13 @@ export function Banner({ text, tone = 'info', children }: { text?: string; tone?
           : '#EEF2FF';
   return (
     <View accessibilityRole="alert" style={[s.banner, { borderColor: col, backgroundColor: bg }]}>
-      {text ? <Text style={[typography.secondary, { color: col, fontWeight: '500' }]}>{text}</Text> : null}
+      {text ? <Text style={[typography.secondary, { color: col, fontWeight: '500' }, onClose && s.bannerText]}>{text}</Text> : null}
       {children}
+      {onClose ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={({ pressed }) => [s.bannerClose, { opacity: pressed ? 0.7 : 1 }]}>
+          <Text style={{ color: col, fontSize: 14 }}>✕</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -566,6 +572,8 @@ const s = StyleSheet.create({
   },
   compactChip: { minWidth: 40, paddingHorizontal: 8 },
   banner: { borderWidth: 1, borderRadius: 10, padding: space.lg, marginBottom: space.lg },
+  bannerText: { paddingRight: 32 },
+  bannerClose: { position: 'absolute', top: 0, right: 0, width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
   toastArea: { position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center' },
   toast: {
     width: '100%',

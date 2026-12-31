@@ -1,4 +1,5 @@
 import { BLOB_THRESHOLD_CHARS, MissingValueError, pointedName, POINTER, safeKey } from './fileBackedStore';
+import { RECEIPT_KEY_PREFIX } from './repository';
 import type { KeyValueStore } from './store';
 
 /** Copies of values in IndexedDB. Each call is one transaction. */
@@ -67,7 +68,8 @@ export function createBrowserStore(
       const pointed = pointedName(value) !== null;
       if (value !== null && !pointed && !alwaysCopied(key)) return value;
       const found = await findCopy(key, value).catch((error: unknown) => {
-        if (pointed) throw error;
+        // Only receipts that were stored are asked for, so nothing in localStorage doesn't mean there is none.
+        if (pointed || (value === null && key.startsWith(RECEIPT_KEY_PREFIX))) throw error;
         return null;
       });
       if (found && kindOf(found.name) !== REMOVED) return found.text;

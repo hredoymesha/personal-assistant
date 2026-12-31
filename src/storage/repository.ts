@@ -1,6 +1,7 @@
-import type { AppData } from '../domain/types';
+import type { AppData, ReceiptAttachment } from '../domain/types';
 import { emptyData, SCHEMA_VERSION } from '../domain/types';
-import { validateAppData } from '../domain/validation';
+import { withoutOrphanReceipts } from '../domain/receiptOwners';
+import { validateAppData, validateReceiptAttachment } from '../domain/validation';
 import { MissingValueError } from './fileBackedStore';
 import { migrate } from './migrations';
 import type { KeyValueStore } from './store';
@@ -28,9 +29,17 @@ const READS_AT_ONCE = 250;
 /** Maximum object/array nesting depth allowed in import payloads. */
 export const MAX_JSON_DEPTH = 16;
 
+/** Receipts that are not in the loaded data, without their bytes. */
+export interface LeftOutReceipts {
+  /** The bytes are not on this device any more. */
+  gone: ReceiptAttachment[];
+  /** Reading the bytes failed. They may be fine the next time. */
+  unread: ReceiptAttachment[];
+}
+
 export type LoadResult =
   | { status: 'empty'; data: AppData; raw: null }
-  | { status: 'ok'; data: AppData; raw: string; missingReceipts?: number }
+  | { status: 'ok'; data: AppData; raw: string; missingReceipts?: number; leftOut?: LeftOutReceipts }
   | { status: 'error'; data: AppData; error: string; raw: string | null };
 
 export function backupKeyForVersion(version: number): string {
@@ -92,6 +101,17 @@ function externalReceiptIds(doc: Record<string, unknown>): Set<string> {
   return new Set(storedReceipts(doc).filter((r) => r.dataBase64 === '' && typeof r.id === 'string').map((r) => r.id as string));
 }
 
+/** Marks a receipt whose bytes are stored but could not be read. */
+const UNREAD = Symbol('unread');
+
+/** The receipts among the stored ones that are complete apart from their bytes. */
+function detailsOf(receipts: Record<string, unknown>[]): ReceiptAttachment[] {
+  return receipts.flatMap((receipt) => {
+    const checked = validateReceiptAttachment({ ...receipt, dataBase64: 'AA==' });
+    return checked.ok ? [{ ...checked.value, dataBase64: '' }] : [];
+  });
+}
+
 function withoutReceiptBytes(data: AppData): AppData {
   return { ...data, receiptAttachments: data.receiptAttachments.map((r) => ({ ...r, dataBase64: '' })) };
 }
@@ -127,6 +147,10 @@ export function isLongerThan(text: string, maxBytes: number): boolean {
 export class Repository {
   /** Text known to be readable and in today's format, with the ids of the receipts it points at. */
   private known: { raw: string; receiptIds: Set<string> } | null = null;
+  /** Receipts the last load could not read. Every save keeps them until a load reads them or finds their record gone. */
+  private unread: ReceiptAttachment[] = [];
+  /** Receipts the stored document names without usable bytes, so a copy from a backup has to be written. */
+  private withoutBytes = new Set<string>();
 
   /** `maxBytes` is the largest document (receipt bytes aside) this store can hand back. */
   constructor(private store: KeyValueStore, private maxBytes = MAX_IMPORT_CHARS) {}
@@ -142,38 +166,46 @@ export class Repository {
     if (raw === null) return { status: 'empty', data: emptyData(), raw: null };
     const p = parseObject(raw);
     const receiptIds = p.ok && p.data.schemaVersion === SCHEMA_VERSION ? externalReceiptIds(p.data) : null;
-    let missingReceipts = 0;
-    if (p.ok) missingReceipts = await this.fillReceiptBytes(p.data);
+    const { gone, unread } = p.ok ? await this.fillReceiptBytes(p.data) : { gone: [], unread: [] };
     const r = p.ok ? migrateAndValidate(p.data) : p;
-    if (r.ok && receiptIds) this.known = { raw, receiptIds };
-    if (r.ok) return missingReceipts ? { status: 'ok', data: r.data, raw, missingReceipts } : { status: 'ok', data: r.data, raw };
+    if (r.ok) {
+      if (receiptIds) this.known = { raw, receiptIds };
+      const left = [...gone, ...unread];
+      this.withoutBytes = new Set(left.map((x) => x.id as string));
+      const leftOut = { gone: detailsOf(gone), unread: withoutOrphanReceipts({ ...r.data, receiptAttachments: detailsOf(unread) }).receiptAttachments };
+      this.unread = leftOut.unread;
+      return left.length ? { status: 'ok', data: r.data, raw, missingReceipts: left.length, leftOut } : { status: 'ok', data: r.data, raw };
+    }
     try { await this.store.setItem(CORRUPT_KEY, raw); } catch { /* best effort */ }
     return { status: 'error', data: emptyData(), error: r.error, raw };
   }
 
-  /** Puts each stored receipt's bytes back. A receipt whose bytes are gone is left out and counted. */
-  private async fillReceiptBytes(doc: Record<string, unknown>): Promise<number> {
+  /** Puts each stored receipt's bytes back. A receipt without them is left out and returned. */
+  private async fillReceiptBytes(doc: Record<string, unknown>) {
     const ids = externalReceiptIds(doc);
-    if (ids.size === 0) return 0;
+    const gone: Record<string, unknown>[] = [];
+    const unread: Record<string, unknown>[] = [];
+    if (ids.size === 0) return { gone, unread };
     const kept: Record<string, unknown>[] = [];
-    let missing = 0;
     const receipts = storedReceipts(doc);
     for (let i = 0; i < receipts.length; i += READS_AT_ONCE) {
       const some = receipts.slice(i, i + READS_AT_ONCE);
       const read = await Promise.all(some.map(async (r) => {
         if (!ids.has(r.id as string)) return null;
         const key = receiptKey(r.id as string);
-        // Twice, because the next save deletes the bytes of a receipt that is left out here.
-        return this.store.getItem(key).catch(() => this.store.getItem(key)).catch(() => null);
+        return this.store.getItem(key).catch(() => this.store.getItem(key))
+          .catch((error: unknown) => (error instanceof MissingValueError ? null : UNREAD));
       }));
       some.forEach((receipt, k) => {
+        const bytes = read[k];
         if (!ids.has(receipt.id as string)) kept.push(receipt);
-        else if (read[k]) kept.push({ ...receipt, dataBase64: read[k] });
-        else missing++;
+        else if (bytes === UNREAD) unread.push(receipt);
+        else if (bytes) kept.push({ ...receipt, dataBase64: bytes });
+        else gone.push(receipt);
       });
     }
     doc.receiptAttachments = kept;
-    return missing;
+    return { gone, unread };
   }
 
   /**
@@ -207,7 +239,8 @@ export class Repository {
    */
   async cleanupLegacyRollbackCopies(): Promise<number> {
     if (await this.store.getItem(ROLLBACK_CLEANUP_KEY) === 'done') return 0;
-    const loaded = await this.load();
+    // On its own, so this one still knows which receipts the app is without.
+    const loaded = await new Repository(this.store, this.maxBytes).load();
     if (loaded.status === 'error') throw new Error('Rollback copies were preserved because current data could not be validated.');
 
     const keys = this.store.getAllKeys
@@ -217,6 +250,11 @@ export class Repository {
     for (const key of rollbackKeys) await this.store.removeItem(key);
     await this.store.setItem(ROLLBACK_CLEANUP_KEY, 'done');
     return rollbackKeys.length;
+  }
+
+  /** Bytes of the receipts that are kept but could not be read. */
+  unreadBytes(): number {
+    return this.unread.reduce((sum, receipt) => sum + receipt.sizeBytes, 0);
   }
 
   async save(data: AppData, expectedRaw?: string | null): Promise<string> {
@@ -266,18 +304,21 @@ export class Repository {
       }
     }
 
-    const nextRaw = JSON.stringify(withoutReceiptBytes(data));
+    const keep = new Set(data.receiptAttachments.map((receipt) => receipt.id));
+    const unread = this.unread.filter((receipt) => !keep.has(receipt.id));
+    const nextRaw = JSON.stringify(withoutReceiptBytes({ ...data, receiptAttachments: [...data.receiptAttachments, ...unread] }));
     // A change that doesn't grow the data is always let through, so removing things frees room.
     if ((nextRaw.length > MAX_IMPORT_CHARS || isLongerThan(nextRaw, this.maxBytes)) && (currentRaw === null || utf8Length(nextRaw) > utf8Length(currentRaw))) {
       throw new Error(TOO_LARGE_MESSAGE);
     }
     // New bytes first, then the document that points at them, then drop what nothing uses.
-    const keep = new Set<string>();
     for (const receipt of data.receiptAttachments) {
-      keep.add(receipt.id);
-      if (!stored.has(receipt.id)) await this.store.setItem(receiptKey(receipt.id), receipt.dataBase64);
+      if (!stored.has(receipt.id) || this.withoutBytes.has(receipt.id)) await this.store.setItem(receiptKey(receipt.id), receipt.dataBase64);
     }
     await this.store.setItem(DATA_KEY, nextRaw);
+    this.unread = unread;
+    this.withoutBytes = new Set(unread.map((receipt) => receipt.id));
+    for (const id of this.withoutBytes) keep.add(id);
     this.known = data.schemaVersion === SCHEMA_VERSION ? { raw: nextRaw, receiptIds: keep } : null;
     for (const id of stored) {
       if (!keep.has(id)) await this.store.removeItem(receiptKey(id)).catch(() => {});
@@ -306,5 +347,7 @@ export class Repository {
     for (const key of keysToRemove) {
       await this.store.removeItem(key);
     }
+    this.unread = [];
+    this.withoutBytes.clear();
   }
 }
