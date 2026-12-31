@@ -16,6 +16,8 @@ import { Vault, secureVault } from './vault';
 import { AppData } from '../domain/types';
 import { KeyValueStore } from '../storage/store';
 import { asyncStorageStore } from '../storage/asyncStorageStore';
+import { DATA_KEY } from '../storage/repository';
+import { sentence } from '../domain/plural';
 import { validateAppData } from '../domain/validation';
 
 export const RESTORE_SNAPSHOT_KEY = 'aio.restore.snapshot';
@@ -488,22 +490,72 @@ export async function cleanOrphanedRestoreStaging(
   }
 }
 
+/** Removes the copy made for a step that did not happen, so Undo still means the last one that did. */
+async function dropSnapshot(id: string, store: KeyValueStore, vault: Vault): Promise<void> {
+  try {
+    // The index first: an entry without its copy would hide the ones before it.
+    const metaList: SnapshotMetaItem[] = JSON.parse((await store.getItem(RESTORE_SNAPSHOT_INDEX_KEY)) ?? '[]');
+    await store.setItem(RESTORE_SNAPSHOT_INDEX_KEY, JSON.stringify(metaList.filter((item) => item.id !== id)));
+  } catch {
+    return; // still listed, so it goes after 24 hours
+  }
+  const single = await store.getItem(RESTORE_SNAPSHOT_KEY).catch(() => null);
+  if (single?.includes(`"id":"${id}"`)) {
+    await store.removeItem(RESTORE_SNAPSHOT_KEY).catch(() => {});
+    await vault.remove(RESTORE_SNAPSHOT_VAULT_KEY).catch(() => {});
+  }
+  await store.removeItem(snapshotStoreKey(id)).catch(() => {});
+  await vault.remove(snapshotVaultKey(id)).catch(() => {});
+}
+
+type ApplyFn = (data: AppData, putBack?: boolean) => Promise<string | null> | string | null;
+
+/** `rolledBack`: the old data were saved again. `unchanged`: they are what is stored, saved again or never replaced. */
+export interface ApplyFailure { error: string; rolledBack: boolean; unchanged: boolean }
+
+export function notDoneText(what: string, { error, unchanged }: ApplyFailure): string {
+  return `${what}. ${sentence(error)} ${unchanged ? 'Nothing was changed.' : 'Your data may have changed; the copy from before is below.'}`;
+}
+
+/** Applies the data, or puts the current data back. Null once it is in. */
+async function applyOrPutBack(next: AppData, currentData: AppData, applyFn: ApplyFn, snapshotId: string, store: KeyValueStore, vault: Vault): Promise<ApplyFailure | null> {
+  const stored = () => store.getItem(DATA_KEY).catch(() => undefined);
+  const before = await stored();
+  let error: string | null;
+  let threw = false;
+  try {
+    error = await applyFn(next);
+    if (!error) return null;
+  } catch (err) {
+    threw = true;
+    error = err instanceof Error ? err.message : String(err);
+  }
+  let rolledBack = false;
+  try { rolledBack = !(await applyFn(currentData, true)); } catch { /* compared below */ }
+  // Putting back fails too when nothing can be saved, but then the old data were never replaced.
+  const unchanged = rolledBack || (before !== undefined && (await stored()) === before);
+  if (unchanged && !threw) await dropSnapshot(snapshotId, store, vault);
+  return { error, rolledBack, unchanged };
+}
+
 /** Restores data, rolling back to an encrypted snapshot if any step fails. */
 export async function executeRestoreWithRollback(
   incomingData: AppData,
   currentData: AppData,
-  applyFn: (data: AppData, putBack?: boolean) => Promise<string | null> | string | null,
+  applyFn: ApplyFn,
   store: KeyValueStore = asyncStorageStore,
   vault: Vault = secureVault,
-): Promise<{ ok: true } | { ok: false; error: string; rolledBack: boolean }> {
+): Promise<{ ok: true } | { ok: false } & ApplyFailure> {
   // Snapshot the current data first
+  let snapshotId: string;
   try {
-    await createPreRestoreSnapshot(currentData, store, vault, systemRandom, 'pre-restore');
+    snapshotId = await createPreRestoreSnapshot(currentData, store, vault, systemRandom, 'pre-restore');
   } catch (err) {
     return {
       ok: false,
-      error: `Could not save a safety copy first (${err instanceof Error ? err.message : String(err)}), so nothing was restored.`,
+      error: `Could not save a safety copy first (${err instanceof Error ? err.message : String(err)})`,
       rolledBack: false,
+      unchanged: true,
     };
   }
 
@@ -511,107 +563,56 @@ export async function executeRestoreWithRollback(
   const stagedRaw = JSON.stringify(incomingData);
   try {
     await store.setItem(RESTORE_STAGING_KEY, stagedRaw);
-    const readback = await store.getItem(RESTORE_STAGING_KEY);
-    if (readback !== stagedRaw) {
-      await store.removeItem(RESTORE_STAGING_KEY).catch(() => {});
-      return {
-        ok: false,
-        error: 'Staged restore write verification failed: readback mismatch.',
-        rolledBack: false,
-      };
-    }
+    if ((await store.getItem(RESTORE_STAGING_KEY)) !== stagedRaw) throw new Error('it could not be read back');
   } catch (stageErr) {
     await store.removeItem(RESTORE_STAGING_KEY).catch(() => {});
+    await dropSnapshot(snapshotId, store, vault);
     return {
       ok: false,
-      error: `Failed to stage restore data: ${stageErr instanceof Error ? stageErr.message : String(stageErr)}. Local data untouched.`,
+      error: `Failed to stage restore data: ${stageErr instanceof Error ? stageErr.message : String(stageErr)}`,
       rolledBack: false,
+      unchanged: true,
     };
   }
 
   // Swap it in
-  try {
-    const err = await applyFn(incomingData);
-    if (err) {
-      let rollbackSucceeded = true;
-      try {
-        const rbErr = await applyFn(currentData, true);
-        if (rbErr) rollbackSucceeded = false;
-      } catch {
-        rollbackSucceeded = false;
-      }
-      await store.removeItem(RESTORE_STAGING_KEY).catch(() => {});
-      return {
-        ok: false,
-        error: rollbackSucceeded ? err : `Restore failed (${err}); your old data could not be put back. A copy was kept.`,
-        rolledBack: rollbackSucceeded,
-      };
-    }
-    // Swap succeeded -> cleanup temporary staging key
-    await store.removeItem(RESTORE_STAGING_KEY).catch(() => {});
-    return { ok: true };
-  } catch (err) {
-    let rollbackSucceeded = true;
-    try {
-      const rbErr = await applyFn(currentData, true);
-      if (rbErr) rollbackSucceeded = false;
-    } catch {
-      rollbackSucceeded = false;
-    }
-    await store.removeItem(RESTORE_STAGING_KEY).catch(() => {});
-    const primaryMsg = err instanceof Error ? err.message : 'Restore failed midway; rolled back to prior data.';
-    return {
-      ok: false,
-      error: rollbackSucceeded ? primaryMsg : `Restore failed (${primaryMsg}); your old data could not be put back. A copy was kept.`,
-      rolledBack: rollbackSucceeded,
-    };
-  }
+  const failure = await applyOrPutBack(incomingData, currentData, applyFn, snapshotId, store, vault);
+  await store.removeItem(RESTORE_STAGING_KEY).catch(() => {});
+  return failure ? { ok: false, ...failure } : { ok: true };
 }
 
 /** Undo or redo a restore. The current data is snapshotted first, so this step can be reversed too. */
 export async function executeUndoWithCapture(
   targetSnapshotId: string | undefined,
   currentData: AppData,
-  applyFn: (data: AppData, putBack?: boolean) => Promise<string | null> | string | null,
+  applyFn: ApplyFn,
   store: KeyValueStore = asyncStorageStore,
   vault: Vault = secureVault,
   random: RandomSource = systemRandom,
-): Promise<{ ok: true; restoredSnapshot: RestoreSnapshot } | { ok: false; error: string }> {
+): Promise<{ ok: true; restoredSnapshot: RestoreSnapshot } | { ok: false; error: string; unchanged: boolean }> {
   // Make sure the target snapshot decrypts before current data is touched
   const target = await getPreRestoreSnapshot(store, vault, Date.now(), targetSnapshotId);
   if (!target) {
     return {
       ok: false,
       error: 'Cannot undo: the copy is missing, damaged or over 24 hours old.',
+      unchanged: true,
     };
   }
 
   // Snapshot the current data so the undo itself can be undone
+  let snapshotId: string;
   try {
-    await createPreRestoreSnapshot(currentData, store, vault, random, 'pre-undo');
+    snapshotId = await createPreRestoreSnapshot(currentData, store, vault, random, 'pre-undo');
   } catch (err) {
     return {
       ok: false,
       error: `Undo blocked: failed to secure current data before reverting (${err instanceof Error ? err.message : String(err)}). Your data was not changed.`,
+      unchanged: true,
     };
   }
 
-  try {
-    const err = await applyFn(target.data);
-    if (err) {
-      await applyFn(currentData, true);
-      return { ok: false, error: `Undo apply failed: ${err}. Reverted to prior data.` };
-    }
-    return { ok: true, restoredSnapshot: target };
-  } catch (err) {
-    try {
-      await applyFn(currentData, true);
-    } catch {
-      // best-effort
-    }
-    return {
-      ok: false,
-      error: `Undo threw an unexpected error: ${err instanceof Error ? err.message : String(err)}. Reverted to prior data.`,
-    };
-  }
+  const failure = await applyOrPutBack(target.data, currentData, applyFn, snapshotId, store, vault);
+  if (!failure) return { ok: true, restoredSnapshot: target };
+  return { ok: false, error: notDoneText(target.kind === 'pre-undo' ? 'Not redone' : 'Not undone', failure), unchanged: failure.unchanged };
 }

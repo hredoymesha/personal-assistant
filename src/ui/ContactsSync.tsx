@@ -23,7 +23,7 @@ import {
   type StagingPlan,
 } from '../domain/contacts';
 import type { SyncedContact } from '../domain/types';
-import { countOf } from '../domain/plural';
+import { countOf, sentence } from '../domain/plural';
 import { decodeVcardBytes, parseVcards } from '../domain/vcard';
 import { pickBinaryFile } from '../services/files';
 import { useApp } from '../state/AppProvider';
@@ -198,7 +198,7 @@ export default function ContactsSync() {
         setMessage({
           tone: 'danger',
           text: error instanceof Error
-            ? `Could not read device contacts: ${error.message}. The existing cache was kept.`
+            ? `Could not read device contacts: ${sentence(error.message)} The existing cache was kept.`
             : 'Could not read device contacts. The existing cache was kept.',
         });
       }
@@ -257,7 +257,7 @@ export default function ContactsSync() {
         if (isMountedRef.current) {
           setMessage({
             tone: 'danger',
-            text: `Could not save contacts: ${error}. Prior cache kept.`,
+            text: `Could not save contacts: ${sentence(error)} Prior cache kept.`,
           });
         }
         return;
@@ -278,7 +278,7 @@ export default function ContactsSync() {
         setMessage({
           tone: 'danger',
           text: err instanceof Error
-            ? `Failed to apply import: ${err.message}. Prior cache kept.`
+            ? `Failed to apply import: ${sentence(err.message)} Prior cache kept.`
             : 'Failed to apply import. Prior cache kept.',
         });
       }

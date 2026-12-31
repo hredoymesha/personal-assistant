@@ -15,6 +15,7 @@ import {
   executeRestoreWithRollback,
   executeUndoWithCapture,
   getPreRestoreSnapshot,
+  notDoneText,
   clearPreRestoreSnapshot,
   purgeExpiredSnapshot,
   computeDataChanges,
@@ -205,6 +206,10 @@ export default function Settings() {
     await exportTextFile(`personal-assistant-unreadable-data-${today}.txt`, raw, 'text/plain', { moveBeforeShare: true });
     setMsg({ tone: 'info', text: 'Saved the unreadable data as plain text for checking or repair. It may contain private records.' });
   });
+  async function showNotDone(text: string, unchanged: boolean) {
+    setRestoreMsg({ tone: 'danger', text });
+    if (!unchanged) setUndoSnapshot(await getPreRestoreSnapshot());
+  }
   const chooseFile = () => run(async () => { const t = await pickTextFile(); if (t !== null) stage(t); });
 
   const validRows = pendingCsv?.filter((r) => r.expense) ?? [];
@@ -339,7 +344,7 @@ export default function Settings() {
                   onPress={async () => {
                     const res = await executeRestoreWithRollback(pendingJson, data, app.replaceAll);
                     if (!res.ok) {
-                      return setRestoreMsg({ tone: 'danger', text: `Not restored: ${res.error}. Nothing was changed.` });
+                      return showNotDone(notDoneText('Not restored', res), res.unchanged);
                     }
                     setPendingJson(null);
                     setFromEncrypted(false);
@@ -391,7 +396,7 @@ export default function Settings() {
                 onPress={async () => {
                   const res = await executeUndoWithCapture(undoSnapshot.id, data, app.replaceAll);
                   if (!res.ok) {
-                    return setRestoreMsg({ tone: 'danger', text: res.error });
+                    return showNotDone(res.error, res.unchanged);
                   }
                   const snap = await getPreRestoreSnapshot();
                   setUndoSnapshot(snap);
@@ -446,7 +451,7 @@ export default function Settings() {
                 };
                 const res = await executeRestoreWithRollback(target, data, app.replaceAll);
                 if (!res.ok) {
-                  return setRestoreMsg({ tone: 'danger', text: `Not imported: ${res.error}. Nothing was changed.` });
+                  return showNotDone(notDoneText('Not imported', res), res.unchanged);
                 }
                 setPendingCsv(null);
                 setPaste('');

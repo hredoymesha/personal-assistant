@@ -385,7 +385,7 @@ describe('Atomic, validated, previewed restore with input limits', () => {
       expect(res.ok).toBe(false);
       if (!res.ok) {
         expect(res.rolledBack).toBe(false);
-        expect(res.error).toContain('your old data could not be put back');
+        expect(res.unchanged).toBe(true);
       }
       expect(memoryStore.map.has(RESTORE_STAGING_KEY)).toBe(false);
     });

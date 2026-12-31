@@ -182,11 +182,14 @@ export function RestWhileHidden({ hidden, children }: { hidden: boolean; childre
 const repo = new Repository(asyncStorageStore);
 const storageCoordinator = new StorageCoordinator();
 
+const CANNOT_SAVE = 'Could not save to this device.';
+const SAVE_FAILED = `${CANNOT_SAVE} Your latest change may be lost.`;
+
 function saveFailureMessage(error: unknown): string {
   if (error instanceof Error && error.message.startsWith('Changed in another tab.')) return error.message;
   if (error instanceof Error && error.message.startsWith('Cannot save over unreadable data.')) return error.message;
   if (error instanceof Error && error.message.startsWith(TOO_LARGE_MESSAGE)) return error.message;
-  return 'Could not save to this device. Your latest change may be lost.';
+  return SAVE_FAILED;
 }
 
 function shouldRetrySave(error: unknown): boolean {
@@ -1073,7 +1076,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       replaceAll: async (n, putBack = false) => {
         const v = validateAppData(n);
         if (!v.ok) return v.error;
-        return mutate(() => v.value, putBack ? undefined : 'Data imported', true, true);
+        const error = await mutate(() => v.value, putBack ? undefined : 'Data imported', true, true);
+        if (error !== SAVE_FAILED) return error;
+        // Nothing is lost here: the old data stay, and Settings says so.
+        setSaveError((shown) => shown && CANNOT_SAVE);
+        setToast(null);
+        return CANNOT_SAVE;
       },
       loadSample: () => mutate((d) => withSampleData(d, sampleData(today, d.settings.currency)), 'Sample data added'),
       removeSample: () => mutate((d) => withoutSampleData(d), 'Sample data removed'),
