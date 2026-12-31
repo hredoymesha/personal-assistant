@@ -26,6 +26,16 @@ export function getUniformCurrency(currencies: string[]): string | null {
   return first;
 }
 
+/** One amount that goes into a sum. */
+export interface SumPart { currency: string; amountMinor: Minor }
+
+/** The currency to show a sum in, or null when it mixes currencies. Parts of zero only decide when there is nothing else. */
+export function sumCurrency(parts: SumPart[], fallback: string): string | null {
+  const counted = parts.filter((part) => part.amountMinor !== 0);
+  if (counted.length) return getUniformCurrency(counted.map((part) => part.currency));
+  return getUniformCurrency(parts.map((part) => part.currency)) ?? fallback;
+}
+
 export interface CycleGroup {
   id: string;
   userId: string;
@@ -181,6 +191,12 @@ export interface MonthSummary {
   activeBillsCount: number;
   paidBillsCount: number;
   overdueBillsCount: number;
+  parts: SumPart[];
+}
+
+/** What a bill puts in the sums of its month. */
+export function billPart(state: BillMonthState): SumPart {
+  return { currency: state.bill.currency, amountMinor: state.totalDueMinor || state.totalPaidMinor };
 }
 
 /** Pure helper to format a month key YYYY-MM */
@@ -672,9 +688,11 @@ export function computeMonthSummary(
   let activeBillsCount = 0;
   let paidBillsCount = 0;
   let overdueBillsCount = 0;
+  const parts: SumPart[] = [...userIncomes];
 
   for (const bill of userBills) {
     const state = computeBillStateWithCarry(bill, monthKey, userPayments, today, overrides);
+    parts.push(billPart(state));
 
     if (state.status !== 'completed') {
       activeBillsCount++;
@@ -716,6 +734,7 @@ export function computeMonthSummary(
     activeBillsCount,
     paidBillsCount,
     overdueBillsCount,
+    parts,
   };
 }
 

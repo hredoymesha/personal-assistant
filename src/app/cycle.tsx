@@ -8,17 +8,18 @@ import {
   CycleBill,
   BillPaidBy,
   BillFilterType,
+  billPart,
   computeMonthSummary,
   computeGroupedMonthSheet,
   dueDatePassedThisMonth,
   filterBillStates,
   formatMonthKey,
-  getUniformCurrency,
   groupOfBill,
   hasBillStarted,
   isMonthOff,
   isMonthPaused,
   isPastLastInstallment,
+  sumCurrency,
   DEFAULT_CYCLE_GROUP_NAMES,
 } from '../domain/cycle';
 import { Button, Card, Chips, ConfirmButton, EmptyState, Field, Loading, Screen, SectionTitle, useRevealInScreen } from '../ui/components';
@@ -839,7 +840,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
             const groupKey = group.groupId ?? 'no_group';
             const isCollapsed = Boolean(collapsedGroups[groupKey]);
             const visibleBills = filterBillStates(group.billStates, filter);
-            const groupCurrency = getUniformCurrency(group.billStates.map((state) => state.bill.currency));
+            const groupCurrency = sumCurrency(group.billStates.map(billPart), data.settings.currency);
 
             if (group.billStates.length === 0 || (filter !== 'All' && visibleBills.length === 0)) {
               return null;
@@ -1083,7 +1084,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
 
           <Card style={{ borderColor: c.primary, borderWidth: 1, marginTop: 4 }}>
             {(() => {
-              const monthCurrency = getUniformCurrency(groupedSheet.groups.flatMap((group) => group.billStates.map((state) => state.bill.currency)));
+              const monthCurrency = sumCurrency(groupedSheet.groups.flatMap((group) => group.billStates.map(billPart)), data.settings.currency);
               return (
                 <>
             <Text style={[typography.cardTitle, { color: c.text, marginBottom: 8 }]}>
@@ -1166,7 +1167,7 @@ function IncomeSection({ monthKey, userId, isClosed }: { monthKey: string; userI
 
   const incomes = (data.cycleIncomes ?? []).filter((i) => i.userId === userId && i.monthKey === monthKey);
   const totalIncome = incomes.reduce((acc, i) => acc + i.amountMinor, 0);
-  const incomeCurrency = getUniformCurrency(incomes.map((income) => income.currency));
+  const incomeCurrency = sumCurrency(incomes, cur);
 
   async function handleAddIncome() {
     setErr(null);
@@ -1314,11 +1315,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
   const { c } = useTheme();
   const [lockReason, setLockReason] = useState('');
   const cur = data.settings.currency;
-  const monthCurrencies = [
-    ...(data.cycleBills ?? []).filter((bill) => bill.userId === 'default_user').map((bill) => bill.currency),
-    ...(data.cycleIncomes ?? []).filter((income) => income.userId === 'default_user' && income.monthKey === monthKey).map((income) => income.currency),
-  ];
-  const summaryCurrency = getUniformCurrency(monthCurrencies) ?? (monthCurrencies.length === 0 ? cur : null);
+  const summaryCurrency = sumCurrency(summary.parts, cur);
   const displayMoney = (amount: number) => summaryCurrency ? formatMoney(amount, summaryCurrency) : 'Mixed currencies';
   const rowStyle = {
     flexDirection: compact ? ('column' as const) : ('row' as const),
