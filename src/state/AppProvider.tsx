@@ -17,7 +17,7 @@ import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailyShee
 import { messGroupRestoreBlocker, restoreMessGroup } from '../domain/messTrash';
 import {
   billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
-  moveCyclePaymentToTrash, otherPaymentInMonth, restoreCycleBill, restoreCyclePayment,
+  moveCyclePaymentToTrash, otherPaymentInMonth, paidTwiceBlocker, restoreCycleBill, restoreCyclePayment,
 } from '../domain/cycleBillTrash';
 import { closedMonthFrom, pauseBill, pauseStartMonth, resumeBill, skipBlocker, skipMonth, unskipMonth } from '../domain/cycleBillPause';
 import { sampleData, withSampleData, withoutSampleData } from '../domain/sample';
@@ -953,6 +953,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
         const v = validateCyclePayment(rec);
         if (!v.ok) return v.error;
+        const bill = d.cycleBills?.find((b) => b.id === rec.billId);
+        const blocked = bill && paidTwiceBlocker(d, bill, rec);
+        if (blocked) return blocked;
         return mutate((curr) => {
           const bills = (curr.cycleBills ?? []).map((b) => {
             if (b.id === p.billId && b.installmentCount && !otherPaymentInMonth(curr, rec)) {

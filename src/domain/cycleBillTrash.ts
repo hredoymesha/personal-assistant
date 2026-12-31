@@ -1,5 +1,8 @@
 import type { AppData, TrashRecord } from './types';
-import { computeBillStateWithCarry, type CycleBill, type CycleBillOverride, type CyclePayment } from './cycle';
+import {
+  computeBillMonthState, computeBillStateWithCarry, getPreviousMonthKey, isMonthOff, isPastLastInstallment,
+  type CycleBill, type CycleBillOverride, type CyclePayment,
+} from './cycle';
 import { unskipMonth } from './cycleBillPause';
 import { formatMoney } from './money';
 import { createTrashRecord, purgeExpiredTrash } from './trash';
@@ -149,6 +152,38 @@ export function moveCyclePaymentToTrash(d: AppData, paymentId: string): AppData 
   };
 }
 
+/** Returns why this payment would pay money that is not owed, in its own month or in a later one that paid the rest, or null. */
+export function paidTwiceBlocker(d: AppData, bill: CycleBill, payment: CyclePayment): string | null {
+  const others = (d.cyclePayments ?? []).filter((p) => p.billId === bill.id && p.id !== payment.id);
+  const together = [...others, payment];
+  const overrides = d.cycleBillOverrides ?? [];
+  const blocked = (monthKey: string, tooMuchMinor: number) => {
+    const owedMinor = payment.amountMinor - tooMuchMinor;
+    if (owedMinor > 0) return `This payment is more than the ${formatMoney(owedMinor, bill.currency)} still due on ${bill.name} for ${monthKey}.`;
+    return `${bill.name} ${monthKey === payment.monthKey ? `is already paid for ${monthKey}` : `for ${payment.monthKey} was already paid in ${monthKey}`}. Undo that payment first.`;
+  };
+
+  let without = computeBillStateWithCarry(bill, payment.monthKey, others, undefined, overrides);
+  let withIt = computeBillStateWithCarry(bill, payment.monthKey, together, undefined, overrides);
+  // A month that charges nothing new takes any payment as its due, so it is held to what was owed.
+  const chargesNothing = isMonthOff(bill, payment.monthKey) || isPastLastInstallment(bill, payment.monthKey);
+  const owedMinor = chargesNothing ? withIt.carryInMinor || withIt.bill.expectedAmountMinor : withIt.totalDueMinor;
+  if (withIt.totalPaidMinor > owedMinor) return blocked(payment.monthKey, withIt.totalPaidMinor - owedMinor);
+
+  // The rest of this month went into the next ones. Where one of them paid it, less of it comes off there.
+  const lessCarried = without.remainingMinor - withIt.remainingMinor;
+  const lastPaid = others.reduce((last, p) => (p.monthKey > last ? p.monthKey : last), '');
+  const later: string[] = [];
+  for (let key = lastPaid; key > payment.monthKey; key = getPreviousMonthKey(key)) later.push(key);
+  for (const key of later.reverse()) {
+    without = computeBillMonthState(bill, key, others, without, undefined, overrides);
+    withIt = computeBillMonthState(bill, key, together, withIt, undefined, overrides);
+    const lessLeft = without.remainingMinor - withIt.remainingMinor;
+    if (lessLeft < lessCarried) return blocked(key, lessCarried - lessLeft);
+  }
+  return null;
+}
+
 /** Returns why the payment cannot come back from Trash right now, or null. */
 export function cyclePaymentRestoreBlocker(d: AppData, item: TrashRecord): string | null {
   const payment = item.data as CyclePayment;
@@ -158,7 +193,10 @@ export function cyclePaymentRestoreBlocker(d: AppData, item: TrashRecord): strin
     return `This payment is in ${payment.currency}, but its bill now uses ${bill.currency}.`;
   }
   const closed = closedMonthIn(d, bill.userId, [payment.monthKey]);
-  return closed ? `${closed} is closed. Reopen it first to restore this payment.` : null;
+  if (closed) return `${closed} is closed. Reopen it first to restore this payment.`;
+  // Checked against the bill as the restore leaves it: a month skipped meanwhile is charged again.
+  const restored = restoreCyclePayment(d, item).cycleBills?.find((b) => b.id === bill.id) ?? bill;
+  return paidTwiceBlocker(d, restored, payment);
 }
 
 export function restoreCyclePayment(d: AppData, item: TrashRecord): AppData {
