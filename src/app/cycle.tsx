@@ -8,6 +8,7 @@ import {
   CycleBill,
   BillPaidBy,
   BillFilterType,
+  MonthSummary,
   billPart,
   computeMonthSummary,
   computeGroupedMonthSheet,
@@ -19,6 +20,7 @@ import {
   isMonthOff,
   isMonthPaused,
   isPastLastInstallment,
+  sumCurrencies,
   sumCurrency,
   DEFAULT_CYCLE_GROUP_NAMES,
 } from '../domain/cycle';
@@ -1308,15 +1310,11 @@ function HistorySection({ monthKey, userId, isClosed }: { monthKey: string; user
 
 // Month overview
 
-function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary: ReturnType<typeof computeMonthSummary> }) {
+function MonthSums({ currency, summary }: { currency: string; summary: MonthSummary }) {
   const { width } = useWindowDimensions();
   const compact = width < 420;
-  const { data, closeCycleMonth, reopenCycleMonth } = useApp();
   const { c } = useTheme();
-  const [lockReason, setLockReason] = useState('');
-  const cur = data.settings.currency;
-  const summaryCurrency = sumCurrency(summary.parts, cur);
-  const displayMoney = (amount: number) => summaryCurrency ? formatMoney(amount, summaryCurrency) : 'Mixed currencies';
+  const displayMoney = (amount: number) => formatMoney(amount, currency);
   const rowStyle = {
     flexDirection: compact ? ('column' as const) : ('row' as const),
     justifyContent: 'space-between' as const,
@@ -1324,19 +1322,12 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
   };
 
   return (
-    <View style={{ gap: 12 }}>
-      <SectionTitle>{`Month overview · ${monthKey}`}</SectionTitle>
-
+    <>
       <Card style={{ backgroundColor: c.card, borderColor: summary.safeToSpendMinor >= 0 ? c.primary : c.danger, borderWidth: 2 }}>
-        {summaryCurrency === null ? (
-          <Text style={[typography.caption, { color: c.danger, marginBottom: 6 }]}>
-            Different currencies can&apos;t be added into one total. See bills and income separately.
-          </Text>
-        ) : null}
         <Text style={[typography.secondary, { color: c.sub, fontWeight: '600' }]}>
           {summary.safeToSpendMinor >= 0
-            ? `Safe to spend${summaryCurrency ? ` · ${summaryCurrency}` : ''}`
-            : `Shortfall after this month's bills${summaryCurrency ? ` · ${summaryCurrency}` : ''}`}
+            ? `Safe to spend · ${currency}`
+            : `Shortfall after this month's bills · ${currency}`}
         </Text>
         <Text style={[typography.pageTitle, {
           color: summary.safeToSpendMinor >= 0 ? c.primary : c.danger,
@@ -1345,9 +1336,7 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
           letterSpacing: -0.5,
           marginTop: 4,
         }]}>
-          {summary.safeToSpendMinor < 0 && summaryCurrency
-            ? formatMoney(Math.abs(summary.safeToSpendMinor), summaryCurrency)
-            : displayMoney(summary.safeToSpendMinor)}
+          {displayMoney(Math.abs(summary.safeToSpendMinor))}
         </Text>
         <Text style={[typography.caption, { color: c.sub, marginTop: 4 }]}>
           {summary.safeToSpendMinor >= 0
@@ -1407,13 +1396,44 @@ function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary
               {summary.safeToSpendMinor >= 0 ? 'Safe to spend' : 'Shortfall'}
             </Text>
             <Text style={[typography.secondary, { color: summary.safeToSpendMinor >= 0 ? c.primary : c.danger, fontWeight: '800' }]}>
-              {summary.safeToSpendMinor < 0 && summaryCurrency
-                ? formatMoney(Math.abs(summary.safeToSpendMinor), summaryCurrency)
-                : displayMoney(summary.safeToSpendMinor)}
+              {displayMoney(Math.abs(summary.safeToSpendMinor))}
             </Text>
           </View>
         </View>
       </Card>
+    </>
+  );
+}
+
+function MonthOverviewSection({ monthKey, summary }: { monthKey: string; summary: MonthSummary }) {
+  const { data, today, closeCycleMonth, reopenCycleMonth } = useApp();
+  const { c } = useTheme();
+  const [lockReason, setLockReason] = useState('');
+  const cur = data.settings.currency;
+  const sums = useMemo(() => {
+    const currencies = sumCurrencies(summary.parts, cur);
+    if (currencies.length === 1) return [{ currency: currencies[0], summary }];
+    return currencies.map((currency) => ({
+      currency,
+      summary: computeMonthSummary(
+        monthKey,
+        'default_user',
+        (data.cycleBills ?? []).filter((bill) => bill.currency === currency),
+        data.cyclePayments ?? [],
+        (data.cycleIncomes ?? []).filter((income) => income.currency === currency),
+        data.cycleMonths ?? [],
+        null,
+        today as any,
+        data.cycleBillOverrides ?? [],
+      ),
+    }));
+  }, [summary, cur, monthKey, today, data.cycleBills, data.cyclePayments, data.cycleIncomes, data.cycleMonths, data.cycleBillOverrides]);
+
+  return (
+    <View style={{ gap: 12 }}>
+      <SectionTitle>{`Month overview · ${monthKey}`}</SectionTitle>
+
+      {sums.map((item) => <MonthSums key={item.currency} {...item} />)}
 
       <Card>
         <Text style={[typography.cardTitle, { color: c.text, marginBottom: 4 }]}>Month status</Text>

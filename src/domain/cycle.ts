@@ -36,6 +36,14 @@ export function sumCurrency(parts: SumPart[], fallback: string): string | null {
   return getUniformCurrency(parts.map((part) => part.currency)) ?? fallback;
 }
 
+/** The currencies a sum has to be shown in, the default one first. */
+export function sumCurrencies(parts: SumPart[], fallback: string): string[] {
+  const single = sumCurrency(parts, fallback);
+  if (single) return [single];
+  return [...new Set(parts.filter((part) => part.amountMinor !== 0).map((part) => part.currency))]
+    .sort((a, b) => Number(b === fallback) - Number(a === fallback) || a.localeCompare(b));
+}
+
 export interface CycleGroup {
   id: string;
   userId: string;
