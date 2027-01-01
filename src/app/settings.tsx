@@ -127,6 +127,8 @@ export default function Settings() {
   const [includeDup, setIncludeDup] = useState(false);
   const [undoSnapshot, setUndoSnapshot] = useState<RestoreSnapshot | null>(null);
   const cardReads = useRef(0);
+  const [stepping, setStepping] = useState(false);
+  const csvMessage = useRef(false);
   const [webStorageStatus, setWebStorageStatus] = useState<WebStorageStatus | null>(null);
   const hasSample = hasSampleData(data);
 
@@ -228,10 +230,26 @@ export default function Settings() {
     await onUndo?.(saving);
     await readCard(null);
   });
+  /** Each step keeps a copy first, and Dismiss would delete it. */
+  async function step(fn: () => Promise<void>) {
+    setStepping(true);
+    try { await fn(); } finally { setStepping(false); }
+  }
   async function undoOrRedo({ id, kind }: RestoreSnapshot) {
     const res = await executeUndoWithCapture(id, data, replaceAll);
     if (!res.ok) return showNotDone(res.error, res.unchanged);
+    csvMessage.current = false;
     await readCard(kind === 'pre-undo' ? 'Latest data is back.' : 'Previous data is back. You can Redo within 24 hours.');
+  }
+  async function dismissCard(isRedo: boolean) {
+    cardReads.current++;
+    setUndoSnapshot(null);
+    if (isRedo) {
+      setRestoreMsg(null);
+      // Its Undo brings the restored data, and no copy of the own ones is left to go back to.
+      if (app.toast?.message === 'Data imported' && !csvMessage.current) app.dismissToast();
+    }
+    await clearPreRestoreSnapshot();
   }
   const chooseFile = () => run(async () => { const t = await pickTextFile(); if (t !== null) stage(t); });
 
@@ -364,7 +382,7 @@ export default function Settings() {
                   label="Replace my data"
                   disabled={replacePhrase.trim() !== 'REPLACE'}
                   style={{ flex: 1 }}
-                  onPress={async () => {
+                  onPress={() => step(async () => {
                     const res = await executeRestoreWithRollback(pendingJson, data, replaceAll);
                     if (!res.ok) {
                       return showNotDone(notDoneText('Not restored', res), res.unchanged);
@@ -375,7 +393,7 @@ export default function Settings() {
                     setConfirmReplace(false);
                     setReplacePhrase('');
                     await readCard('Data restored successfully.');
-                  }}
+                  })}
                 />
                 <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setConfirmReplace(false); setReplacePhrase(''); }} />
               </View>
@@ -414,15 +432,13 @@ export default function Settings() {
                 kind="secondary"
                 label={isRedo ? 'Redo' : 'Undo restore'}
                 style={{ flex: 1 }}
-                onPress={() => undoOrRedo(undoSnapshot)}
+                onPress={() => step(() => undoOrRedo(undoSnapshot))}
               />
               <Button
                 kind="secondary"
                 label="Dismiss"
-                onPress={async () => {
-                  await clearPreRestoreSnapshot();
-                  setUndoSnapshot(null);
-                }}
+                disabled={stepping}
+                onPress={() => dismissCard(isRedo)}
               />
             </View>
           </Card>
@@ -446,7 +462,7 @@ export default function Settings() {
               label={`Add ${countOf(goodRows.length, 'expense')}`}
               disabled={!goodRows.length}
               style={{ flex: 1 }}
-              onPress={async () => {
+              onPress={() => step(async () => {
                 const target = {
                   ...data,
                   expenses: [
@@ -461,10 +477,11 @@ export default function Settings() {
                 if (!res.ok) {
                   return showNotDone(notDoneText('Not imported', res), res.unchanged);
                 }
+                csvMessage.current = true;
                 setPendingCsv(null);
                 setPaste('');
                 setIncludeDup(false);
-              }}
+              })}
             />
             <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => setPendingCsv(null)} />
           </View>

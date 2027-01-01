@@ -12,7 +12,7 @@ globalThis.document = new JSDOM().window.document;
 const { createRoot } = jest.requireActual<{ createRoot: (el: Element) => { render: (page: ReactElement) => void; unmount: () => void } }>('react-dom/client');
 
 type FieldProps = { label: string; onChangeText: (text: string) => void };
-type ButtonProps = { label: string; onPress: () => unknown };
+type ButtonProps = { label: string; onPress: () => unknown; disabled?: boolean };
 const mockFields = new Map<string, FieldProps>();
 const mockButtons = new Map<string, ButtonProps>();
 const mockKept = new Map<string, string>();
@@ -278,6 +278,94 @@ describe('Undo in the message "Data imported"', () => {
     await act(async () => undo());
     expect(live.toast?.message).toBe('Cannot undo: your data changed since.');
     expect(card()).toBe('Undo restore');
+  });
+});
+
+describe('Dismiss on the card', () => {
+  const reviewCsv = async () => {
+    await type('Paste a backup or expenses CSV', 'date,amount,currency,category,note\n2026-12-30,120,BDT,Food,rice');
+    await press('Review pasted text');
+  };
+  const copies = () => [...mockKept.keys(), ...mockKeys.keys()].filter((key) => key.startsWith('aio.restore'));
+
+  it('after Undo restore takes the message with it, which would lose the own data', async () => {
+    await restore(withTask('new'));
+    await press('Undo restore');
+    expect(live.toast?.undo).toBeDefined();
+    await press('Dismiss');
+    expect([stored(), card(), live.toast, copies()]).toEqual(['own', null, null, []]);
+    expect(box.textContent).not.toContain('You can Redo');
+  });
+
+  it.each([['a restore', []], ['a Redo', ['Undo restore', 'Redo']]])('after %s leaves the message, which brings the own data back', async (_step, presses) => {
+    await restore(withTask('new'));
+    for (const label of presses) await press(label);
+    await press('Dismiss');
+    expect([stored(), card()]).toEqual(['new', null]);
+    await undoMessage();
+    expect(stored()).toBe('own');
+  });
+
+  it('leaves the message of a CSV import, but not of an Undo after it', async () => {
+    await restore(withTask('new'));
+    await press('Undo restore');
+    await reviewCsv();
+    await press('Add 1 expense');
+    expect(card()).toBe('Redo');
+    await press('Dismiss');
+    await undoMessage();
+    expect([stored(), live.data.expenses]).toEqual(['own', []]);
+    await restore(withTask('new'));
+    await press('Undo restore');
+    await press('Dismiss');
+    expect(live.toast).toBeNull();
+  });
+
+  it('leaves the message of something done on another page', async () => {
+    await restore(withTask('new'));
+    await press('Undo restore');
+    await act(async () => { await live.deleteTask('own'); });
+    const message = live.toast;
+    expect(message?.undo).toBeDefined();
+    await press('Dismiss');
+    expect(live.toast).toBe(message);
+  });
+
+  it.each(['Undo restore', 'Redo', 'Replace my data', 'Add 1 expense'])('waits for "%s", which has just kept a copy', async (label) => {
+    await restore(withTask('new'));
+    if (label !== 'Undo restore') await press('Undo restore');
+    if (label === 'Replace my data') {
+      await type('Paste a backup or expenses CSV', makeBackupPlaintext(withTask('other')));
+      await press('Review pasted text');
+      await press('Replace data…');
+      await type('Type REPLACE to confirm', 'REPLACE');
+    }
+    if (label === 'Add 1 expense') await reviewCsv();
+    expect(mockButtons.get('Dismiss')!.disabled).toBeFalsy();
+    mockSlowSave = true;
+    await act(async () => { void mockButtons.get(label)!.onPress(); });
+    await rest();
+    expect(mockButtons.get('Dismiss')!.disabled).toBe(true);
+    endSave();
+    await rest();
+    expect(mockButtons.get('Dismiss')!.disabled).toBeFalsy();
+  });
+
+  it('can be pressed again after a step that could not be stored', async () => {
+    await restore(withTask('new'));
+    mockFull = true;
+    await press('Undo restore');
+    expect(box.textContent).toContain('Not undone.');
+    expect(mockButtons.get('Dismiss')!.disabled).toBeFalsy();
+  });
+
+  it('takes the card away before the copies are gone', async () => {
+    await restore(withTask('new'));
+    await press('Undo restore');
+    act(() => { void mockButtons.get('Dismiss')!.onPress(); });
+    expect([card(), live.toast]).toEqual([null, null]);
+    await rest();
+    expect(copies()).toEqual([]);
   });
 });
 
