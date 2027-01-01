@@ -1,7 +1,7 @@
-import { BACKUP_FORMAT, LEGACY_BACKUP_FORMAT, MAX_PLAINTEXT_CHARS, decryptBackup, encryptBackup, inspectBackup, type CryptoFailure, type EncryptDeps, type DecryptProgressOrOptions } from '../crypto/backup';
+import { BACKUP_FORMAT, BACKUP_TOO_LARGE_MESSAGE, LEGACY_BACKUP_FORMAT, MAX_PLAINTEXT_BYTES, MAX_PLAINTEXT_CHARS, decryptBackup, encryptBackup, inspectBackup, type CryptoFailure, type EncryptDeps, type DecryptProgressOrOptions } from '../crypto/backup';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import { SCHEMA_VERSION, type AppData } from '../domain/types';
-import { parseData } from './repository';
+import { parseData, utf8Length, withoutReceiptBytes } from './repository';
 
 /**
  * The exact document that is backed up (deleted items and trash are not exported). Shared by plain and encrypted exports.
@@ -17,15 +17,25 @@ export function makeBackupPlaintext(data: AppData, pretty = false): string {
 
 export type BackupRoom = { used: number; limit: number; state: 'ok' | 'nearly_full' | 'too_large' };
 
+/** Room taken by the backup text, by its characters or its bytes, whichever is nearer to the limit. */
+function roomUsed(data: AppData, text: string): number {
+  // Photos are plain base64, so only the rest has to be counted letter by letter
+  const rest = makeBackupPlaintext(withoutReceiptBytes(data));
+  const bytes = text.length - rest.length + utf8Length(rest);
+  return Math.max(text.length, Math.ceil(bytes * (MAX_PLAINTEXT_CHARS / MAX_PLAINTEXT_BYTES)));
+}
+
 /** How much of the room a backup can have is used; from 80% the user is warned. */
 export function backupRoom(data: AppData): BackupRoom {
-  const used = makeBackupPlaintext(data).length;
+  const used = roomUsed(data, makeBackupPlaintext(data));
   const limit = MAX_PLAINTEXT_CHARS;
   return { used, limit, state: used > limit ? 'too_large' : used >= limit * 0.8 ? 'nearly_full' : 'ok' };
 }
 
 export async function createEncryptedBackup(data: AppData, passphrase: string, deps: Omit<EncryptDeps, 'schemaVersion'>): Promise<string> {
-  return encryptBackup(makeBackupPlaintext(data), passphrase, { ...deps, schemaVersion: SCHEMA_VERSION });
+  const text = makeBackupPlaintext(data);
+  if (roomUsed(data, text) > MAX_PLAINTEXT_CHARS) throw new Error(BACKUP_TOO_LARGE_MESSAGE);
+  return encryptBackup(text, passphrase, { ...deps, schemaVersion: SCHEMA_VERSION });
 }
 
 export type UnlockResult = { ok: true; data: AppData } | { ok: false; reason: CryptoFailure | 'data_invalid'; message: string };

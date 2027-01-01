@@ -1146,6 +1146,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const blocked = cycleBillRestoreBlocker(current, item);
           if (blocked) return blocked;
         }
+        if (restoreTrashRecord(current, item) === current) return 'Already in use. Nothing was restored.';
         if (item.itemType === 'daily_expense_sheet') {
           return mutate((d) => restoreTrashRecord(d, item), dailySheetRestoreMessage(restoreDailySheet(current, item)), true);
         }

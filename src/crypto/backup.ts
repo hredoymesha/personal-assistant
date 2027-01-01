@@ -26,9 +26,13 @@ const PAYLOAD_TYPE_FOR: Record<string, string> = {
   [LEGACY_BACKUP_FORMAT]: LEGACY_BACKUP_PAYLOAD_TYPE,
 };
 export const BACKUP_VERSION = 1;
-// Sized for a full data set with up to 20 MB of receipt photos (as base64) inside.
-export const MAX_BACKUP_FILE_CHARS = 60_000_000;
+// Sized for a full data set with up to 20 MB of receipt photos (as base64) inside. Files made before
+// MAX_PLAINTEXT_BYTES was checked can have up to 66.7 million characters.
+export const MAX_BACKUP_FILE_CHARS = 70_000_000;
 export const MAX_PLAINTEXT_CHARS = 30_000_000;
+/** A Bangla letter takes three bytes. A phone that gives the app 192 MB of memory can't open a much larger backup. */
+export const MAX_PLAINTEXT_BYTES = 44_000_000;
+export const BACKUP_TOO_LARGE_MESSAGE = 'Your data is too large for a backup. Remove some receipt photos, then try again.';
 export const MIN_PASSPHRASE_CHARS = 12;
 export const DEFAULT_KDF_TIMEOUT_MS = 120_000;
 const GCM_TAG_BYTES = 16;
@@ -195,7 +199,7 @@ export async function encryptBackup(plaintext: string, passphrase: string, deps:
     if (passphraseLength(passphrase) < MIN_PASSPHRASE_CHARS) throw new Error(`Passphrase must be at least ${MIN_PASSPHRASE_CHARS} characters.`);
     if (!/\S/.test(passphrase)) throw new Error('Passphrase cannot be only spaces.');
   }
-  if (plaintext.length > MAX_PLAINTEXT_CHARS) throw new Error('Your data is too large for a backup. Remove some receipt photos, then try again.');
+  if (plaintext.length > MAX_PLAINTEXT_CHARS) throw new Error(BACKUP_TOO_LARGE_MESSAGE);
   const salt = keptKey?.salt ?? deps.savedKey?.salt ?? deps.random.bytes(16);
   const nonce = deps.random.bytes(12);
   if (salt?.length !== 16 || nonce?.length !== 12) throw new Error('Secure random generator failed; nothing was written.');

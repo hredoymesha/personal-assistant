@@ -433,8 +433,40 @@ function trashedRecord(item: TrashRecord): Listed | null {
   return data && typeof data === 'object' ? data as Listed : null;
 }
 
+function freeId(id: string, taken: (id: string) => boolean): string {
+  if (!taken(id)) return id;
+  let n = 2;
+  while (taken(`${id}_${n}`)) n++;
+  return `${id}_${n}`;
+}
+
+/**
+ * The sample with a new id for each record whose own id is still used in Trash, and every link to it changed
+ * too. With the old id the deleted record could not be restored. Its photo stays with it in the same way.
+ */
+function besideTrash(d: AppData, s: AppData): AppData {
+  const inUse = new Set(SAMPLE_LISTS.flatMap((key) => listOf(d, key).map((x) => x.id)));
+  const trash = JSON.stringify(d.trash);
+  const ids = new Map<string, string>();
+  for (const { id } of SAMPLE_LISTS.flatMap((key) => listOf(s, key))) {
+    if (!inUse.has(id)) ids.set(id, freeId(id, (x) => trash.includes(`"${x}"`)));
+  }
+  for (const { id, recordId } of s.receiptAttachments) {
+    const owner = ids.get(recordId) ?? recordId;
+    ids.set(id, freeId(id, (x) => d.receiptAttachments.some((r) => r.id === x && r.recordId !== owner)));
+  }
+  const change = (value: unknown): unknown => {
+    if (typeof value === 'string') return ids.get(value) ?? value;
+    if (Array.isArray(value)) return value.map(change);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [ids.get(k) ?? k, change(v)]));
+  };
+  return change(s) as AppData;
+}
+
 /** Adds the sample records. One the user kept from an earlier sample keeps its place, so ids stay unique. */
-export function withSampleData(d: AppData, s: AppData): AppData {
+export function withSampleData(d: AppData, sample: AppData): AppData {
+  const s = besideTrash(d, sample);
   const next: AppData = { ...d };
   for (const key of SAMPLE_LISTS) {
     const ids = new Set(listOf(d, key).map((x) => x.id));

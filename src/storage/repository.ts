@@ -112,7 +112,7 @@ function detailsOf(receipts: Record<string, unknown>[]): ReceiptAttachment[] {
   });
 }
 
-function withoutReceiptBytes(data: AppData): AppData {
+export function withoutReceiptBytes(data: AppData): AppData {
   return { ...data, receiptAttachments: data.receiptAttachments.map((r) => ({ ...r, dataBase64: '' })) };
 }
 

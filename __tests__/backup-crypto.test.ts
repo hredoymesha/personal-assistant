@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { gcm } from '@noble/ciphers/aes.js';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { base64Decode, base64Encode, utf8Decode, utf8Encode } from '../src/crypto/bytes';
-import { BACKUP_FORMAT, BACKUP_PAYLOAD_TYPE, MAX_BACKUP_FILE_CHARS, MAX_PLAINTEXT_CHARS, decryptBackup, encryptBackup, inspectBackup } from '../src/crypto/backup';
+import { BACKUP_FORMAT, BACKUP_PAYLOAD_TYPE, MAX_BACKUP_FILE_CHARS, MAX_PLAINTEXT_BYTES, MAX_PLAINTEXT_CHARS, decryptBackup, encryptBackup, inspectBackup } from '../src/crypto/backup';
 import type { RandomSource } from '../src/crypto/random';
-import { parseData } from '../src/storage/repository';
-import { createEncryptedBackup, isEncryptedBackupText, makeBackupPlaintext, unlockEncryptedBackup } from '../src/storage/backup';
+import { MAX_IMPORT_CHARS, parseData, utf8Length } from '../src/storage/repository';
+import { backupRoom, createEncryptedBackup, isEncryptedBackupText, makeBackupPlaintext, unlockEncryptedBackup } from '../src/storage/backup';
 import { newId } from '../src/domain/ids';
 import { sampleData } from '../src/domain/sample';
 import { emptyData, type AppData } from '../src/domain/types';
@@ -180,6 +180,29 @@ describe('malformed, unsupported and oversized files are refused before any key 
   });
   it('refuses to create a backup larger than it can later restore', async () => {
     await expect(encryptBackup('x'.repeat(MAX_PLAINTEXT_CHARS + 1), PASS, { ...deps, schemaVersion: 1 })).rejects.toThrow(/too large/);
+  });
+  // Bangla notes and photos together: a letter takes three bytes in the file, a photo character one
+  const bangla = (letters: number, photo: number) => ({
+    ...emptyData(), expenses: [{ id: 'e1', note: 'চ'.repeat(letters) }], receiptAttachments: [{ id: 'r1', recordType: 'expense', recordId: 'e1', dataBase64: 'A'.repeat(photo) }],
+  }) as never;
+  const sized = { ...deps, savedKey: { salt: new Uint8Array(16), key: new Uint8Array(32) }, seal: async (_k: Uint8Array, _n: Uint8Array, text: string) => 'A'.repeat(Math.ceil((utf8Length(text) + 16) / 3) * 4) };
+  it('refuses a backup of Bangla text and photos that a phone could not open', async () => {
+    const data = bangla(9_500_000, 17_000_000);
+    await expect(createEncryptedBackup(data, PASS, sized)).rejects.toThrow('Your data is too large for a backup. Remove some receipt photos, then try again.');
+    expect(backupRoom(data)).toMatchObject({ state: 'too_large' });
+  });
+  it('opens the largest file it makes, also in the older versions that stop at 60 million characters', async () => {
+    const data = bangla(7_500_000, MAX_PLAINTEXT_BYTES - 22_501_000);
+    const file = await createEncryptedBackup(data, PASS, sized);
+    expect(file.length).toBeGreaterThan(58_000_000);
+    expect(file.length).toBeLessThan(60_000_000);
+    expect(inspectBackup(file)).toMatchObject({ ok: true });
+    expect(backupRoom(data)).toMatchObject({ state: 'nearly_full' });
+  });
+  it('opens the largest file made before this was checked', async () => {
+    const letters = MAX_IMPORT_CHARS / 3;
+    const file = await encryptBackup('চ'.repeat(letters) + 'A'.repeat(MAX_PLAINTEXT_CHARS - letters), PASS, { ...sized, schemaVersion: 1 });
+    expect(inspectBackup(file)).toMatchObject({ ok: true });
   });
   it('a valid envelope whose plaintext is not valid Personal Assistant data is rejected without changing anything', async () => {
     const f = await encryptBackup('{"schemaVersion":1,"settings":"nope"}', PASS, { ...deps, schemaVersion: 1 });
