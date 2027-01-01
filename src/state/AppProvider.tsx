@@ -22,7 +22,7 @@ import {
 import { closedMonthFrom, pauseBill, pauseStartMonth, resumeBill, skipBlocker, skipMonth, unskipMonth } from '../domain/cycleBillPause';
 import { sampleData, withSampleData, withoutSampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
-import { cleanOrphanedRestoreStaging } from '../services/restoreRollback';
+import { cleanOrphanedRestoreStaging, type OnUndo } from '../services/restoreRollback';
 import { eraseDeviceData } from '../services/eraseDevice';
 import type {
   AppData, Debt, Expense, Goal, MessAllocation, MessExpense, MessGroup, MessMeal, MessMember,
@@ -150,7 +150,7 @@ interface Ctx {
   removeCustomCurrency: (code: string) => Promise<string | null>;
   /** Re-validates the whole dataset; returns an error message (and changes nothing) if it is invalid. */
   /** `putBack`: the old data after a restore that failed, so without "Data imported". */
-  replaceAll: (d: AppData, putBack?: boolean) => Promise<string | null>;
+  replaceAll: (d: AppData, putBack?: boolean, onUndo?: OnUndo) => Promise<string | null>;
   loadSample: () => void;
   removeSample: () => void;
   deleteEverything: () => Promise<void>;
@@ -270,7 +270,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return write;
   }, []);
 
-  const mutate = useCallback(async (fn: (d: AppData) => AppData, toastMsg?: string, rollbackOnFailure = false, toastAfterSave = false): Promise<string | null> => {
+  const mutate = useCallback(async (fn: (d: AppData) => AppData, toastMsg?: string, rollbackOnFailure = false, toastAfterSave = false, onUndo?: OnUndo): Promise<string | null> => {
     const before = dataRef.current;
     // Receipts go with the record they belong to once it is gone for good (not kept in Trash).
     const g = guardedUpdate(before, (d) => withoutOrphanReceipts(fn(d)));
@@ -287,8 +287,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         message,
         undo: () => {
           const restored = applyUndo(entry, dataRef.current);
-          if (restored) { void commit(restored); setToast(null); }
-          else setToast({ message: 'Cannot undo: your data changed since.' });
+          if (restored) {
+            const saved = commit(restored);
+            setToast(null);
+            void onUndo?.(saved);
+          } else setToast({ message: 'Cannot undo: your data changed since.' });
         },
       });
     };
@@ -1078,10 +1081,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (currenciesInUse(dataRef.current).has(code)) return `${code} is still used by saved records or items in Trash.`;
         return mutate((d) => ({ ...d, settings: { ...d.settings, customCurrencies: (d.settings.customCurrencies ?? []).filter((x) => x !== code) } }), undefined, true);
       },
-      replaceAll: async (n, putBack = false) => {
+      replaceAll: async (n, putBack = false, onUndo) => {
         const v = validateAppData(n);
         if (!v.ok) return v.error;
-        const error = await mutate(() => v.value, putBack ? undefined : 'Data imported', true, true);
+        const error = await mutate(() => v.value, putBack ? undefined : 'Data imported', true, true, onUndo);
         if (error !== SAVE_FAILED) return error;
         // Nothing is lost here: the old data stay, and Settings says so.
         setSaveError((shown) => shown && CANNOT_SAVE);

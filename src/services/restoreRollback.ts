@@ -490,7 +490,7 @@ export async function cleanOrphanedRestoreStaging(
   }
 }
 
-/** Removes the copy made for a step that did not happen, so Undo still means the last one that did. */
+/** Removes the copy made for a step that did not happen or was taken back, so Undo still means the last one that did. */
 async function dropSnapshot(id: string, store: KeyValueStore, vault: Vault): Promise<void> {
   try {
     // The index first: an entry without its copy would hide the ones before it.
@@ -508,7 +508,9 @@ async function dropSnapshot(id: string, store: KeyValueStore, vault: Vault): Pro
   await vault.remove(snapshotVaultKey(id)).catch(() => {});
 }
 
-type ApplyFn = (data: AppData, putBack?: boolean) => Promise<string | null> | string | null;
+/** Called when Undo in the message takes the step back, with the save that does it. */
+export type OnUndo = (saving: Promise<string | null>) => Promise<void>;
+export type ApplyFn = (data: AppData, putBack?: boolean, onUndo?: OnUndo) => Promise<string | null> | string | null;
 
 /** `rolledBack`: the old data were saved again. `unchanged`: they are what is stored, saved again or never replaced. */
 export interface ApplyFailure { error: string; rolledBack: boolean; unchanged: boolean }
@@ -524,7 +526,7 @@ async function applyOrPutBack(next: AppData, currentData: AppData, applyFn: Appl
   let error: string | null;
   let threw = false;
   try {
-    error = await applyFn(next);
+    error = await applyFn(next, false, async (saving) => { if (!(await saving)) await dropSnapshot(snapshotId, store, vault); });
     if (!error) return null;
   } catch (err) {
     threw = true;
@@ -600,10 +602,10 @@ export async function executeUndoWithCapture(
     };
   }
 
-  // Snapshot the current data so the undo itself can be undone
+  // Snapshot the current data so this step can be undone too. Before a redo it is the data from before the restore.
   let snapshotId: string;
   try {
-    snapshotId = await createPreRestoreSnapshot(currentData, store, vault, random, 'pre-undo');
+    snapshotId = await createPreRestoreSnapshot(currentData, store, vault, random, target.kind === 'pre-undo' ? 'pre-restore' : 'pre-undo');
   } catch (err) {
     return {
       ok: false,

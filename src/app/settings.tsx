@@ -20,6 +20,7 @@ import {
   purgeExpiredSnapshot,
   computeDataChanges,
   RestoreSnapshot,
+  type ApplyFn,
 } from '../services/restoreRollback';
 import { useApp } from '../state/AppProvider';
 import { MAX_IMPORT_CHARS } from '../storage/repository';
@@ -125,6 +126,7 @@ export default function Settings() {
   const [replacePhrase, setReplacePhrase] = useState('');
   const [includeDup, setIncludeDup] = useState(false);
   const [undoSnapshot, setUndoSnapshot] = useState<RestoreSnapshot | null>(null);
+  const cardReads = useRef(0);
   const [webStorageStatus, setWebStorageStatus] = useState<WebStorageStatus | null>(null);
   const hasSample = hasSampleData(data);
 
@@ -209,6 +211,27 @@ export default function Settings() {
   async function showNotDone(text: string, unchanged: boolean) {
     setRestoreMsg({ tone: 'danger', text });
     if (!unchanged) setUndoSnapshot(await getPreRestoreSnapshot());
+  }
+  /** Large data takes a moment to read, and only the last read counts. */
+  async function readCard(message: string | null) {
+    const turn = ++cardReads.current;
+    const snap = await getPreRestoreSnapshot();
+    if (turn !== cardReads.current) return;
+    setUndoSnapshot(snap);
+    setRestoreMsg(message ? { tone: 'info', text: message } : null);
+  }
+  // "Data imported" has an Undo of its own, and the card must follow it.
+  const replaceAll: ApplyFn = (next, putBack, onUndo) => app.replaceAll(next, putBack, async (saving) => {
+    cardReads.current++;
+    setUndoSnapshot(null);
+    setRestoreMsg(null);
+    await onUndo?.(saving);
+    await readCard(null);
+  });
+  async function undoOrRedo({ id, kind }: RestoreSnapshot) {
+    const res = await executeUndoWithCapture(id, data, replaceAll);
+    if (!res.ok) return showNotDone(res.error, res.unchanged);
+    await readCard(kind === 'pre-undo' ? 'Latest data is back.' : 'Previous data is back. You can Redo within 24 hours.');
   }
   const chooseFile = () => run(async () => { const t = await pickTextFile(); if (t !== null) stage(t); });
 
@@ -342,7 +365,7 @@ export default function Settings() {
                   disabled={replacePhrase.trim() !== 'REPLACE'}
                   style={{ flex: 1 }}
                   onPress={async () => {
-                    const res = await executeRestoreWithRollback(pendingJson, data, app.replaceAll);
+                    const res = await executeRestoreWithRollback(pendingJson, data, replaceAll);
                     if (!res.ok) {
                       return showNotDone(notDoneText('Not restored', res), res.unchanged);
                     }
@@ -351,9 +374,7 @@ export default function Settings() {
                     setPaste('');
                     setConfirmReplace(false);
                     setReplacePhrase('');
-                    const snap = await getPreRestoreSnapshot();
-                    setUndoSnapshot(snap);
-                    setRestoreMsg({ tone: 'info', text: 'Data restored successfully.' });
+                    await readCard('Data restored successfully.');
                   }}
                 />
                 <Button kind="secondary" label="Cancel" style={{ flex: 1 }} onPress={() => { setConfirmReplace(false); setReplacePhrase(''); }} />
@@ -384,7 +405,7 @@ export default function Settings() {
             {changeSummary.hasChanges ? (
               <View style={{ backgroundColor: c.border, padding: 8, borderRadius: 6, marginBottom: 8 }}>
                 <Text style={{ color: c.text, fontSize: 12, fontWeight: '600' }}>
-                  ⚠️ {changeSummary.totalChanges} changes made since then ({changeSummary.details}) will be lost.
+                  ⚠️ Changes {changeSummary.details}.
                 </Text>
               </View>
             ) : null}
@@ -393,20 +414,7 @@ export default function Settings() {
                 kind="secondary"
                 label={isRedo ? 'Redo' : 'Undo restore'}
                 style={{ flex: 1 }}
-                onPress={async () => {
-                  const res = await executeUndoWithCapture(undoSnapshot.id, data, app.replaceAll);
-                  if (!res.ok) {
-                    return showNotDone(res.error, res.unchanged);
-                  }
-                  const snap = await getPreRestoreSnapshot();
-                  setUndoSnapshot(snap);
-                  setRestoreMsg({
-                    tone: 'info',
-                    text: isRedo
-                      ? 'Latest data is back.'
-                      : 'Previous data is back. You can Redo within 24 hours.',
-                  });
-                }}
+                onPress={() => undoOrRedo(undoSnapshot)}
               />
               <Button
                 kind="secondary"
@@ -449,7 +457,7 @@ export default function Settings() {
                     }),
                   ],
                 };
-                const res = await executeRestoreWithRollback(target, data, app.replaceAll);
+                const res = await executeRestoreWithRollback(target, data, replaceAll);
                 if (!res.ok) {
                   return showNotDone(notDoneText('Not imported', res), res.unchanged);
                 }
