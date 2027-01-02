@@ -11,14 +11,15 @@ import { withoutTrashItem } from '../domain/trashList';
 import { lostParentBlocker, withoutLostWallet } from '../domain/trashParents';
 import { receiptNotice } from '../domain/receiptNotice';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
-import { keepMonthAmounts } from '../domain/cycleBillAmount';
+import { keepClosedMonthGroups, keepMonthAmounts } from '../domain/cycleBillAmount';
 import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
 import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailySheetTrash';
 import { messGroupRestoreBlocker, restoreMessGroup } from '../domain/messTrash';
 import {
-  billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
+  billsLinkedToDebt, cycleBillDeleteBlocker, cycleBillRestoreBlocker, cycleIncomeRestoreBlocker, cyclePaymentRestoreBlocker, moveCycleBillToTrash,
   moveCyclePaymentToTrash, otherPaymentInMonth, paidTwiceBlocker, restoreCycleBill, restoreCyclePayment,
 } from '../domain/cycleBillTrash';
+import { closedMonthBlocker } from '../domain/cycleClosedMonth';
 import { closedMonthFrom, pauseBill, pauseStartMonth, resumeBill, skipBlocker, skipMonth, unskipMonth } from '../domain/cycleBillPause';
 import { sampleData, withSampleData, withoutSampleData } from '../domain/sample';
 import { cleanOrphanedTempFiles } from '../services/files';
@@ -339,10 +340,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? `${closed} is closed. Reopen it before changing ${bill.name}.`
         : change(bill, d);
       if (typeof result === 'string') { setToast({ message: result }); return result; }
-      return mutate((curr) => ({
+      const withBill = (curr: AppData): AppData => ({
         ...curr,
         cycleBills: (curr.cycleBills ?? []).map((b) => (b.id === billId ? result.bill : b)),
-      }), result.message, true);
+      });
+      const blocked = closedMonthBlocker(d, withBill(d), billId);
+      if (blocked) { setToast({ message: blocked }); return blocked; }
+      return mutate(withBill, result.message, true);
     };
     const withTrash = (d: AppData, itemType: Parameters<typeof createTrashRecord>[0], record: { id: string }, title: string, subtitle?: string): AppData => ({
       ...d,
@@ -836,12 +840,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        return mutate((d) => ({
+        const withBill = (d: AppData): AppData => ({
           ...d,
           cycleBills: [...(d.cycleBills ?? []), rec],
           cyclePayments: firstPayment ? [...(d.cyclePayments ?? []), firstPayment] : d.cyclePayments,
           debts: newDebt ? [...d.debts, newDebt] : d.debts,
-        }), firstPayment ? 'Bill added and marked paid for this month' : 'Bill added', true);
+        });
+        return closedMonthBlocker(dataRef.current, withBill(dataRef.current), rec.id)
+          ?? mutate(withBill, firstPayment ? 'Bill added and marked paid for this month' : 'Bill added', true);
       },
       updateCycleBill: async (id, patch, fromMonth) => {
         const currentBill = dataRef.current.cycleBills?.find((b) => b.id === id);
@@ -858,13 +864,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        const groups = dataRef.current.cycleGroups ?? [];
+        const newGroup = groupOfBill(updated, groups)?.id !== groupOfBill(currentBill, groups)?.id;
+        const newAmount = updated.expectedAmountMinor !== currentBill.expectedAmountMinor;
+        const save = (bill: CycleBill, debts: Debt[], message: string) => {
+          const withBill = (d: AppData): AppData => {
+            const kept = newAmount ? { ...d, cycleBillOverrides: keepMonthAmounts(d, currentBill, fromMonth ?? toDateStr(new Date()).slice(0, 7)) } : d;
+            return {
+              ...kept,
+              debts,
+              cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? bill : b)),
+              cycleBillOverrides: newGroup ? keepClosedMonthGroups(kept, currentBill) : kept.cycleBillOverrides,
+            };
+          };
+          return closedMonthBlocker(dataRef.current, withBill(dataRef.current), id, true) ?? mutate(withBill, message, true);
+        };
         const touchesDebt = (['paidBy', 'payerName', 'expectedAmountMinor', 'repayDueDate'] as const).some((key) => key in patch);
-        if (!touchesDebt) {
-          return mutate((d) => ({
-            ...d,
-            cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? updated : b)),
-          }), 'Bill updated', true);
-        }
+        if (!touchesDebt) return save(updated, dataRef.current.debts, 'Bill updated');
         const sync = syncBillDebt(dataRef.current.debts, currentBill, updated);
         if (!sync.ok) return sync.error;
         const changedDebt = sync.debts.find((debt) => !dataRef.current.debts.includes(debt));
@@ -872,13 +888,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const debtValidation = validateDebt(changedDebt);
           if (!debtValidation.ok) return debtValidation.error;
         }
-        const newAmount = updated.expectedAmountMinor !== currentBill.expectedAmountMinor;
-        return mutate((d) => ({
-          ...d,
-          debts: sync.debts,
-          cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? sync.bill : b)),
-          cycleBillOverrides: newAmount ? keepMonthAmounts(d, currentBill, fromMonth ?? toDateStr(new Date()).slice(0, 7)) : d.cycleBillOverrides,
-        }), sync.note ? `Bill updated. ${sync.note}` : 'Bill updated', true);
+        return save(sync.bill, sync.debts, sync.note ? `Bill updated. ${sync.note}` : 'Bill updated');
       },
       skipCycleBillMonth: (billId, monthKey) => changeBillMonths(billId, monthKey, true, (bill, d) => (
         skipBlocker(d, bill, monthKey) ?? { bill: skipMonth(bill, monthKey), message: `${bill.name} skipped for ${monthKey}` }
@@ -918,13 +928,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         };
         const v = validateCycleBillOverride(record);
         if (!v.ok) return v.error;
-        return mutate((curr) => ({
+        const withRecord = (curr: AppData): AppData => ({
           ...curr,
           cycleBillOverrides: [
             ...(curr.cycleBillOverrides ?? []).filter((item) => item.id !== record.id),
             record,
           ],
-        }), 'Month-specific bill change saved', true);
+        });
+        return closedMonthBlocker(dataRef.current, withRecord(dataRef.current), billId)
+          ?? mutate(withRecord, 'Month-specific bill change saved', true);
       },
       deleteCycleBillOverride: async (billId, monthKey) => {
         const bill = dataRef.current.cycleBills?.find((item) => item.id === billId);
@@ -932,12 +944,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (dataRef.current.cycleMonths?.some((m) => m.userId === bill.userId && m.monthKey === monthKey && m.isClosed)) {
           return 'Month is closed. Reopen it before restoring the recurring bill.';
         }
-        return mutate((curr) => ({
+        const withoutRecord = (curr: AppData): AppData => ({
           ...curr,
           cycleBillOverrides: (curr.cycleBillOverrides ?? []).filter(
             (item) => !(item.billId === billId && item.userId === bill.userId && item.monthKey === monthKey)
           ),
-        }), 'Recurring bill restored for this month', true);
+        });
+        return closedMonthBlocker(dataRef.current, withoutRecord(dataRef.current), billId)
+          ?? mutate(withoutRecord, 'Recurring bill restored for this month', true);
       },
       deleteCycleBill: async (id, deleteLinkedDebt = false) => {
         const blocked = cycleBillDeleteBlocker(dataRef.current, id);
@@ -959,7 +973,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const bill = d.cycleBills?.find((b) => b.id === rec.billId);
         const blocked = bill && paidTwiceBlocker(d, bill, rec);
         if (blocked) return blocked;
-        return mutate((curr) => {
+        const withPayment = (curr: AppData): AppData => {
           const bills = (curr.cycleBills ?? []).map((b) => {
             if (b.id === p.billId && b.installmentCount && !otherPaymentInMonth(curr, rec)) {
               return { ...b, completedInstallments: b.completedInstallments + 1 };
@@ -971,7 +985,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             cycleBills: bills,
             cyclePayments: [...(curr.cyclePayments ?? []), rec],
           };
-        }, 'Payment recorded', true);
+        };
+        return closedMonthBlocker(d, withPayment(d), rec.billId) ?? mutate(withPayment, 'Payment recorded', true);
       },
       undoCyclePayment: async (paymentId) => {
         const p = dataRef.current.cyclePayments?.find((x) => x.id === paymentId);
@@ -979,6 +994,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (dataRef.current.cycleMonths?.some((m) => m.monthKey === p.monthKey && m.isClosed)) {
           return 'This month is closed. Reopen it to make changes.';
         }
+        const blocked = closedMonthBlocker(dataRef.current, moveCyclePaymentToTrash(dataRef.current, paymentId), p.billId);
+        if (blocked) { setToast({ message: blocked }); return blocked; }
         return mutate((curr) => moveCyclePaymentToTrash(curr, paymentId), 'Payment moved to Trash', true);
       },
       addCycleIncome: async (inc) => {
@@ -1144,6 +1161,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (item.itemType === 'cycle_bill') {
           const blocked = cycleBillRestoreBlocker(current, item);
+          if (blocked) return blocked;
+        }
+        if (item.itemType === 'cycle_income') {
+          const blocked = cycleIncomeRestoreBlocker(current, item);
           if (blocked) return blocked;
         }
         if (restoreTrashRecord(current, item) === current) return 'Already in use. Nothing was restored.';

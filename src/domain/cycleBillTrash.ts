@@ -1,9 +1,10 @@
 import type { AppData, TrashRecord } from './types';
 import {
   computeBillMonthState, computeBillStateWithCarry, getPreviousMonthKey, isMonthOff, isPastLastInstallment,
-  type CycleBill, type CycleBillOverride, type CyclePayment,
+  type CycleBill, type CycleBillOverride, type CycleIncome, type CyclePayment,
 } from './cycle';
 import { unskipMonth } from './cycleBillPause';
+import { closedMonthBlocker, listMonths } from './cycleClosedMonth';
 import { formatMoney } from './money';
 import { createTrashRecord, purgeExpiredTrash } from './trash';
 
@@ -40,13 +41,6 @@ function closedMonthsOf(d: AppData, { bill, payments, overrides }: CycleBillTras
     .map((m) => m.monthKey)
     .filter((key) => recorded.has(key) || computeBillStateWithCarry(bill, key, payments, undefined, overrides).totalDueMinor > 0)
     .sort();
-}
-
-/** Names up to three months; years of closed months would fill the screen. */
-function listMonths(months: string[]): string {
-  const last = months[months.length - 1];
-  if (months.length > 3) return `${months.length} months from ${months[0]} to ${last}`;
-  return months.length === 1 ? last : `${months.slice(0, -1).join(', ')} and ${last}`;
 }
 
 /** Returns why the bill cannot be deleted right now, or null. */
@@ -195,8 +189,15 @@ export function cyclePaymentRestoreBlocker(d: AppData, item: TrashRecord): strin
   const closed = closedMonthIn(d, bill.userId, [payment.monthKey]);
   if (closed) return `${closed} is closed. Reopen it first to restore this payment.`;
   // Checked against the bill as the restore leaves it: a month skipped meanwhile is charged again.
-  const restored = restoreCyclePayment(d, item).cycleBills?.find((b) => b.id === bill.id) ?? bill;
-  return paidTwiceBlocker(d, restored, payment);
+  const after = restoreCyclePayment(d, item);
+  const restored = after.cycleBills?.find((b) => b.id === bill.id) ?? bill;
+  return paidTwiceBlocker(d, restored, payment) ?? closedMonthBlocker(d, after, bill.id);
+}
+
+export function cycleIncomeRestoreBlocker(d: AppData, item: TrashRecord): string | null {
+  const income = item.data as CycleIncome;
+  const closed = closedMonthIn(d, income.userId, [income.monthKey]);
+  return closed && `${closed} is closed. Reopen it first to restore this income.`;
 }
 
 export function restoreCyclePayment(d: AppData, item: TrashRecord): AppData {
