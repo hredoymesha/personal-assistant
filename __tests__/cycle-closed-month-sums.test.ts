@@ -79,8 +79,6 @@ describe('a change that would reach a closed month', () => {
     ['fewer installments', { cycleBills: [gym({ installmentCount: 12 })] }, edit({ installmentCount: 1 }), EDIT],
     ['an end for a bill that had none', {}, edit({ installmentCount: 1 }), EDIT],
     ['more installments after the last one', { cycleBills: [gym({ installmentCount: 1 })] }, edit({ installmentCount: 12 }), EDIT],
-    ['another payer', {}, edit({ paidBy: 'person', payerName: 'Karim' }), EDIT],
-    ['me as the payer again', { debts: [karim], cycleBills: [gym(byKarim)] }, edit({ paidBy: 'self', payerName: null }), EDIT],
     ['a new amount from an older open month', {}, edit({ expectedAmountMinor: 150000 }, NOV), EDIT],
     ['a payment in an older open month', {}, pay(NOV), OTHER],
     ['the undo of such a payment', { cyclePayments: [paid(NOV)] }, () => app.undoCyclePayment('pay-2026-11'), OTHER],
@@ -113,7 +111,7 @@ describe('a change that would reach a closed month', () => {
   });
 
   it('names every month it would reach, and only those', async () => {
-    const two = await press(data({ cycleMonths: closed(OCT, NOV, DEC) }), edit({ paidBy: 'person', payerName: 'Karim' }));
+    const two = await press(data({ cycleBills: [gym({ createdAt: at(OCT) })], cycleMonths: closed('2026-09', NOV, DEC) }), edit({ installmentCount: 1 }));
     expect(two.said).toBe('This would change 2026-11 and 2026-12, which are closed. Reopen them, or pause this bill and add a new one.');
     const one = await press(data({ cycleMonths: closed(NOV, DEC) }), edit({ installmentCount: 1 }));
     expect(one.said).toBe(EDIT);
@@ -134,6 +132,8 @@ describe('a change that leaves the closed month as it was', () => {
     ['another name, due day and payee', {}, edit({ name: 'Club', dueDay: 20, payee: 'City' })],
     ['more installments before the last one', { cycleBills: [gym({ installmentCount: 6 })] }, edit({ installmentCount: 12 })],
     ['fewer installments of a bill paid so far', { ...allPaid, cycleBills: [gym({ installmentCount: 12, completedInstallments: 2 })] }, edit({ installmentCount: 2 })],
+    ['another payer', {}, edit({ paidBy: 'person', payerName: 'Karim' })],
+    ['me as the payer again', { debts: [karim], cycleBills: [gym(byKarim)] }, edit({ paidBy: 'self', payerName: null })],
     ['another payer of a bill paid so far', allPaid, edit({ paidBy: 'person', payerName: 'Karim' })],
     ['a payment in January', {}, pay(JAN)],
     ['its undo', { cyclePayments: [paid(JAN)] }, () => app.undoCyclePayment('pay-2027-01')],

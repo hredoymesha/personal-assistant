@@ -1,7 +1,7 @@
-import type { CycleBill, RepayStatus } from './cycle';
+import { billStartMonth, computeBillMonthState, getNextMonthKey, isPastLastInstallment, type BillMonthState, type CycleBill, type RepayStatus } from './cycle';
 import { newId } from './ids';
-import { formatMoney } from './money';
-import type { Debt } from './types';
+import { formatMoney, type Minor } from './money';
+import type { AppData, Debt } from './types';
 
 export function repayStatusOf(debt: Pick<Debt, 'amountMinor' | 'paidMinor'>): RepayStatus {
   if (debt.paidMinor >= debt.amountMinor) return 'repaid';
@@ -16,6 +16,10 @@ export function withBillRepayStatus(bills: CycleBill[], debts: Debt[]): CycleBil
     const status = repayStatusOf(debt);
     return bill.repayStatus === status ? bill : { ...bill, repayStatus: status };
   });
+}
+
+export function isPaidByOther(bill: Pick<CycleBill, 'paidBy'>): boolean {
+  return Boolean(bill.paidBy && bill.paidBy !== 'self');
 }
 
 export function billDebtPerson(bill: Pick<CycleBill, 'paidBy' | 'payerName'>): string {
@@ -36,6 +40,25 @@ export function newBillDebt(bill: CycleBill): Debt {
   };
 }
 
+/** What the bill's payer covers up to a month, without the months that keep another payer. One month for a payer who starts later. */
+export function payerCovers(d: AppData, billId: string, untilMonth: string): Minor {
+  const bill = d.cycleBills?.find((b) => b.id === billId);
+  if (!bill) return 0;
+  const overrides = (d.cycleBillOverrides ?? []).filter((o) => o.billId === billId);
+  const payments = (d.cyclePayments ?? []).filter((p) => p.billId === billId);
+  const others = new Set(overrides.filter((o) => o.paidBy).map((o) => o.monthKey));
+  let covered = 0;
+  let state: BillMonthState | null = null;
+  for (let key = billStartMonth(bill); key <= untilMonth; key = getNextMonthKey(key)) {
+    state = computeBillMonthState(bill, key, payments, state, undefined, overrides);
+    if (others.has(key)) continue;
+    // What I pay after the last installment is part of the older ones.
+    const charged = isPastLastInstallment(bill, key) ? 0 : state.expectedAmountMinor;
+    covered += charged - Math.max(0, state.paidSelfMinor - state.carryInMinor);
+  }
+  return covered > 0 ? covered : bill.expectedAmountMinor;
+}
+
 export type BillDebtSync =
   | { ok: true; bill: CycleBill; debts: Debt[]; note: string | null }
   | { ok: false; error: string };
@@ -43,9 +66,13 @@ export type BillDebtSync =
 /**
  * Keeps the debt behind a bill paid by someone else in step with an edit of that bill. Only the
  * fields the edit changed are copied, so a bill linked to an older debt keeps that debt's amount.
+ * `covers` is what the payer covers before and after the edit: one month, or more of them.
  */
-export function syncBillDebt(debts: Debt[], before: CycleBill, after: CycleBill): BillDebtSync {
-  const external = Boolean(after.paidBy && after.paidBy !== 'self');
+export function syncBillDebt(
+  debts: Debt[], before: CycleBill, after: CycleBill,
+  covers = { before: before.expectedAmountMinor, after: after.expectedAmountMinor },
+): BillDebtSync {
+  const external = isPaidByOther(after);
   const linked = after.linkedDebtId ? debts.find((debt) => debt.id === after.linkedDebtId) : undefined;
   if (!external) {
     const { repayStatus: _status, ...bill } = after;
@@ -58,17 +85,20 @@ export function syncBillDebt(debts: Debt[], before: CycleBill, after: CycleBill)
     };
   }
   if (!linked) {
-    const debt = newBillDebt(after);
+    const debt = { ...newBillDebt(after), ...(isPaidByOther(before) ? {} : { amountMinor: covers.after }) };
     return { ok: true, bill: { ...after, linkedDebtId: debt.id, repayStatus: 'unpaid' }, debts: [...debts, debt], note: `Debt to ${debt.person} added in Debts.` };
   }
   const amountChanged = before.expectedAmountMinor !== after.expectedAmountMinor;
-  if (amountChanged && after.expectedAmountMinor < linked.paidMinor) {
+  // By the difference: the debt may be for several months, or changed by hand in Debts.
+  const shifted = linked.amountMinor + covers.after - covers.before;
+  const amountMinor = !amountChanged ? linked.amountMinor : shifted > 0 ? shifted : after.expectedAmountMinor;
+  if (amountChanged && amountMinor < linked.paidMinor) {
     return { ok: false, error: `${formatMoney(linked.paidMinor, linked.currency)} of this debt is already repaid, so the amount cannot be lower than that.` };
   }
   const updated: Debt = {
     ...linked,
     person: billDebtPerson(before) !== billDebtPerson(after) ? billDebtPerson(after) : linked.person,
-    amountMinor: amountChanged ? after.expectedAmountMinor : linked.amountMinor,
+    amountMinor,
     dueDate: (before.repayDueDate ?? null) !== (after.repayDueDate ?? null) ? after.repayDueDate ?? null : linked.dueDate,
   };
   return {

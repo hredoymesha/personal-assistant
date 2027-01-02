@@ -34,7 +34,8 @@ import DailyExpenseSheet from '../ui/DailyExpenseSheet';
 import { DateField } from '../ui/DateField';
 import { ignoreRepeat, useSaveLock } from '../ui/useSaveLock';
 import { countOf } from '../domain/plural';
-import { repayStatusOf } from '../domain/cycleBillDebt';
+import { changesMonth } from '../domain/cycleBillAmount';
+import { isPaidByOther, repayStatusOf } from '../domain/cycleBillDebt';
 
 const SUB_TABS = ['Bills', 'Income', 'History', 'Month'] as const;
 type SubTab = (typeof SUB_TABS)[number];
@@ -473,7 +474,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
         <Button kind="primary" label="Save this month" disabled={savingMonth} onPress={() => void runMonth(saveOverride)} size="compact" />
         <Button kind="secondary" label="Cancel" disabled={savingMonth} onPress={() => setOverrideTarget(null)} size="compact" />
-        {(data.cycleBillOverrides ?? []).some((item) => item.billId === overrideBill.id && item.monthKey === monthKey) ? (
+        {(data.cycleBillOverrides ?? []).some((item) => item.billId === overrideBill.id && item.monthKey === monthKey && changesMonth(item)) ? (
           <Button kind="secondary" label="Use recurring bill" onPress={async () => {
             const err = await deleteCycleBillOverride(overrideBill.id, monthKey);
             if (err) setOverrideError(err);
@@ -612,7 +613,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         Delete Bill Linked to Debt
       </Text>
       <Text style={{ color: c.text, fontSize: 13, marginBottom: 8 }}>
-        {debtDeleteBill.payerName || debtDeleteBill.paidBy} paid &quot;{debtDeleteBill.name}&quot;, so you owe them {formatMoney(debtDeleteBill.expectedAmountMinor, debtDeleteBill.currency)} in Debts.
+        {debtDeleteBill.payerName || debtDeleteBill.paidBy} paid &quot;{debtDeleteBill.name}&quot;, so you owe them {formatMoney(data.debts.find((debt) => debt.id === debtDeleteBill.linkedDebtId)?.amountMinor ?? debtDeleteBill.expectedAmountMinor, debtDeleteBill.currency)} in Debts.
       </Text>
       <Text style={{ color: c.sub, fontSize: 12, marginBottom: 12 }}>
         Keep that debt, or delete it with the bill?
@@ -886,8 +887,11 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                         const paused = isMonthPaused(bill, monthKey);
                         const skipped = !paused && isMonthOff(bill, monthKey);
                         const pastPlan = isPastLastInstallment(bill, monthKey);
-                        const isExternal = Boolean(bill.paidBy && bill.paidBy !== 'self');
+                        const isExternal = isPaidByOther(bill);
+                        const recurring = bills.find((item) => item.id === bill.id) ?? bill;
                         const linkedDebt = bill.linkedDebtId ? data.debts.find((debt) => debt.id === bill.linkedDebtId) : undefined;
+                        // An older month may have had another payer; only today's payer needs a debt.
+                        const debtMissing = !linkedDebt && isPaidByOther(recurring) && bill.linkedDebtId === recurring.linkedDebtId;
                         const canEdit = !isClosed && status !== 'completed';
                         const showMore = Boolean(openBills[bill.id]);
 
@@ -925,13 +929,15 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                             {isExternal ? (
                               <View style={{ backgroundColor: c.chip, padding: 8, borderRadius: 8, gap: 2 }}>
                                 <Text style={[typography.caption, { color: c.sub }]}>
-                                  Paid by {bill.payerName || bill.paidBy} · repay: {linkedDebt ? repayStatusOf(linkedDebt) : bill.repayStatus ?? 'unpaid'}
+                                  Paid by {bill.payerName || bill.paidBy}{linkedDebt ? ` · repay: ${repayStatusOf(linkedDebt)}` : debtMissing ? ` · repay: ${bill.repayStatus ?? 'unpaid'}` : ''}
                                 </Text>
-                                <Text style={[typography.caption, { color: linkedDebt ? c.sub : c.danger }]}>
-                                  {linkedDebt
-                                    ? `${formatMoney(linkedDebt.paidMinor, linkedDebt.currency)} repaid of ${formatMoney(linkedDebt.amountMinor, linkedDebt.currency)}, in the Debts list`
-                                    : 'No debt for this in Debts. Edit and save the bill to add it.'}
-                                </Text>
+                                {linkedDebt || debtMissing ? (
+                                  <Text style={[typography.caption, { color: linkedDebt ? c.sub : c.danger }]}>
+                                    {linkedDebt
+                                      ? `${formatMoney(linkedDebt.paidMinor, linkedDebt.currency)} repaid of ${formatMoney(linkedDebt.amountMinor, linkedDebt.currency)}, in the Debts list`
+                                      : 'No debt for this in Debts. Edit and save the bill to add it.'}
+                                  </Text>
+                                ) : null}
                               </View>
                             ) : null}
 
@@ -1048,13 +1054,13 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
                                 <ReceiptAttachments recordType="cycle_bill" recordId={bill.id} part="attach" />
                                 {canEdit ? (
                                   <View style={{ flexDirection: 'row', borderTopColor: c.border, borderTopWidth: 1, paddingTop: 10 }}>
-                                    {bill.linkedDebtId ? (
+                                    {recurring.linkedDebtId ? (
                                       <Button
                                         kind="danger"
                                         label="Delete..."
                                         accessibilityLabel={`Delete bill ${bill.name}`}
                                         size="compact"
-                                        onPress={() => { closeMore(bill.id); setDebtDeleteBill(bill); }}
+                                        onPress={() => { closeMore(bill.id); setDebtDeleteBill(recurring); }}
                                       />
                                     ) : (
                                       <ConfirmButton

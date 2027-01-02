@@ -3,6 +3,7 @@ import {
   computeBillMonthState, computeBillStateWithCarry, getPreviousMonthKey, isMonthOff, isPastLastInstallment,
   type CycleBill, type CycleBillOverride, type CycleIncome, type CyclePayment,
 } from './cycle';
+import { changesMonth } from './cycleBillAmount';
 import { unskipMonth } from './cycleBillPause';
 import { closedMonthBlocker, listMonths } from './cycleClosedMonth';
 import { formatMoney } from './money';
@@ -35,7 +36,7 @@ function closedMonthIn(d: AppData, userId: string, monthKeys: string[]): string 
 
 /** Closed months that would change if the bill went or came back: it has a record or an amount due there. */
 function closedMonthsOf(d: AppData, { bill, payments, overrides }: CycleBillTrashPayload): string[] {
-  const recorded = new Set([...payments, ...overrides].map((x) => x.monthKey));
+  const recorded = new Set([...payments, ...overrides.filter(changesMonth)].map((x) => x.monthKey));
   return (d.cycleMonths ?? [])
     .filter((m) => m.isClosed && m.userId === bill.userId)
     .map((m) => m.monthKey)

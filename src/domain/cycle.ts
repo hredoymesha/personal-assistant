@@ -113,6 +113,10 @@ export interface CycleBillOverride {
   expectedAmountMinor?: Minor;
   groupId?: string | null;
   group?: string | null;
+  /** Who paid this month, kept when the bill got another payer later. */
+  paidBy?: BillPaidBy;
+  payerName?: string | null;
+  linkedDebtId?: string | null;
   createdAt: string;
   sample?: boolean;
 }
@@ -358,17 +362,8 @@ export function validateCycleBill(v: unknown, custom: readonly string[] = []): R
   if (typeof b.completedInstallments !== 'number' || !Number.isSafeInteger(b.completedInstallments) || b.completedInstallments < 0) {
     return fail('completedInstallments must be non-negative integer');
   }
-  if (b.paidBy !== undefined && b.paidBy !== null) {
-    if (!['self', 'person', 'lender', 'credit'].includes(b.paidBy as string)) {
-      return fail('Invalid paidBy option');
-    }
-  }
-  if (b.payerName !== undefined && b.payerName !== null && typeof b.payerName !== 'string') {
-    return fail('payerName must be a string or null');
-  }
-  if (b.linkedDebtId !== undefined && b.linkedDebtId !== null && typeof b.linkedDebtId !== 'string') {
-    return fail('linkedDebtId must be a string or null');
-  }
+  const payer = validatePayer(b);
+  if (!payer.ok) return payer;
   if (b.repayDueDate !== undefined && b.repayDueDate !== null && !isValidDateStr(b.repayDueDate)) {
     return fail('repayDueDate must be a valid date or null');
   }
@@ -378,6 +373,21 @@ export function validateCycleBill(v: unknown, custom: readonly string[] = []): R
     }
   }
   return ok(v as CycleBill);
+}
+
+function validatePayer(v: Record<string, unknown>): Result<null> {
+  if (v.paidBy !== undefined && v.paidBy !== null) {
+    if (!['self', 'person', 'lender', 'credit'].includes(v.paidBy as string)) {
+      return fail('Invalid paidBy option');
+    }
+  }
+  if (v.payerName !== undefined && v.payerName !== null && typeof v.payerName !== 'string') {
+    return fail('payerName must be a string or null');
+  }
+  if (v.linkedDebtId !== undefined && v.linkedDebtId !== null && typeof v.linkedDebtId !== 'string') {
+    return fail('linkedDebtId must be a string or null');
+  }
+  return ok(null);
 }
 
 export function validateCycleBillOverride(v: unknown): Result<CycleBillOverride> {
@@ -393,6 +403,8 @@ export function validateCycleBillOverride(v: unknown): Result<CycleBillOverride>
   }
   if (o.groupId !== undefined && o.groupId !== null && typeof o.groupId !== 'string') return fail('Override groupId must be a string or null');
   if (o.group !== undefined && o.group !== null && typeof o.group !== 'string') return fail('Override group must be a string or null');
+  const payer = validatePayer(o);
+  if (!payer.ok) return payer;
   return ok(v as CycleBillOverride);
 }
 
@@ -515,6 +527,7 @@ export function computeBillMonthState(
     ...(override.expectedAmountMinor !== undefined ? { expectedAmountMinor: override.expectedAmountMinor } : {}),
     ...(override.groupId !== undefined ? { groupId: override.groupId } : {}),
     ...(override.group !== undefined ? { group: override.group } : {}),
+    ...(override.paidBy ? { paidBy: override.paidBy, payerName: override.payerName ?? null, linkedDebtId: override.linkedDebtId ?? null } : {}),
   } : bill;
   bill = effectiveBill;
   const computedDueDate = computeDueDateStr(monthKey, bill.dueDay);
@@ -597,7 +610,8 @@ export function computeBillMonthState(
 
   if (isExternalPaid) {
     paidSelfMinor = recordedPaidMinor;
-    paidExternalMinor = Math.max(0, totalDueMinor - recordedPaidMinor);
+    // The payer covers this month; what was unpaid before someone else took over is still mine.
+    paidExternalMinor = Math.max(0, expectedAmountMinor - Math.max(0, recordedPaidMinor - carryInMinor));
     totalPaidMinor = sumMinor([paidSelfMinor, paidExternalMinor]);
   } else {
     paidSelfMinor = Math.min(totalDueMinor, recordedPaidMinor);
@@ -605,7 +619,7 @@ export function computeBillMonthState(
     totalPaidMinor = recordedPaidMinor;
   }
 
-  const remainingMinor = isExternalPaid ? 0 : Math.max(0, totalDueMinor - totalPaidMinor);
+  const remainingMinor = Math.max(0, totalDueMinor - totalPaidMinor);
 
   let status: BillStatus;
   if (monthOff && !recordedPaidMinor && !remainingMinor) {
@@ -613,7 +627,7 @@ export function computeBillMonthState(
   } else if (isMonthPaused(bill, monthKey) && remainingMinor) {
     // Older unpaid months stay owed, without reminders while the bill is paused.
     status = 'paused';
-  } else if (remainingMinor === 0 || isExternalPaid) {
+  } else if (remainingMinor === 0) {
     status = 'paid';
   } else if (today > computedDueDate) {
     status = 'overdue';

@@ -93,7 +93,7 @@ test('repayStatusOf', () => {
 test('the provider syncs the debt only when an edit touches it', () => {
   const source = readFileSync(join(__dirname, '../src/state/AppProvider.tsx'), 'utf8');
   expect(source).toContain("(['paidBy', 'payerName', 'expectedAmountMinor', 'repayDueDate'] as const).some((key) => key in patch)");
-  expect(source).toContain('syncBillDebt(dataRef.current.debts, currentBill, updated)');
+  expect(source).toContain('syncBillDebt(dataRef.current.debts, currentBill, updated, covers)');
 });
 
 describe('withBillRepayStatus', () => {

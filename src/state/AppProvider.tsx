@@ -11,8 +11,8 @@ import { withoutTrashItem } from '../domain/trashList';
 import { lostParentBlocker, withoutLostWallet } from '../domain/trashParents';
 import { receiptNotice } from '../domain/receiptNotice';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
-import { keepClosedMonthGroups, keepMonthAmounts } from '../domain/cycleBillAmount';
-import { newBillDebt, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
+import { keepClosedMonthGroups, keepMonthAmounts, keepMonthPayers, recurringMonth } from '../domain/cycleBillAmount';
+import { newBillDebt, payerCovers, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
 import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailySheetTrash';
 import { messGroupRestoreBlocker, restoreMessGroup } from '../domain/messTrash';
 import {
@@ -867,21 +867,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const groups = dataRef.current.cycleGroups ?? [];
         const newGroup = groupOfBill(updated, groups)?.id !== groupOfBill(currentBill, groups)?.id;
         const newAmount = updated.expectedAmountMinor !== currentBill.expectedAmountMinor;
-        const save = (bill: CycleBill, debts: Debt[], message: string) => {
-          const withBill = (d: AppData): AppData => {
-            const kept = newAmount ? { ...d, cycleBillOverrides: keepMonthAmounts(d, currentBill, fromMonth ?? toDateStr(new Date()).slice(0, 7)) } : d;
-            return {
-              ...kept,
-              debts,
-              cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? bill : b)),
-              cycleBillOverrides: newGroup ? keepClosedMonthGroups(kept, currentBill) : kept.cycleBillOverrides,
-            };
+        const thisMonth = toDateStr(new Date()).slice(0, 7);
+        const from = fromMonth ?? thisMonth;
+        const withBill = (d: AppData, bill: CycleBill): AppData => {
+          const amounts = newAmount ? { ...d, cycleBillOverrides: keepMonthAmounts(d, currentBill, from) } : d;
+          const kept = { ...amounts, cycleBillOverrides: keepMonthPayers(amounts, currentBill, bill, from) };
+          return {
+            ...kept,
+            cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? bill : b)),
+            cycleBillOverrides: newGroup ? keepClosedMonthGroups(kept, currentBill) : kept.cycleBillOverrides,
           };
-          return closedMonthBlocker(dataRef.current, withBill(dataRef.current), id, true) ?? mutate(withBill, message, true);
         };
+        const save = (bill: CycleBill, debts: Debt[], message: string) => (
+          closedMonthBlocker(dataRef.current, withBill(dataRef.current, bill), id, true)
+            ?? mutate((d) => ({ ...withBill(d, bill), debts }), message, true)
+        );
         const touchesDebt = (['paidBy', 'payerName', 'expectedAmountMinor', 'repayDueDate'] as const).some((key) => key in patch);
         if (!touchesDebt) return save(updated, dataRef.current.debts, 'Bill updated');
-        const sync = syncBillDebt(dataRef.current.debts, currentBill, updated);
+        const until = from > thisMonth ? from : thisMonth;
+        const covers = {
+          before: payerCovers(dataRef.current, id, until),
+          after: payerCovers(withBill(dataRef.current, updated), id, until),
+        };
+        const sync = syncBillDebt(dataRef.current.debts, currentBill, updated, covers);
         if (!sync.ok) return sync.error;
         const changedDebt = sync.debts.find((debt) => !dataRef.current.debts.includes(debt));
         if (changedDebt) {
@@ -946,9 +954,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         const withoutRecord = (curr: AppData): AppData => ({
           ...curr,
-          cycleBillOverrides: (curr.cycleBillOverrides ?? []).filter(
-            (item) => !(item.billId === billId && item.userId === bill.userId && item.monthKey === monthKey)
-          ),
+          cycleBillOverrides: recurringMonth(curr.cycleBillOverrides ?? [], bill, monthKey),
         });
         return closedMonthBlocker(dataRef.current, withoutRecord(dataRef.current), billId)
           ?? mutate(withoutRecord, 'Recurring bill restored for this month', true);
