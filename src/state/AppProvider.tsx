@@ -12,7 +12,7 @@ import { lostParentBlocker, withoutLostWallet } from '../domain/trashParents';
 import { receiptNotice } from '../domain/receiptNotice';
 import { withoutOrphanReceipts } from '../domain/receiptOwners';
 import { keepClosedMonthGroups, keepMonthAmounts, keepMonthPayers, recurringMonth } from '../domain/cycleBillAmount';
-import { newBillDebt, payerCovers, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
+import { isPaidByOther, mayBeNewPayer, newBillDebt, payerCovers, syncBillDebt, withBillRepayStatus } from '../domain/cycleBillDebt';
 import { dailySheetRestoreMessage, restoreDailySheet } from '../domain/dailySheetTrash';
 import { messGroupRestoreBlocker, restoreMessGroup } from '../domain/messTrash';
 import {
@@ -131,7 +131,7 @@ interface Ctx {
   deleteCycleGroup: (id: string) => Promise<string | null>;
   reorderCycleGroups: (orderedIds: string[]) => Promise<string | null>;
   addCycleBill: (b: Omit<CycleBill, 'id' | 'createdAt' | 'completedInstallments'>, options?: { paidThisMonth?: boolean }) => Promise<string | null>;
-  updateCycleBill: (id: string, patch: Partial<CycleBill>, fromMonth?: string) => Promise<string | null>;
+  updateCycleBill: (id: string, patch: Partial<CycleBill>, fromMonth?: string, anotherPayer?: boolean) => Promise<string | null>;
   skipCycleBillMonth: (billId: string, monthKey: string) => Promise<string | null>;
   unskipCycleBillMonth: (billId: string, monthKey: string) => Promise<string | null>;
   pauseCycleBill: (billId: string, monthKey: string) => Promise<string | null>;
@@ -849,7 +849,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return closedMonthBlocker(dataRef.current, withBill(dataRef.current), rec.id)
           ?? mutate(withBill, firstPayment ? 'Bill added and marked paid for this month' : 'Bill added', true);
       },
-      updateCycleBill: async (id, patch, fromMonth) => {
+      updateCycleBill: async (id, patch, fromMonth, anotherPayer) => {
         const currentBill = dataRef.current.cycleBills?.find((b) => b.id === id);
         if (!currentBill) return 'Bill not found';
         const updated: CycleBill = { ...currentBill, ...patch };
@@ -869,9 +869,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const newAmount = updated.expectedAmountMinor !== currentBill.expectedAmountMinor;
         const thisMonth = toDateStr(new Date()).slice(0, 7);
         const from = fromMonth ?? thisMonth;
+        const newPayer = isPaidByOther(currentBill) !== isPaidByOther(updated)
+          || Boolean(anotherPayer && mayBeNewPayer(currentBill, updated, from));
         const withBill = (d: AppData, bill: CycleBill): AppData => {
           const amounts = newAmount ? { ...d, cycleBillOverrides: keepMonthAmounts(d, currentBill, from) } : d;
-          const kept = { ...amounts, cycleBillOverrides: keepMonthPayers(amounts, currentBill, bill, from) };
+          const kept = newPayer ? { ...amounts, cycleBillOverrides: keepMonthPayers(amounts, currentBill, bill, from) } : amounts;
           return {
             ...kept,
             cycleBills: (d.cycleBills ?? []).map((b) => (b.id === id ? bill : b)),
@@ -888,6 +890,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const covers = {
           before: payerCovers(dataRef.current, id, until),
           after: payerCovers(withBill(dataRef.current, updated), id, until),
+          newPayer,
         };
         const sync = syncBillDebt(dataRef.current.debts, currentBill, updated, covers);
         if (!sync.ok) return sync.error;

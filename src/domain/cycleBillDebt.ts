@@ -22,6 +22,12 @@ export function isPaidByOther(bill: Pick<CycleBill, 'paidBy'>): boolean {
   return Boolean(bill.paidBy && bill.paidBy !== 'self');
 }
 
+/** Another name is a corrected one or someone else, and only the user knows which. A plan that is over has no month left to take over. */
+export function mayBeNewPayer(before: CycleBill, after: CycleBill, monthKey: string): boolean {
+  const [was, now] = [before, after].map((bill) => (bill.payerName ?? '').trim().replace(/\s+/g, ' ').toLowerCase());
+  return isPaidByOther(before) && isPaidByOther(after) && Boolean(was && now) && was !== now && !isPastLastInstallment(after, monthKey);
+}
+
 export function billDebtPerson(bill: Pick<CycleBill, 'paidBy' | 'payerName'>): string {
   return bill.payerName?.trim() || String(bill.paidBy);
 }
@@ -67,10 +73,11 @@ export type BillDebtSync =
  * Keeps the debt behind a bill paid by someone else in step with an edit of that bill. Only the
  * fields the edit changed are copied, so a bill linked to an older debt keeps that debt's amount.
  * `covers` is what the payer covers before and after the edit: one month, or more of them.
+ * A new payer gets a debt of their own.
  */
 export function syncBillDebt(
   debts: Debt[], before: CycleBill, after: CycleBill,
-  covers = { before: before.expectedAmountMinor, after: after.expectedAmountMinor },
+  covers: { before: Minor; after: Minor; newPayer?: boolean } = { before: before.expectedAmountMinor, after: after.expectedAmountMinor },
 ): BillDebtSync {
   const external = isPaidByOther(after);
   const linked = after.linkedDebtId ? debts.find((debt) => debt.id === after.linkedDebtId) : undefined;
@@ -84,9 +91,10 @@ export function syncBillDebt(
       note: linked ? `The debt to ${linked.person} stays in Debts; delete it there if no longer owed.` : null,
     };
   }
-  if (!linked) {
-    const debt = { ...newBillDebt(after), ...(isPaidByOther(before) ? {} : { amountMinor: covers.after }) };
-    return { ok: true, bill: { ...after, linkedDebtId: debt.id, repayStatus: 'unpaid' }, debts: [...debts, debt], note: `Debt to ${debt.person} added in Debts.` };
+  if (!linked || covers.newPayer) {
+    const debt = { ...newBillDebt(after), ...(covers.newPayer ? { amountMinor: covers.after } : {}) };
+    const note = linked ? `Debt to ${debt.person} added; the one to ${linked.person} stays in Debts.` : `Debt to ${debt.person} added in Debts.`;
+    return { ok: true, bill: { ...after, linkedDebtId: debt.id, repayStatus: 'unpaid' }, debts: [...debts, debt], note };
   }
   const amountChanged = before.expectedAmountMinor !== after.expectedAmountMinor;
   // By the difference: the debt may be for several months, or changed by hand in Debts.

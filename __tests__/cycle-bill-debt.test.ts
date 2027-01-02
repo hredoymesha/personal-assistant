@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { CycleBill } from '../src/domain/cycle';
-import { repayStatusOf, syncBillDebt, withBillRepayStatus } from '../src/domain/cycleBillDebt';
+import { mayBeNewPayer, repayStatusOf, syncBillDebt, withBillRepayStatus } from '../src/domain/cycleBillDebt';
 import type { Debt } from '../src/domain/types';
 
 const bill: CycleBill = {
@@ -94,6 +94,31 @@ test('the provider syncs the debt only when an edit touches it', () => {
   const source = readFileSync(join(__dirname, '../src/state/AppProvider.tsx'), 'utf8');
   expect(source).toContain("(['paidBy', 'payerName', 'expectedAmountMinor', 'repayDueDate'] as const).some((key) => key in patch)");
   expect(source).toContain('syncBillDebt(dataRef.current.debts, currentBill, updated, covers)');
+});
+
+describe('mayBeNewPayer', () => {
+  const karim: CycleBill = { ...bill, paidBy: 'person', payerName: 'Karim' };
+  it.each<[string, Partial<CycleBill>, boolean]>([
+    ['another name', { payerName: 'Rahim' }, true],
+    ['another name on a card', { paidBy: 'credit', payerName: 'Amex' }, true],
+    ['a Bangla name', { payerName: 'করিম' }, true],
+    ['the same name', {}, false],
+    ['capital letters and spaces', { payerName: '  kARIM ' }, false],
+    ['a lender of the same name', { paidBy: 'lender' }, false],
+    ['no name yet', { payerName: ' ' }, false],
+    ['me', { paidBy: 'self', payerName: null }, false],
+    ['me, with the name still typed in', { paidBy: 'self', payerName: 'Rahim' }, false],
+    ['a plan that is over', { payerName: 'Rahim', installmentCount: 1 }, false],
+    ['a plan that is not', { payerName: 'Rahim', installmentCount: 2 }, true],
+  ])('%s', (_what, patch, expected) => {
+    expect(mayBeNewPayer(karim, { ...karim, ...patch }, '2027-01')).toBe(expected);
+  });
+
+  it('is not asked when I paid before, or the old payer has no name', () => {
+    const rahim: CycleBill = { ...karim, payerName: 'Rahim' };
+    expect(mayBeNewPayer({ ...bill, payerName: 'Karim' }, rahim, '2027-01')).toBe(false);
+    expect(mayBeNewPayer({ ...karim, payerName: null }, rahim, '2027-01')).toBe(false);
+  });
 });
 
 describe('withBillRepayStatus', () => {

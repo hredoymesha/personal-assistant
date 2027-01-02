@@ -35,7 +35,7 @@ import { DateField } from '../ui/DateField';
 import { ignoreRepeat, useSaveLock } from '../ui/useSaveLock';
 import { countOf } from '../domain/plural';
 import { changesMonth } from '../domain/cycleBillAmount';
-import { isPaidByOther, repayStatusOf } from '../domain/cycleBillDebt';
+import { isPaidByOther, mayBeNewPayer, repayStatusOf } from '../domain/cycleBillDebt';
 
 const SUB_TABS = ['Bills', 'Income', 'History', 'Month'] as const;
 type SubTab = (typeof SUB_TABS)[number];
@@ -220,6 +220,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
   const [paidBy, setPaidBy] = useState<BillPaidBy>('self');
   const [payerName, setPayerName] = useState('');
   const [repayDueDate, setRepayDueDate] = useState('');
+  const [payerChange, setPayerChange] = useState<'' | 'name' | 'payer'>('');
   const [paidThisMonth, setPaidThisMonth] = useState<'' | 'paid' | 'unpaid'>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, runBill] = useSaveLock();
@@ -292,6 +293,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     setPaidBy(bill.paidBy ?? 'self');
     setPayerName(bill.payerName ?? '');
     setRepayDueDate(bill.repayDueDate ?? '');
+    setPayerChange('');
     setFormError(null);
   }
 
@@ -309,6 +311,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     setPaidBy('self');
     setPayerName('');
     setRepayDueDate('');
+    setPayerChange('');
     setPaidThisMonth('');
     setFormError(null);
   }
@@ -344,6 +347,10 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     else setOverrideTarget(null);
   }
 
+  const oldPayer = editingBill && mayBeNewPayer(editingBill, { ...editingBill, paidBy, payerName, installmentCount: wholeNumber(installmentStr) }, monthKey)
+    ? editingBill.payerName?.trim()
+    : undefined;
+
   async function handleCreateBill() {
     setFormError(null);
     const formCurrency = editingBill?.currency ?? cur;
@@ -366,6 +373,11 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
     const payer = paidBy !== 'self' ? payerName.trim() : '';
     if (paidBy !== 'self' && !payer) {
       setFormError('Enter the name of who pays this bill. The debt is saved under that name.');
+      return;
+    }
+
+    if (oldPayer && !payerChange) {
+      setFormError('Choose whether the name was wrong or someone else pays now.');
       return;
     }
 
@@ -396,7 +408,7 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
         paidBy,
         payerName: payer || null,
         repayDueDate: repayBy || null,
-      }, monthKey)
+      }, monthKey, payerChange === 'payer')
       : await addCycleBill({
         userId,
         name: name.trim(),
@@ -560,6 +572,15 @@ function BillsSection({ monthKey, userId, isClosed }: { monthKey: string; userId
             placeholder="e.g. Rahim, Amex"
           />
           <DateField label="Repay by - optional, YYYY-MM-DD" value={repayDueDate} onChange={setRepayDueDate} today={today} />
+          {oldPayer ? (
+            <Chips<'' | 'name' | 'payer'>
+              label={`${payerName.trim()} instead of ${oldPayer}`}
+              options={['name', 'payer']}
+              labels={{ name: 'Fix the name', payer: `New payer from ${monthKey}` }}
+              value={payerChange}
+              onChange={setPayerChange}
+            />
+          ) : null}
         </View>
       ) : null}
 

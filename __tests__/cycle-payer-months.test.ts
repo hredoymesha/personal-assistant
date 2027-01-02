@@ -228,6 +228,91 @@ describe('the payer changed more than once', () => {
   });
 });
 
+describe('from Karim to Rahim', () => {
+  const toRahim = (anotherPayer: boolean, from = JAN, more: Partial<CycleBill> = {}) => press(() => (
+    app.updateCycleBill('gym', { paidBy: 'person', payerName: 'Rahim', repayDueDate: null, ...more }, from, anotherPayer)
+  ));
+  const debts = () => app.data.debts.map((d) => [d.person, d.paidMinor / 100, d.amountMinor / 100]);
+
+  it('leaves Karim his months and his debt', async () => {
+    const before = karimsBill({ debts: [debt({ paidMinor: 40000, dueDate: '2027-01-20' })] });
+    await load(before);
+    expect(await toRahim(true)).toBeNull();
+    expect([NOV, DEC, JAN, FEB].map(payer)).toEqual(['Karim', 'Karim', 'Rahim', 'Rahim']);
+    expect([NOV, DEC, JAN].map(month)).toEqual([[0, 1000, 0], [0, 1000, 0], [0, 1000, 0]]);
+    expect(app.data.debts[0]).toEqual(before.debts[0]);
+    expect(debts()[1]).toEqual(['Rahim', 0, 1000]);
+    expect(app.data.cycleBills![0]).toMatchObject({ linkedDebtId: app.data.debts[1].id, repayStatus: 'unpaid' });
+    expect(app.toast?.message).toBe('Bill updated. Debt to Rahim added; the one to Karim stays in Debts.');
+  });
+
+  it('owes Rahim his own month when Karim was repaid', async () => {
+    await load(karimsBill({ debts: [debt({ paidMinor: 100000 })], cycleBills: [gym({ ...byKarim, repayStatus: 'repaid' })] }));
+    await toRahim(true);
+    expect(debts()).toEqual([['Karim', 1000, 1000], ['Rahim', 0, 1000]]);
+  });
+
+  it('only corrects the name when that was wrong', async () => {
+    await load(karimsBill({ debts: [debt({ paidMinor: 40000 })] }));
+    await toRahim(false);
+    expect([NOV, DEC, JAN].map(payer)).toEqual(['Rahim', 'Rahim', 'Rahim']);
+    expect(debts()).toEqual([['Rahim', 400, 1000]]);
+    expect(app.data.cycleBillOverrides).toEqual([]);
+  });
+
+  it('counts from the page it was changed on', async () => {
+    await load(karimsBill());
+    await toRahim(true, DEC);
+    expect([NOV, DEC, JAN].map(payer)).toEqual(['Karim', 'Rahim', 'Rahim']);
+    expect(debts()[1]).toEqual(['Rahim', 0, 2000]);
+  });
+
+  it('keeps Karim in a closed month', async () => {
+    await load(karimsBill({ cycleMonths: closed(DEC) }));
+    expect(await toRahim(true, NOV)).toBeNull();
+    expect([NOV, DEC, JAN].map(payer)).toEqual(['Rahim', 'Karim', 'Rahim']);
+    expect(debts()).toEqual([['Karim', 0, 1000], ['Rahim', 0, 2000]]);
+  });
+
+  it('takes a new amount for Rahim only', async () => {
+    await load(karimsBill());
+    await toRahim(true, JAN, { expectedAmountMinor: 150000 });
+    expect([NOV, DEC, JAN].map(month)).toEqual([[0, 1000, 0], [0, 1000, 0], [0, 1500, 0]]);
+    expect(debts()).toEqual([['Karim', 0, 1000], ['Rahim', 0, 1500]]);
+  });
+
+  it('owes Rahim only what I did not pay myself', async () => {
+    await load(karimsBill({ cyclePayments: [paid(JAN, 40000)] }));
+    await toRahim(true);
+    expect(month(JAN)).toEqual([400, 600, 0]);
+    expect(debts()[1]).toEqual(['Rahim', 0, 600]);
+  });
+
+  it('makes no debt for a plan that is over', async () => {
+    await load(karimsBill({ cycleBills: [gym({ ...byKarim, installmentCount: 2 })] }));
+    await toRahim(true);
+    expect(debts()).toEqual([['Rahim', 0, 1000]]);
+    await load(karimsBill({ cycleBills: [gym({ ...byKarim, installmentCount: 2 })] }));
+    await toRahim(true, JAN, { installmentCount: 3 });
+    expect(debts()).toEqual([['Karim', 0, 1000], ['Rahim', 0, 1000]]);
+  });
+
+  it('can still change the last installment on its own page', async () => {
+    await load(karimsBill({ cycleBills: [gym({ ...byKarim, installmentCount: 2 })] }));
+    await toRahim(true, DEC);
+    expect([NOV, DEC].map(payer)).toEqual(['Karim', 'Rahim']);
+    expect(debts()).toEqual([['Karim', 0, 1000], ['Rahim', 0, 1000]]);
+  });
+
+  it('is undone as one step', async () => {
+    await load(karimsBill());
+    const before = app.data;
+    await toRahim(true);
+    await act(async () => { app.toast!.undo!(); });
+    expect(app.data).toEqual(before);
+  });
+});
+
 describe('a new amount after that', () => {
   it('changes the debt by the months it reaches', async () => {
     await load(data());

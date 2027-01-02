@@ -64,7 +64,6 @@ function takeoverMonth(d: AppData, bill: CycleBill, after: CycleBill, fromMonth:
  */
 export function keepMonthPayers(d: AppData, bill: CycleBill, after: CycleBill, fromMonth: string): CycleBillOverride[] {
   const overrides = d.cycleBillOverrides ?? [];
-  if (isPaidByOther(bill) === isPaidByOther(after)) return overrides;
   const closed = new Set((d.cycleMonths ?? []).filter((m) => m.isClosed && m.userId === bill.userId).map((m) => m.monthKey));
   const start = billStartMonth(bill);
   const from = takeoverMonth(d, bill, after, fromMonth);
